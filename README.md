@@ -96,6 +96,61 @@ cd ..\frontend
 npm run build
 ```
 
+## 参考项目与设计资料
+
+- [Legado with MD3](https://github.com/HapeLee/legado-with-MD3)（主要参考，GPL-3.0）：规则解析、来源登录、发现页布局、正文净化与 WebDAV 兼容行为的实现参考。
+- [Legado / 阅读](https://github.com/gedoor/legado)（GPL-3.0）：书源、订阅源、替换规则、同步数据与 `legado://` 协议的兼容基准。
+- [Material Design 3](https://m3.material.io/)：MD3 Expressive 主题的色彩角色、形状、排版、动效与无障碍设计参考；本项目的 Web 主题为独立实现，并未引入 Google 的 Android UI 组件。
+
+Viewer 与上述项目不存在隶属或官方合作关系。引用或适配的代码继续遵循对应上游许可证，详见各项目仓库。
+
+## 第三方依赖
+
+以下仅列出项目清单中的直接依赖；传递依赖及实际解析版本以 `frontend/package-lock.json`、`frontend/pnpm-lock.yaml` 和安装环境为准。
+
+### 前端运行时
+
+| 包 | 用途 | 许可证 |
+| --- | --- | --- |
+| [Vue](https://github.com/vuejs/core) | 前端框架 | MIT |
+| [Vue Router](https://github.com/vuejs/router) | 客户端路由 | MIT |
+| [Pinia](https://github.com/vuejs/pinia) | 状态管理 | MIT |
+| [Axios](https://github.com/axios/axios) | HTTP 客户端 | MIT |
+| [miuix-vue](https://github.com/YuKongA/miuix-vue) | Vue UI 组件 | Apache-2.0 |
+| [Motion for Vue](https://github.com/motiondivision/motion-vue) | 动画与交互 | MIT |
+
+### 前端开发与构建
+
+| 包 | 用途 | 许可证 |
+| --- | --- | --- |
+| [Vite](https://github.com/vitejs/vite) | 开发服务器与构建工具 | MIT |
+| [@vitejs/plugin-vue](https://github.com/vitejs/vite-plugin-vue) | Vite 的 Vue 单文件组件支持 | MIT |
+| [TypeScript](https://github.com/microsoft/TypeScript) | 类型系统与编译工具 | Apache-2.0 |
+| [vue-tsc](https://github.com/vuejs/language-tools) | Vue TypeScript 类型检查 | MIT |
+| [@types/node](https://github.com/DefinitelyTyped/DefinitelyTyped/tree/master/types/node) | Node.js 类型声明 | MIT |
+
+### 后端运行时
+
+| 包 | 用途 | 许可证 |
+| --- | --- | --- |
+| [FastAPI](https://github.com/fastapi/fastapi) | Web API 框架 | MIT |
+| [Uvicorn](https://github.com/Kludex/uvicorn) | ASGI 服务器 | BSD-3-Clause |
+| [Pydantic](https://github.com/pydantic/pydantic) | 数据校验与模型 | MIT |
+| [pydantic-settings](https://github.com/pydantic/pydantic-settings) | 环境配置 | MIT |
+| [python-multipart](https://github.com/Kludex/python-multipart) | 表单与文件上传解析 | Apache-2.0 |
+| [SQLAlchemy](https://github.com/sqlalchemy/sqlalchemy) | ORM 与异步数据库访问 | MIT |
+| [aiosqlite](https://github.com/omnilib/aiosqlite) | SQLite 异步接口 | MIT |
+| [PyJWT](https://github.com/jpadilla/pyjwt) | JWT 编解码 | MIT |
+| [HTTPX](https://github.com/encode/httpx) | 异步 HTTP 客户端 | BSD-3-Clause |
+| [Beautiful Soup](https://www.crummy.com/software/BeautifulSoup/bs4/) | HTML/XML 解析 | MIT |
+| [Soup Sieve](https://github.com/facelessuser/soupsieve) | CSS 选择器 | MIT |
+| [lxml](https://github.com/lxml/lxml) | XML/HTML 与 XPath 解析 | BSD-3-Clause |
+| [cssselect](https://github.com/scrapy/cssselect) | CSS 选择器转 XPath | BSD-3-Clause |
+| [jsonpath-ng](https://github.com/h2non/jsonpath-ng) | JSONPath 解析 | Apache-2.0 |
+| [Pillow](https://github.com/python-pillow/Pillow) | 图片处理 | MIT-CMU |
+| [pillow-heif](https://github.com/bigcat88/pillow_heif) | HEIF/HEIC 解码 | BSD-3-Clause |
+| [quickjs](https://github.com/PetterS/quickjs) | Legado 规则的 JavaScript 运行时 | MIT |
+
 ## 许可证
 
-本项目按根目录 [LICENSE](LICENSE) 中的条款发布。
+本项目按根目录 [LICENSE](LICENSE) 中的 GPL-3.0-or-later 条款发布。第三方依赖与参考项目仍分别受其自身许可证约束。
