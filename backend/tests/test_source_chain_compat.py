@@ -237,6 +237,7 @@ def test_search_detail_toc_two_chapters_preserve_context_without_source_switches
 
 def test_url_webview_and_body_js_execute_outside_the_event_loop(monkeypatch):
     from app.services import source_browser
+    from app.plugins.webview.service import service
     calls = []
     def render(url, **kwargs):
         with pytest.raises(RuntimeError):
@@ -244,6 +245,7 @@ def test_url_webview_and_body_js_execute_outside_the_event_loop(monkeypatch):
         calls.append(url)
         return StrResponse(url, 'rendered')
     monkeypatch.setattr(source_browser, 'render_webview', render)
+    monkeypatch.setattr(service, 'render_sync', lambda spec, *args, **kwargs: render(spec.url))
     async def fetch(request):
         return StrResponse(request.url, '<li class="entry"><b>Book</b><a href="/book">link</a></li>')
     monkeypatch.setattr(web_book, 'fetch', lambda *args, **kwargs: fetch(AnalyzeUrl(args[0])))
@@ -255,11 +257,16 @@ def test_url_webview_and_body_js_execute_outside_the_event_loop(monkeypatch):
     assert calls == ['https://async.test', 'https://async.test/body']
 
 
-def test_real_headless_webview_can_run_in_async_search(monkeypatch):
+def test_real_headless_webview_can_run_in_async_search(monkeypatch, tmp_path):
     from app.core.config import settings
     from app.services import source_browser
     from app.services.chromium_runtime import snapshot_platform
-    from playwright.sync_api import BrowserType
+    from playwright.async_api import BrowserType
+    from app.plugins.webview import service as service_module
+    from app.plugins.webview.service import WebViewService
+
+    service = WebViewService(tmp_path / 'webview')
+    monkeypatch.setattr(service_module, 'service', service)
 
     folder, _, binary = snapshot_platform()
     cache = Path(__file__).resolve().parents[1] / 'data/chromium' / folder
@@ -273,14 +280,14 @@ def test_real_headless_webview_can_run_in_async_search(monkeypatch):
     monkeypatch.setattr(settings, 'browser_login_headless', False)
     launches = []
     real_launch = BrowserType.launch
-    def launch(self, *args, **kwargs):
+    async def launch(self, *args, **kwargs):
         assert kwargs.get('headless') is True
-        browser = real_launch(self, *args, **kwargs)
-        cdp = browser.new_browser_cdp_session()
+        browser = await real_launch(self, *args, **kwargs)
+        cdp = await browser.new_browser_cdp_session()
         try:
-            launches.append('HeadlessChrome/' in cdp.send('Browser.getVersion')['userAgent'])
+            launches.append('HeadlessChrome/' in (await cdp.send('Browser.getVersion'))['userAgent'])
         finally:
-            cdp.detach()
+            await cdp.detach()
         return browser
     def forbid(*args, **kwargs):
         pytest.fail('Book rules must not use an interactive or existing browser')
@@ -296,6 +303,9 @@ def test_real_headless_webview_can_run_in_async_search(monkeypatch):
         title = source_state.get_source_data(source['bookSourceUrl'], 'rendered')
         return StrResponse(url, f'<li><b>{title}</b><a href="/book">link</a></li>')
     monkeypatch.setattr(web_book, 'fetch', fetch)
-    result = asyncio.run(web_book.search_book(source, 'Browser Book'))
+    try:
+        result = asyncio.run(web_book.search_book(source, 'Browser Book'))
+    finally:
+        asyncio.run(service.shutdown())
     assert [book['name'] for book in result] == ['Browser Book']
     assert launches == [True]

@@ -219,6 +219,7 @@ def test_binary_url_option_precedes_webview_and_body_js(monkeypatch):
 def test_async_rss_url_list_and_content_webjs_use_rule_workers(monkeypatch):
     from app.legado_rule import rss_source
     from app.plugins.rss import parser
+    from app.plugins.webview.service import service
     calls = []
     def render(url, **kwargs):
         with pytest.raises(RuntimeError):
@@ -230,6 +231,9 @@ def test_async_rss_url_list_and_content_webjs_use_rule_workers(monkeypatch):
     async def fetch(request):
         return StrResponse(request.url, '<html><body>Fixture</body></html>')
     monkeypatch.setattr(source_browser, "render_webview", render)
+    # Plain java.webView now uses the plugin worker; @webjs keeps the MD3 bridge.
+    monkeypatch.setattr(service, "render_sync", lambda spec, *args, **kwargs:
+                        render(spec.url, js=spec.web_js or ""))
     monkeypatch.setattr(rss_source, "fetch_str", fetch)
     monkeypatch.setattr(parser, "fetch_str", fetch)
     source = {"sourceUrl": "https://fixture.test", "ruleArticles": "@webjs:articleList",

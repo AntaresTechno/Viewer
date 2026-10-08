@@ -69,6 +69,25 @@ npm run dev
 
 访问 `http://127.0.0.1:5173`。
 
+## WebView 可选运行环境
+
+普通 HTTP 书源无需浏览器。WebView 插件与主线浏览器功能共用独立 Chromium：首次使用时自动下载到 `backend/data/chromium`，已有缓存会直接复用。也可通过 `VIEWER_BROWSER_EXECUTABLE_PATH` 指定已安装的 Chromium 可执行文件。
+
+主依赖已包含 Playwright。精简环境如未安装该依赖，可在仓库根目录执行：
+
+```powershell
+uv pip install --python backend/.venv/Scripts/python.exe -r backend/requirements-webview.txt
+```
+
+macOS / Linux 使用已激活的后端 Python 环境：
+
+```bash
+python -m pip install -r backend/requirements-webview.txt
+# Linux 如缺少系统库：python -m playwright install-deps chromium
+```
+
+安装后重启后端，在管理 → 插件 → WebView 打开插件界面并检查 Chromium。自动下载失败时，可配置下载镜像（见配置说明）或显式指定浏览器路径。普通 HTTP 来源仍可使用。
+
 ## 首次启动
 
 数据库初始化会自动创建表、系统权限组和第一个管理员。代码中的默认值为：

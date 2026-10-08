@@ -18,6 +18,7 @@ import { api, errMsg } from "@/api/client";
 import type { LoginForm, LoginRow } from "@/api/client";
 import PasswordField from "@/components/PasswordField.vue";
 import SourceBrowserDialog from "@/components/SourceBrowserDialog.vue";
+import WebViewDialog from "@/components/WebViewDialog.vue";
 import { useAuth } from "@/stores/auth";
 import { useRequestGate } from "@/composables/useRequestGate";
 
@@ -43,6 +44,10 @@ const auth = useAuth();
 const session = useRequestGate();
 const formRequest = useRequestGate();
 let isSessionCurrent = () => false;
+const webviewOpen = ref(false);
+const webviewUrl = ref("");
+const webviewTarget = ref("");
+const webviewAvailable = computed(() => !!form.value?.webView && auth.can("webview.use") && auth.can("legado.login"));
 
 /** Cookie 默认归属域名：去掉 #fragment（如 reading.snssdk.com#mgz0326 → reading.snssdk.com）。 */
 const defaultCookieUrl = computed(() => {
@@ -65,6 +70,9 @@ watch(
 );
 
 function closeInner() {
+  webviewOpen.value = false;
+  webviewTarget.value = "";
+  webviewUrl.value = "";
   form.value = null;
   error.value = "";
   log.value = [];
@@ -86,6 +94,7 @@ async function load() {
     const f = await api.legadoLoginForm(props.sourceUrl);
     if (!isCurrent()) return;
     form.value = f;
+    webviewTarget.value = f.webUrl || defaultCookieUrl.value;
     for (const k of Object.keys(values)) delete values[k];
     Object.assign(values, f.values);
     cookieInput.value = f.cookie || "";
@@ -124,7 +133,7 @@ function applyResult(res: {
     for (const k of Object.keys(values)) delete values[k];
     Object.assign(values, res.values);
   }
-  if (res.openUrl) window.open(res.openUrl, "_blank");
+  if (res.openUrl) openWebUrl(res.openUrl);
   void refreshStatus();
 }
 
@@ -184,9 +193,19 @@ function toggleValue(row: LoginRow) {
   values[row.name] = values[row.name] === on ? off : on;
 }
 
-function openWebUrl() {
-  if (auth.can("books.sources.manage")) showBrowser.value = true;
-  else if (form.value?.webUrl) window.open(form.value.webUrl, "_blank");
+function openWebUrl(url?: string) {
+  const target = url || webviewTarget.value || form.value?.webUrl || defaultCookieUrl.value;
+  if (webviewAvailable.value) {
+    webviewUrl.value = target;
+    webviewOpen.value = true;
+  } else if (!url && auth.can("books.sources.manage")) showBrowser.value = true;
+  else if (target) window.open(target, "_blank", "noopener,noreferrer");
+}
+
+async function webviewSaved() {
+  const isCurrent = isSessionCurrent;
+  await refreshStatus(props.sourceUrl, isCurrent);
+  if (isCurrent()) cookieInput.value = form.value?.cookie || "";
 }
 </script>
 
@@ -197,9 +216,13 @@ function openWebUrl() {
     @update:model-value="emit('update:modelValue', $event)"
   >
     <div class="dlg">
-      <MiuixButton v-if="auth.can('books.sources.manage')" @click="showBrowser = true">WebView 登录 / 人机验证</MiuixButton>
+      <MiuixButton v-if="auth.can('books.sources.manage') && !webviewAvailable" @click="showBrowser = true">独立浏览器登录 / 人机验证</MiuixButton>
       <div v-if="loading" class="empty">加载中…</div>
       <template v-else-if="form">
+        <MiuixInput v-if="webviewAvailable" v-model="webviewTarget" label="登录 / 验证网址" single-line />
+        <div v-if="webviewAvailable" class="btn-row">
+          <MiuixButton :disabled="busy" @click="openWebUrl()">WebView 登录 / 人机验证</MiuixButton>
+        </div>
         <div v-if="form.mode === 'none'" class="empty">
           该书源未配置登录（无 loginUrl / loginUi）。
         </div>
@@ -279,12 +302,14 @@ function openWebUrl() {
         <!-- Web 模式：登录网址 + 手工 Cookie -->
         <template v-else-if="form.mode === 'web'">
           <p class="hint">
-            该书源需要网页登录。点击「WebView 登录 / 人机验证」完成登录并保存状态，或打开
+            该书源需要网页登录。
+            <template v-if="webviewAvailable">点击「WebView 登录 / 人机验证」完成登录并保存状态，或打开</template>
+            <template v-else>打开</template>
             <a :href="form.webUrl || '#'" target="_blank" rel="noopener">登录网址</a>
             完成登录后，从浏览器复制 Cookie 粘贴保存。
           </p>
           <div v-if="form.webUrl" class="btn-row">
-            <MiuixButton type="secondary" @click="openWebUrl">
+            <MiuixButton v-if="!webviewAvailable" type="secondary" @click="openWebUrl()">
               打开登录页
             </MiuixButton>
           </div>
@@ -342,6 +367,7 @@ function openWebUrl() {
     </div>
   </MiuixDialog>
   <SourceBrowserDialog v-if="showBrowser" v-model="showBrowser" :source-url="sourceUrl" :source-name="sourceName" />
+  <WebViewDialog v-if="webviewOpen" v-model="webviewOpen" :source-url="sourceUrl" :url="webviewUrl" @saved="webviewSaved" />
 </template>
 
 <style scoped>

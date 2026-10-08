@@ -69,6 +69,20 @@ VIEWER_JS_AJAX_TIMEOUT=45
 
 媒体代理最多跟随 5 次重定向，每一跳都检查目标地址。只有确实需要兼容的媒体主机才应加入证书例外，例如 `VIEWER_MEDIA_TLS_INSECURE_HOSTS=["media.example.com"]`；该例外不会放行私网地址，也不会影响规则引擎的网络设置。
 
+## WebView
+
+| 环境变量 | 默认值 | 说明 |
+| --- | --- | --- |
+| `VIEWER_WEBVIEW_TIMEOUT` | `45` | 单次渲染或打开页面的总超时，单位秒，至少 1 |
+| `VIEWER_WEBVIEW_CONCURRENCY` | `3` | 同时进行的无头渲染数，至少 1 |
+| `VIEWER_WEBVIEW_MAX_SESSIONS` | `4` | 同时打开的登录 / 验证会话数，至少 1 |
+| `VIEWER_WEBVIEW_SESSION_TTL` | `600` | 会话无操作过期时间，单位秒，至少 30 |
+| `VIEWER_WEBVIEW_RENDER_WAIT_MS` | `500` | 普通 WebView 请求在 DOM 就绪后等待页面脚本的时间，单位毫秒 |
+
+插件复用书源浏览器的 `VIEWER_BROWSER_EXECUTABLE_PATH`、下载镜像和项目 Chromium 缓存，无需另外安装 Playwright 自带的浏览器。插件中的交互会话与普通渲染始终使用无头浏览器；上方 CDP 与可见窗口配置用于主线的独立登录浏览器及兼容渲染器。
+
+MD3 的内容 `webJs`、`sourceRegex`、`webViewDelayTime` 和 `java.webViewGetSource` / `java.webViewGetOverrideUrl` 沿用主线的兼容渲染器及浏览器配置，保留完整匹配的资源嗅探、导航拦截与脚本等待语义。
+
 ## 定时刷新
 
 | 环境变量 | 默认值 | 说明 |

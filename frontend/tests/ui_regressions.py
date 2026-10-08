@@ -36,6 +36,7 @@ async def main():
         await context.add_init_script(f"if (!sessionStorage.getItem('ui_seeded')) {{ localStorage.setItem('viewer_token', 'fixture'); localStorage.setItem('viewer_user', {json.dumps(json.dumps(USER))}); sessionStorage.setItem('ui_seeded', '1'); }}")
         requests, errors = [], []
         failures = {"search": False, "units": True, "library": False, "article": True, "session": False, "book": False}
+        webview = {"opened": 0, "closed": [], "frames": {}, "reloaded": set()}
 
         async def fixture(route):
             req = route.request
@@ -87,7 +88,28 @@ async def main():
             elif path == "/legado/login/form":
                 await asyncio.sleep(.5)
                 data = {"mode": "form", "rows": [{"name": "username", "title": "源账号", "type": "text"}],
-                        "values": {"username": "迟到的源账号"}, "cookie": "", "hasLoginHeader": False}
+                        "values": {"username": "迟到的源账号"}, "cookie": "", "hasLoginHeader": False, "webView": True}
+            elif path == "/webview/sessions":
+                webview["opened"] += 1
+                sid = str(webview["opened"])
+                await asyncio.sleep(.4)
+                data = {"id": sid, "url": body["url"], "width": 1000, "height": 720}
+            elif path.startswith("/webview/sessions/"):
+                sid = path.split("/")[3]
+                if path.endswith("/frame"):
+                    webview["frames"][sid] = webview["frames"].get(sid, 0) + 1
+                    current = sid in webview["reloaded"]
+                    await asyncio.sleep(.7 if webview["frames"][sid] == 2 else .04)
+                    data = {"title": "刷新后的网页" if current else "验证网页",
+                            "url": "https://fixture-1.invalid/login",
+                            "image": "data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='1000' height='720'%3E%3Crect width='1000' height='720' fill='%23f5f5f5'/%3E%3C/svg%3E"}
+                elif path.endswith("/input"):
+                    if body["type"] == "reload":
+                        webview["reloaded"].add(sid)
+                    data = {"ok": True}
+                elif req.method == "DELETE":
+                    webview["closed"].append(sid)
+                    data = {"ok": True}
             elif path == "/books/explore":
                 category = q.get("url", q.get("explore_url", ["a"]))[0]
                 await asyncio.sleep(.7 if category == "a" else .05)
@@ -223,6 +245,32 @@ async def main():
         await asyncio.sleep(.6)
         await expect(page.get_by_role("button", name="关闭", exact=True)).to_have_count(0)
         print("PASS source login dialog close during pending request")
+        await page.get_by_role("button", name="登录测试", exact=True).click()
+        await page.get_by_role("button", name="WebView 登录 / 人机验证", exact=True).click()
+        webdialog = page.get_by_role("dialog", name="书源网页登录与验证")
+        await expect(webdialog.get_by_text("验证网页", exact=True)).to_be_visible()
+        for width in [390, 320]:
+            await page.set_viewport_size({"width": width, "height": 844})
+            assert await webdialog.evaluate("el => el.scrollWidth <= el.clientWidth")
+        await page.screenshot(path=str(OUT / "webview-mobile.png"), full_page=True)
+        # A frame from before reload must not overwrite the new page title.
+        while webview["frames"].get("1", 0) < 2:
+            await asyncio.sleep(.05)
+        await webdialog.get_by_role("button", name="刷新", exact=True).click()
+        await expect(webdialog.get_by_text("刷新后的网页", exact=True)).to_be_visible()
+        await asyncio.sleep(.8)
+        await expect(webdialog.get_by_text("刷新后的网页", exact=True)).to_be_visible()
+        await webdialog.get_by_role("button", name="完成并保存", exact=True).click()
+        await expect(webdialog).to_have_count(0)
+        assert webview["closed"] == ["1"], webview
+        await page.get_by_role("button", name="WebView 登录 / 人机验证", exact=True).click()
+        await expect(webdialog.get_by_role("status")).to_be_visible()
+        await page.keyboard.press("Escape")
+        await expect(webdialog).to_have_count(0)
+        await asyncio.sleep(.6)
+        assert webview["opened"] == 2 and webview["closed"] == ["1", "2"], webview
+        await page.get_by_role("button", name="关闭", exact=True).click()
+        print("PASS WebView mobile layout, stale frame after reload, save and cancelled opening cleanup")
         failures["book"] = True
         await page.goto(base + "/book/ref/1")
         await expect(page.get_by_text("档案暂时失败", exact=True)).to_be_visible()

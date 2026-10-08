@@ -192,6 +192,9 @@ def create_router(ctx: "PluginContext") -> APIRouter:
         else:
             disabled.add(name)
         set_disabled_plugins(disabled)
+        if name == "webview" and not body.enabled:
+            from ..webview.service import service as webview_service
+            await webview_service.shutdown()
         note = None if body.enabled else "已停用，重启后端后生效"
         return {"ok": True, "note": note}
 

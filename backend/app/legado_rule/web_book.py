@@ -108,14 +108,22 @@ async def fetch_str(analyze_url: AnalyzeUrl, *, content_web_js: str | None = Non
                     source_regex: str | None = None) -> StrResponse:
     spec = analyze_url.spec()
     if spec.web_view and not spec.type:
-        from ..services.source_browser import render_webview
+        from ..plugins.registry import plugin_enabled
         from .net import _rate_limiter
+        if not plugin_enabled("webview"):
+            return StrResponse(spec.url, "", status=0, error="该 URL 需要启用 WebView 插件")
         await _rate_limiter.acquire(spec.source_key, spec.concurrent_rate)
-        resp = await asyncio.to_thread(render_webview, spec.url, method=spec.method,
-                                      headers=spec.headers, body=spec.body,
-                                      js=spec.web_js or content_web_js or "",
-                                      source_regex=source_regex or "",
-                                      delay_time=spec.web_view_delay_time, cookie_jar=spec.cookie_jar)
+        if source_regex or content_web_js or spec.web_view_delay_time:
+            # MD3 sniffing and content-rule JS retain BackstageWebView semantics.
+            from ..services.source_browser import render_webview
+            resp = await asyncio.to_thread(render_webview, spec.url, method=spec.method,
+                                          headers=spec.headers, body=spec.body,
+                                          js=spec.web_js or content_web_js or "",
+                                          source_regex=source_regex or "",
+                                          delay_time=spec.web_view_delay_time, cookie_jar=spec.cookie_jar)
+        else:
+            from ..plugins.webview.service import service
+            resp = await service.render(spec)
     else:
         resp = await fetch(
             spec.url,

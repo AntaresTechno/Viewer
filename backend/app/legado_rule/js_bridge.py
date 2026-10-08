@@ -378,13 +378,20 @@ class JavaBridge:
         timeout = (float(call_timeout) / 1000 if call_timeout
                    else _default_ajax_timeout())
         if spec.web_view and not spec.type:
-            from ..services.source_browser import render_webview
+            from ..plugins.registry import plugin_enabled
+            from .net import StrResponse
             from .net import _rate_limiter
+            if not plugin_enabled("webview"):
+                return StrResponse(spec.url, "", status=0, error="该 URL 需要启用 WebView 插件")
             if not skip_rate_limit:
                 _rate_limiter.acquire_blocking(spec.source_key, spec.concurrent_rate)
-            return render_webview(spec.url, method=spec.method, headers=spec.headers,
-                                  body=spec.body, js=spec.web_js or "", cookie_jar=spec.cookie_jar,
-                                  delay_time=spec.web_view_delay_time, timeout=timeout * 1000)
+            if spec.web_view_delay_time:
+                from ..services.source_browser import render_webview
+                return render_webview(spec.url, method=spec.method, headers=spec.headers,
+                                      body=spec.body, js=spec.web_js or "", cookie_jar=spec.cookie_jar,
+                                      delay_time=spec.web_view_delay_time, timeout=timeout * 1000)
+            from ..plugins.webview.service import service
+            return service.render_sync(spec, timeout)
         return fetch_sync_ex(
             spec.url,
             method=spec.method,
@@ -1440,11 +1447,31 @@ class JavaBridge:
         self.log("[open]", name, url, title, origin)
 
     def _browser_result(self, html, url, js, **options) -> str:
+        from dataclasses import replace
         from .analyze_url import AnalyzeUrl
-        from ..services.source_browser import render_webview
+        from ..plugins.registry import plugin_enabled
+
+        if not plugin_enabled("webview"):
+            self.log("[webView] 请启用 WebView 插件")
+            return ""
 
         source = self._owner_source() or {}
         target = str(url or self.base_url or source.get("bookSourceUrl") or "")
+        if not any(options.values()):
+            from ..plugins.webview.service import service
+            target = target or ("https://legado.invalid/" if html else "")
+            spec = replace(AnalyzeUrl(target, source=source).spec(),
+                           web_view=True, web_js=str(js or ""),
+                           cookie_jar=source.get("enabledCookieJar") is not False)
+            response = service.render_sync(spec, _default_ajax_timeout(),
+                                           html=str(html) if html else None)
+            if response.error:
+                self.log("[webView]", response.error)
+                return ""
+            return response.body
+        # MD3 cache, resource sniffing and navigation interception use the
+        # established BackstageWebView contract instead of generic page eval.
+        from ..services.source_browser import render_webview
         headers = AnalyzeUrl(target, source=source).spec().headers if target else {}
         return render_webview(target, html=str(html or ""), js=str(js or ""),
                               headers=headers, cookie_jar=source.get("enabledCookieJar") is not False,

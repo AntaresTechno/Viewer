@@ -28,6 +28,7 @@ Viewer 是一个面向网络阅读与媒体源的自托管 Web 应用。前端�
 - 将书架和进度备份到 WebDAV，或向 Legado 提供 `/dav` 同步端点。
 - 通过独立的协议桥和协议适配插件处理 `legado://`、`yuedu://` 等系统链接，并在确认后分类导入。
 - 安装、启停 ZIP 插件；插件可自带隔离运行的管理界面。
+- 使用 Chromium WebView 完成书源网页登录、人机验证，并无头渲染 `webView` 书源（首次使用自动获取独立 Chromium）。
 - 使用用户、权限组和插件权限控制功能访问。
 
 ## 快速开始
@@ -150,6 +151,8 @@ Viewer 与上述项目不存在隶属或官方合作关系。引用或适配的�
 | [Pillow](https://github.com/python-pillow/Pillow) | 图片处理 | MIT-CMU |
 | [pillow-heif](https://github.com/bigcat88/pillow_heif) | HEIF/HEIC 解码 | BSD-3-Clause |
 | [quickjs](https://github.com/PetterS/quickjs) | Legado 规则的 JavaScript 运行时 | MIT |
+
+浏览器控制依赖 [Playwright](https://github.com/microsoft/playwright-python)（Apache-2.0），主依赖中已包含；精简环境也可单独安装 `backend/requirements-webview.txt`。运行环境说明见[WebView 可选运行环境](docs/getting-started.md#webview-可选运行环境)。
 
 ## 许可证
 

@@ -44,7 +44,31 @@ Viewer 将“来源”分成三个平级数据域。书源管理、订阅源管�
 - 文件、字体反混淆和加密对象桥；请求超时使用 Legado 的毫秒参数。
 - 书源登录表单、Cookie 和登录头。
 
-Android 专属对象不等于浏览器或服务端 API；依赖 Android UI、WebView 或设备能力的规则可能需要服务端兼容实现或无法运行。
+Android 专属对象不等于浏览器或服务端 API；依赖 Android UI 或设备能力的规则可能需要服务端兼容实现或无法运行。浏览器渲染由可选的 WebView 插件提供。
+
+## WebView 登录与书源渲染
+
+`webview` 是可启停的插件，使用 Playwright Chromium。先安装[可选运行环境](getting-started.md#webview-可选运行环境)，再到管理 → 插件 → WebView 检查浏览器是否就绪。
+
+在书源登录对话框中填写「登录 / 验证网址」，点击「WebView 登录 / 人机验证」。网页在 Viewer 内显示，支持点击、拖动、滚动及键盘输入；中文或粘贴内容可以通过下方输入框发送。验证码由用户手动完成。完成登录或验证后，点击「完成并保存」同步 Cookie 和本地存储，然后重试书源操作。
+
+来源登录按钮返回的网页地址也会在 WebView 中打开。没有启用插件或没有 `webview.use` 权限时，仍可使用外部浏览器及手工 Cookie 登录。交互接口同时要求 `webview.use` 与 `legado.login` 权限，会话画面及操作仅对创建它的用户开放。
+
+书源请求声明 `webView: true` 时自动进入无头渲染，不打开桌面窗口；普通来源继续使用 HTTP 请求。例如：
+
+```json
+"https://example.com/chapter,{\"webView\":true,\"webJs\":\"document.querySelector('#content').innerText\"}"
+```
+
+普通 URL WebView 请求支持 GET/POST、请求头、Cookie、代理和有限重试，HEAD 使用浏览器上下文请求并返回响应头。未指定 `webJs` 时返回渲染后的 HTML；指定时在页面上下文执行脚本并返回其完成值，Promise 会等待完成，空值回退到 HTML。随后继续执行 `loginCheckJs`；WebView 和二进制请求跳过普通 HTTP 的 `bodyJs`，保留 MD3 的原有行为。规则中的 `java.ajax` / `java.connect` 也遵循 URL 的 `webView` 参数，`java.webView(html, url, js)` 可渲染给定 HTML 或网址。
+
+MD3 内容规则的 `webJs`、资源 `sourceRegex`、URL 的 `webViewDelayTime` 以及带缓存/嗅探参数的 `java.webView` 方法继续使用兼容渲染器：URL 正则使用完整匹配，脚本空值重试，Promise 不被同步等待。`@webjs` 仍保留规则对象与 `result` 绑定。这些能力不能用普通页面脚本求值替代。
+
+浏览器等待页面的 DOM 就绪，并追加默认 500ms 的脚本执行时间；需要更久的页面可以在 `webJs` 中返回等待 DOM 条件的 Promise，或调整 `VIEWER_WEBVIEW_RENDER_WAIT_MS`。具体配置见[配置参考](configuration.md#webview)。
+
+会话持久数据按书源保存在 `backend/data/webview/`，沿用现有书源登录的共享状态，并向普通 HTTP / JS 请求同步 Cookie。`enabledCookieJar: false` 的请求使用独立临时上下文，不读取或保存登录态。网页登录期间，同一来源的无头请求会提示先完成验证，以避免覆盖登录状态。关闭页面自动保存，闲置会话默认 10 分钟后回收；清除登录头或手工修改 Cookie 会清除对应 WebView 配置档。停止应用会关闭浏览器及工作线程。
+
+浏览器运行在后端，界面通过网页画面和输入事件传送到前端，因此远程部署无需服务器桌面。部分站点可能限制自动化浏览器或要求设备验证，插件不保证所有站点的人机验证均可完成。
 
 已实现行为与仍未对齐的边界见 [Legado 引擎兼容性](legado-engine-compatibility.md)。浏览器规则使用独立无头上下文，认证浏览器仍由用户显式打开。接口覆盖不代表所有真实书源可用。
 
