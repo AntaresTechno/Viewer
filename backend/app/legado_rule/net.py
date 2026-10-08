@@ -8,8 +8,10 @@ page / java.ajax call, which dominates latency against slow book sites.
 from __future__ import annotations
 
 import asyncio
+import base64
 import re
 import threading
+import time
 from dataclasses import dataclass, field
 
 import httpx
@@ -20,6 +22,9 @@ from ..core.config import settings
 # （兼容无连字符的 utf8 写法与引号/空白变体）。
 _CHARSET_DECL_RE = re.compile(r'charset\s*=\s*["\']?\s*([a-zA-Z0-9_-]+)')
 
+# legado AppPattern.dataUriRegex：data:image/...;base64,xxx 之类的内联数据
+_DATA_URI_RE = re.compile(r"^data:[^,]*;base64,(.*)$", re.IGNORECASE)
+
 _HTTP_LIMITS = httpx.Limits(
     max_connections=64,
     max_keepalive_connections=24,
@@ -29,6 +34,87 @@ _HTTP_LIMITS = httpx.Limits(
 _async_clients: dict[int, tuple[asyncio.AbstractEventLoop, httpx.AsyncClient]] = {}
 _sync_client: httpx.Client | None = None
 _sync_lock = threading.Lock()
+# 每代理一条连接池（httpx 不支持按请求换代理）
+_async_proxy_clients: dict[str, httpx.AsyncClient] = {}
+_sync_proxy_clients: dict[str, httpx.Client] = {}
+_proxy_lock = threading.Lock()
+
+
+class ConcurrentRateLimiter:
+    """MD3 ``ConcurrentRateLimiter`` 的 Python 版（窗口算法一致）。
+
+    - ``N/intervalMs``：interval 毫秒内最多 N 次，超限等待窗口重置；
+    - 纯数字 ``N``：每 N 毫秒 1 次（参考实现把非斜杠形式归一为 1/N）；
+    - ``0``/空/非法：不限。
+    clock 可注入（测试用可控时钟）；async 与 sync 调用共享窗口状态。
+    """
+
+    def __init__(self, clock=None, sleep=None, async_sleep=None):
+        self._clock = clock or time.monotonic
+        self._sleep = sleep or time.sleep
+        self._async_sleep = async_sleep
+        self._records: dict[str, dict] = {}
+        self._lock = threading.Lock()
+
+    def _fetch_start(self, key: str, rate: str) -> float:
+        """按参考算法推进窗口；返回需等待的秒数（0 = 放行）。"""
+        rate = str(rate or "").strip()
+        if not rate or rate == "0":
+            return 0.0
+        with self._lock:
+            now = self._clock()
+            rec = self._records.get(key)
+            if rec is None or rec.get("rate") != rate:
+                idx = rate.find("/")
+                try:
+                    if idx > 0:
+                        access_limit = int(rate[:idx])
+                        interval = int(rate[idx + 1:])
+                        if access_limit <= 0 or interval <= 0:
+                            raise ValueError(rate)
+                    else:
+                        access_limit, interval = 1, int(rate)
+                        if interval <= 0:
+                            raise ValueError(rate)
+                except ValueError:
+                    return 0.0
+                self._records[key] = {
+                    "rate": rate, "time": now,
+                    "limit": access_limit, "interval": interval, "freq": 1,
+                }
+                return 0.0
+            next_time = rec["time"] + rec["interval"] / 1000.0
+            if now >= next_time:
+                rec["time"] = now
+                rec["freq"] = 1
+                return 0.0
+            if rec["freq"] < rec["limit"]:
+                rec["freq"] += 1
+                return 0.0
+            return next_time - now
+
+    async def acquire(self, key: str, rate: str, sleeper=None) -> None:
+        while True:
+            wait = self._fetch_start(key, rate)
+            if wait <= 0:
+                return
+            if sleeper is not None:
+                await sleeper(wait)
+            elif self._async_sleep is not None:
+                await self._async_sleep(wait)
+            else:
+                await asyncio.sleep(wait)
+
+    def acquire_blocking(self, key: str, rate: str, sleeper=None) -> None:
+        while True:
+            wait = self._fetch_start(key, rate)
+            if wait <= 0:
+                return
+            (sleeper or self._sleep)(wait)
+
+
+# 进程内单例；测试可注入时钟（monkeypatch ``_rate_limiter._clock``）
+_rate_limiter = ConcurrentRateLimiter()
 
 
 def _base_client_kwargs() -> dict:
@@ -43,6 +129,34 @@ def _base_client_kwargs() -> dict:
         "limits": _HTTP_LIMITS,
         "headers": {"User-Agent": settings.default_user_agent},
     }
+
+
+def _client_with_proxy(client_cls, proxy: str):
+    """httpx 0.26+ 用 ``proxy=``、旧版用 ``proxies=``。"""
+    try:
+        return client_cls(**_base_client_kwargs(), proxy=proxy)
+    except TypeError:
+        return client_cls(**_base_client_kwargs(), proxies=proxy)
+
+
+def _proxy_async_client(proxy: str) -> httpx.AsyncClient:
+    key = proxy.strip()
+    with _proxy_lock:
+        client = _async_proxy_clients.get(key)
+        if client is None:
+            client = _client_with_proxy(httpx.AsyncClient, key)
+            _async_proxy_clients[key] = client
+        return client
+
+
+def _proxy_sync_client(proxy: str) -> httpx.Client:
+    key = proxy.strip()
+    with _proxy_lock:
+        client = _sync_proxy_clients.get(key)
+        if client is None:
+            client = _client_with_proxy(httpx.Client, key)
+            _sync_proxy_clients[key] = client
+        return client
 
 
 def get_async_client() -> httpx.AsyncClient:
@@ -182,12 +296,27 @@ async def fetch(
     timeout: float | None = None,
     retries: int = 0,
     cookie_jar: bool = False,
+    follow_redirects: bool = True,
+    proxy: str | None = None,
+    rate_key: str | None = None,
+    rate: str = "",
+    resp_type: str | None = None,
 ) -> StrResponse:
     last_error: Exception | None = None
     attempts = max(1, retries + 1)
-    client = get_async_client()
+    client = _proxy_async_client(proxy) if proxy else get_async_client()
+    # data: URI 不发起请求，直接解码 base64 为字节（legado AnalyzeUrl
+    # 的 dataUri 处理先于 HTTP）。
+    data_uri = _DATA_URI_RE.match(url or "")
     for attempt in range(attempts):
         try:
+            if rate_key:
+                await _rate_limiter.acquire(rate_key, rate)
+            if data_uri:
+                return StrResponse(
+                    url, _hex_or_text(
+                        base64.b64decode(data_uri.group(1)), resp_type),
+                    200, {})
             merged = _merge_headers(headers)
             if cookie_jar:
                 merged = _attach_cookie(url, merged)
@@ -195,16 +324,38 @@ async def fetch(
                 method.upper(),
                 url,
                 headers=merged,
-                content=body.encode("utf-8") if body and method.upper() == "POST" else None,
+                content=_encode_body(body, method, charset),
                 timeout=timeout or settings.request_timeout,
+                follow_redirects=follow_redirects,
             )
             if cookie_jar:
                 _capture_cookies(resp)
-            text = decode_body(resp.content, charset)
-            return StrResponse(str(resp.url), text, resp.status_code, dict(resp.headers))
+            return StrResponse(
+                str(resp.url), _hex_or_text(resp.content, resp_type, charset),
+                resp.status_code, dict(resp.headers))
         except Exception as exc:  # noqa: BLE001
             last_error = exc
     return StrResponse(url, f"请求失败: {last_error}", status=0, error=str(last_error))
+
+
+def _encode_body(body: str | None, method: str, charset: str | None) -> bytes | None:
+    """POST body 按源 charset 编码（GBK 请求字节契约）；其余方法不带 body。"""
+    if body is None or method.upper() not in ("POST", "PUT", "PATCH"):
+        return None
+    try:
+        return body.encode(charset or "utf-8")
+    except (LookupError, UnicodeError):
+        return body.encode("utf-8")
+
+
+def _hex_or_text(content: bytes, resp_type: str | None,
+                 charset: str | None = None) -> str:
+    """legado AnalyzeUrl.getStrResponseAwait：type 非空 → 字节以 hex 字符串
+    交付（小写、无分隔符，Kotlin ByteArray.toHexString() 语义）；否则按
+    charset 解码为文本。"""
+    if resp_type:
+        return content.hex()
+    return decode_body(content, charset)
 
 
 def fetch_sync(url: str, *, timeout: float | None = None, retries: int = 0) -> StrResponse:
@@ -222,14 +373,27 @@ def fetch_sync_ex(
     timeout: float | None = None,
     retries: int = 0,
     cookie_jar: bool = False,
+    follow_redirects: bool = True,
+    proxy: str | None = None,
+    rate_key: str | None = None,
+    rate: str = "",
+    resp_type: str | None = None,
 ) -> StrResponse:
     """Synchronous request honoring an AnalyzeUrl RequestSpec (method/headers/
     body/charset), mirroring legado's AnalyzeUrl.getStrResponse for java.ajax."""
     last_error: Exception | None = None
     attempts = max(1, retries + 1)
-    client = get_sync_client()
+    client = _proxy_sync_client(proxy) if proxy else get_sync_client()
+    data_uri = _DATA_URI_RE.match(url or "")
     for _ in range(attempts):
         try:
+            if rate_key:
+                _rate_limiter.acquire_blocking(rate_key, rate)
+            if data_uri:
+                return StrResponse(
+                    url, _hex_or_text(
+                        base64.b64decode(data_uri.group(1)), resp_type),
+                    200, {})
             merged = _merge_headers(headers)
             if cookie_jar:
                 merged = _attach_cookie(url, merged)
@@ -237,15 +401,14 @@ def fetch_sync_ex(
                 method.upper(),
                 url,
                 headers=merged,
-                content=body.encode("utf-8")
-                if body and method.upper() == "POST" else None,
+                content=_encode_body(body, method, charset),
                 timeout=timeout or settings.request_timeout,
+                follow_redirects=follow_redirects,
             )
             if cookie_jar:
                 _capture_cookies(resp)
-            text = decode_body(resp.content, charset)
-            return StrResponse(str(resp.url), text, resp.status_code,
-                               dict(resp.headers))
+            return StrResponse(str(resp.url), _hex_or_text(resp.content, resp_type, charset),
+                               resp.status_code, dict(resp.headers))
         except Exception as exc:  # noqa: BLE001
             last_error = exc
     return StrResponse(url, f"请求失败: {last_error}", status=0, error=str(last_error))
@@ -258,15 +421,20 @@ def post_sync(
     headers=None,
     timeout: float | None = None,
     cookie_jar: bool = False,
+    charset: str | None = None,
+    follow_redirects: bool = False,
 ) -> StrResponse:
+    """``java.post``：jsoup Connection 语义 —— 默认不跟随重定向。"""
     merged = _merge_headers(headers if isinstance(headers, dict) else None)
     merged.setdefault("Content-Type", "application/x-www-form-urlencoded")
     if cookie_jar:
         merged = _attach_cookie(url, merged)
     try:
         resp = get_sync_client().post(
-            url, headers=merged, content=body.encode("utf-8"),
+            url, headers=merged,
+            content=_encode_body(body, "POST", charset),
             timeout=timeout or settings.request_timeout,
+            follow_redirects=follow_redirects,
         )
         if cookie_jar:
             _capture_cookies(resp)

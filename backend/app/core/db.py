@@ -46,6 +46,23 @@ async def _migrate_sqlite(conn) -> None:
     """Tiny additive-column migrations for pre-existing dev databases."""
     from sqlalchemy import text
 
+    # Media BookSources also carry book/chapter variables and separate toc URLs.
+    for table in ("media_library_items", "media_units"):
+        res = await conn.execute(text(f"PRAGMA table_info({table})"))
+        media_cols = {row[1] for row in res.fetchall()}
+        if media_cols and "rule_data_json" not in media_cols:
+            await conn.execute(text(
+                f"ALTER TABLE {table} ADD COLUMN rule_data_json JSON NOT NULL DEFAULT '{{}}'"))
+
+    # Preserve the chapter location across scroll/paged layouts and devices.
+    res = await conn.execute(text("PRAGMA table_info(read_progress)"))
+    progress_cols = {row[1] for row in res.fetchall()}
+    if progress_cols:
+        if "read_mode" not in progress_cols:
+            await conn.execute(text("ALTER TABLE read_progress ADD COLUMN read_mode VARCHAR(16) NOT NULL DEFAULT ''"))
+        if "read_ratio" not in progress_cols:
+            await conn.execute(text("ALTER TABLE read_progress ADD COLUMN read_ratio FLOAT"))
+
     res = await conn.execute(text("PRAGMA table_info(book_sources)"))
     cols = {row[1] for row in res.fetchall()}
     if "engine" not in cols:
@@ -106,6 +123,25 @@ async def _migrate_sqlite(conn) -> None:
             text("ALTER TABLE shelf_items ADD COLUMN has_update "
                  "BOOLEAN NOT NULL DEFAULT 0")
         )
+    # shelf_items：书籍级书源变量（legado Book.variableMap，JSON 字符串）
+    if "variable_map" not in cols:
+        await conn.execute(
+            text("ALTER TABLE shelf_items ADD COLUMN variable_map "
+                 "TEXT NOT NULL DEFAULT ''")
+        )
+
+    # book_chapters：章节级书源变量 + updateTime/isPay（目录规则可选输出）
+    res = await conn.execute(text("PRAGMA table_info(book_chapters)"))
+    cols = {row[1] for row in res.fetchall()}
+    for col, ddl in (
+        ("variable_map", "TEXT NOT NULL DEFAULT ''"),
+        ("update_time", "VARCHAR(256) NOT NULL DEFAULT ''"),
+        ("is_pay", "BOOLEAN NOT NULL DEFAULT 0"),
+    ):
+        if col not in cols:
+            await conn.execute(
+                text(f"ALTER TABLE book_chapters ADD COLUMN {col} {ddl}")
+            )
 
     # webdav_configs：WebDAV 服务端（legado 进度同步专用路径）字段
     res = await conn.execute(text("PRAGMA table_info(webdav_configs)"))

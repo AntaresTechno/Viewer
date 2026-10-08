@@ -4,6 +4,8 @@ import { useRoute, useRouter } from "vue-router";
 import { MiuixButton, MiuixCard, MiuixText } from "miuix-vue";
 import { api, errMsg } from "@/api/client";
 import type { ProtocolAction, ProtocolImportResult } from "@/api/client";
+import SourceImportPicker from "@/components/admin/SourceImportPicker.vue";
+import { useSourceImportPreview } from "@/composables/useSourceImportPreview";
 
 const route = useRoute();
 const router = useRouter();
@@ -12,6 +14,9 @@ const executing = ref(false);
 const error = ref("");
 const resolved = ref<ProtocolAction | null>(null);
 const result = ref<ProtocolImportResult | null>(null);
+const { preview, selected, selectedSources, invalidate, load: loadPreview } = useSourceImportPreview();
+const isSourceImport = computed(() => resolved.value?.handler === "protocol_legado" && resolved.value.action === "source.import");
+let resolveVersion = 0;
 
 function one(value: unknown): string {
   return Array.isArray(value) ? String(value[0] ?? "") : String(value ?? "");
@@ -31,6 +36,8 @@ const protocolUri = computed(() => {
 const sourceUrl = computed(() => resolved.value?.payload.src ?? "");
 
 async function resolve() {
+  const current = ++resolveVersion;
+  invalidate();
   resolved.value = null;
   result.value = null;
   error.value = "";
@@ -40,11 +47,12 @@ async function resolve() {
   }
   loading.value = true;
   try {
-    resolved.value = await api.protocolResolve(protocolUri.value);
+    const action = await api.protocolResolve(protocolUri.value);
+    if (current === resolveVersion) resolved.value = action;
   } catch (e) {
-    error.value = errMsg(e);
+    if (current === resolveVersion) error.value = errMsg(e);
   } finally {
-    loading.value = false;
+    if (current === resolveVersion) loading.value = false;
   }
 }
 
@@ -52,10 +60,18 @@ async function execute() {
   if (!resolved.value || executing.value) return;
   executing.value = true;
   error.value = "";
+  const action = resolved.value;
   try {
-    result.value = await api.protocolExecute(resolved.value);
+    if (isSourceImport.value && !preview.value) {
+      await loadPreview(() => api.protocolSourcesPreview(action.payload.src!));
+      return;
+    }
+    if (isSourceImport.value && !selectedSources.value.length) return;
+    const value = await api.protocolExecute(action,
+      isSourceImport.value ? JSON.stringify(selectedSources.value) : undefined);
+    if (resolved.value === action) result.value = value;
   } catch (e) {
-    error.value = errMsg(e);
+    if (resolved.value === action) error.value = errMsg(e);
   } finally {
     executing.value = false;
   }
@@ -99,7 +115,11 @@ watch(() => route.fullPath, resolve, { immediate: true });
             <span>视频 {{ result.classified.video }}</span>
           </div>
         </div>
-        <p v-else class="warning">确认后才会下载、识别并分类写入；协议链接本身不会自动执行导入。</p>
+        <template v-else>
+          <SourceImportPicker v-if="preview" v-model="selected" :items="preview.items" :disabled="executing" />
+          <p v-else class="warning">先加载来源列表，查看识别类型并勾选要导入的来源。确认后才会写入。</p>
+        </template>
+        <p v-for="warning in result?.warnings || []" :key="warning" class="warning">{{ warning }}</p>
 
         <div class="actions">
           <MiuixButton @click="router.push('/shelf')">取消</MiuixButton>
@@ -108,9 +128,12 @@ watch(() => route.fullPath, resolve, { immediate: true });
             <MiuixButton v-if="result.classified?.subscriptions" @click="router.push('/admin/rss-sources')">查看订阅源</MiuixButton>
             <MiuixButton v-if="(result.classified?.comic || 0) + (result.classified?.audio || 0) + (result.classified?.video || 0)" type="primary" @click="router.push('/admin/media-sources')">查看媒体源</MiuixButton>
           </template>
-          <MiuixButton v-else type="primary" :disabled="executing" @click="execute">
-            {{ executing ? "正在导入…" : "确认导入" }}
-          </MiuixButton>
+          <template v-else>
+            <MiuixButton v-if="preview" :disabled="executing" @click="invalidate(); execute()">重新加载</MiuixButton>
+            <MiuixButton type="primary" :disabled="executing || (!!preview && !selectedSources.length)" @click="execute">
+              {{ executing ? (preview ? "正在导入…" : "正在加载…") : (preview ? `导入所选（${selectedSources.length}）` : isSourceImport ? "加载来源列表" : "确认执行") }}
+            </MiuixButton>
+          </template>
         </div>
       </div>
       <div v-else class="state">

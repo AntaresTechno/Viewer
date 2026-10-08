@@ -181,6 +181,12 @@ async function logout() {
 <style scoped>
 .page-me {
   max-width: 720px;
+  display: flex;
+  flex-direction: column;
+  gap: 20px;
+}
+.page-me > .page-head {
+  margin-bottom: 0;
 }
 .card {
   /* 内边距经变量传入内层可见卡片（MiuixCard 结构） */
@@ -246,6 +252,12 @@ h3 {
   color: var(--m-color-on-surface-secondary);
 }
 @media (max-width: 560px) {
+  .page-me {
+    gap: 16px;
+  }
+  .card {
+    --app-card-pad: 18px;
+  }
   .grid {
     grid-template-columns: 1fr;
   }
@@ -287,7 +299,7 @@ textarea {
 /* 退出登录：整行幽灵按钮，悬停/按压染错误色 */
 .logout-row {
   width: 100%;
-  margin-top: 4px;
+  margin-top: 0;
   padding: 12px;
   border: 1px solid color-mix(in srgb, var(--m-color-error) 35%, transparent);
   border-radius: var(--app-radius-input, 12px);

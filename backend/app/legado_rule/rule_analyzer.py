@@ -107,7 +107,7 @@ class RuleAnalyzer:
         return ok, pos
 
     def _chomp_rule_balanced(self, open_ch: str, close_ch: str, pos: int) -> tuple[bool, int]:
-        """Quote aware; backslash outside quotes escapes; balances open/close only."""
+        """Quote aware; backslash escapes; balances open/close only."""
         q = self.queue
         depth = 0
         in_single = in_double = False
@@ -117,14 +117,14 @@ class RuleAnalyzer:
                 break
             c = q[pos]
             pos += 1
+            if c == ESC:
+                pos = min(pos + 1, n)
+                continue
             if c == "'" and not in_double:
                 in_single = not in_single
             elif c == '"' and not in_single:
-                in_double = not in_single
+                in_double = not in_double
             if in_single or in_double:
-                continue
-            if c == ESC:
-                pos += 1
                 continue
             if c == open_ch:
                 depth += 1

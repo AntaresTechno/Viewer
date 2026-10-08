@@ -9,6 +9,7 @@ import LoadingImage from "@/components/LoadingImage.vue";
 import { collectGroups, splitGroups } from "@/utils/sourceGroups";
 import { openDetail } from "@/utils/reader";
 import { showAlert } from "@/services/appDialog";
+import { useRequestGate } from "@/composables/useRequestGate";
 
 const router = useRouter();
 const route = useRoute();
@@ -22,18 +23,27 @@ const results = ref<BookResult[]>([]);
 const errors = ref<{ message: string; originName?: string }[]>([]);
 const searching = ref(false);
 const searchedKey = ref("");
+const searchError = ref("");
+const sourcesReady = ref(false);
+const request = useRequestGate();
+const sourceRequest = useRequestGate();
+let pendingSearch = "";
 
 /** 发现页控件的「搜索」按钮会 push /search?q=关键词，这里接住并自动搜。 */
 onMounted(async () => {
+  const isCurrent = sourceRequest.start();
   const q = route.query.q;
   if (typeof q === "string" && q.trim()) key.value = q.trim();
   try {
     const r = await api.sourcesList();
+    if (!isCurrent()) return;
     sources.value = r.items.filter((s) => s.enabled);
     selected.value = []; // empty = all
   } catch (e) {
-    await showAlert(errMsg(e));
+    if (isCurrent()) void showAlert(errMsg(e));
   }
+  if (!isCurrent()) return;
+  sourcesReady.value = true;
   // 书源列表就绪后再发起（doSearch 依赖它算范围；空列表=搜全部，也能搜）
   if (key.value.trim()) await doSearch();
 });
@@ -42,9 +52,9 @@ onMounted(async () => {
 watch(
   () => route.query.q,
   (q) => {
-    if (typeof q === "string" && q.trim() && q !== searchedKey.value) {
+    if (typeof q === "string" && q.trim() && q.trim() !== searchedKey.value) {
       key.value = q.trim();
-      void doSearch();
+      if (sourcesReady.value) void doSearch();
     }
   },
 );
@@ -98,11 +108,21 @@ function openBook(it: BookResult) {
 }
 
 async function doSearch() {
-  if (!key.value.trim()) return;
+  const keyword = key.value.trim();
+  if (!keyword) return;
+  const scope = scopeIds()?.slice();
+  const signature = JSON.stringify([keyword, scope]);
+  if (searching.value && pendingSearch === signature) return;
+  pendingSearch = signature;
+  const isCurrent = request.start();
   searching.value = true;
-  searchedKey.value = key.value.trim();
+  searchedKey.value = keyword;
+  results.value = [];
+  errors.value = [];
+  searchError.value = "";
   try {
-    const r = await api.searchBooks(key.value, 1, scopeIds());
+    const r = await api.searchBooks(keyword, 1, scope);
+    if (!isCurrent()) return;
     // dedupe by name+author across sources
     const seen = new Set<string>();
     results.value = r.items.filter((it) => {
@@ -113,10 +133,16 @@ async function doSearch() {
     });
     errors.value = r.errors;
   } catch (e) {
-    await showAlert(errMsg(e));
+    if (isCurrent()) searchError.value = errMsg(e);
   } finally {
-    searching.value = false;
+    if (isCurrent()) searching.value = false;
   }
+}
+
+function onSearchEnter(event: KeyboardEvent) {
+  // Enter confirming Chinese/Japanese input must not submit an unfinished word.
+  event.preventDefault();
+  if (!event.isComposing && event.keyCode !== 229) void doSearch();
 }
 </script>
 
@@ -134,9 +160,10 @@ async function doSearch() {
         v-model="key"
         class="big-input"
         placeholder="输入书名 / 作者关键词…"
-        @keydown.enter.prevent="doSearch"
+        aria-label="书名或作者关键词"
+        @keydown.enter="onSearchEnter"
       />
-      <MiuixButton type="primary" :disabled="searching || !key" @click="doSearch">
+      <MiuixButton type="primary" :disabled="searching || !key.trim()" @click="doSearch">
         {{ searching ? "搜索中…" : "搜 索" }}
       </MiuixButton>
     </form>
@@ -156,7 +183,7 @@ async function doSearch() {
       >{{ g.name }}<span class="g-count">{{ g.count }}</span></button>
     </div>
 
-    <div class="src-row">
+    <div class="src-row source-list" role="group" aria-label="选择搜索书源">
       <button
         class="chip"
         :class="{ selected: !selected.length }"
@@ -167,6 +194,7 @@ async function doSearch() {
         :key="s.id"
         class="chip"
         :class="{ selected: selected.includes(s.id) }"
+        :aria-pressed="selected.includes(s.id)"
         @click="toggleSource(s.id)"
       >{{ s.sourceName || s.sourceUrl }}</button>
       <span v-if="!sources.length" class="none-src">
@@ -175,6 +203,10 @@ async function doSearch() {
     </div>
 
     <div v-if="searching" class="center"><MiuixProgressIndicator /></div>
+    <div v-else-if="searchError" class="src-errors" role="alert">
+      <p>{{ searchError }}</p>
+      <MiuixButton @click="doSearch">重试</MiuixButton>
+    </div>
 
     <div v-if="errors.length && !searching" class="src-errors">
       {{ errors.length }} 个书源失败：
@@ -202,7 +234,7 @@ async function doSearch() {
     </div>
 
     <div
-      v-if="!searching && searchedKey && !results.length"
+      v-if="!searching && !searchError && searchedKey && !results.length"
       class="empty-state"
     >
       <span class="es-icon">
@@ -225,6 +257,7 @@ async function doSearch() {
 }
 .big-input {
   flex: 1;
+  min-width: 0;
   border: 1px solid var(--m-color-outline);
   border-radius: 999px;
   background: var(--m-color-surface-container);
@@ -242,9 +275,20 @@ async function doSearch() {
   gap: 8px;
   margin-bottom: 18px;
 }
+.source-list {
+  max-height: 180px;
+  overflow-y: auto;
+  align-content: flex-start;
+  padding: 4px;
+  border-radius: 12px;
+}
+.source-list .chip { max-width: 100%; overflow-wrap: anywhere; }
 /* 分组行紧跟来源行上方，间距收紧 */
 .grp-row {
   margin-bottom: 8px;
+  max-height: 96px;
+  overflow-y: auto;
+  padding: 4px 0;
 }
 .g-count {
   margin-left: 5px;

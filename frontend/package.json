@@ -5,11 +5,16 @@
   "type": "module",
   "scripts": {
     "dev": "vite",
-    "build": "vite build",
+    "typecheck": "vue-tsc --noEmit",
+    "test": "node --test tests/*.test.mjs",
+    "test:media": "node --test tests/mediaPlayback.test.mjs tests/mediaStream.test.mjs",
+    "test:readers": "node --test tests/readers.test.mjs",
+    "build": "npm run typecheck && vite build",
     "preview": "vite preview"
   },
   "dependencies": {
     "axios": "^1.7.9",
+    "hls.js": "^1.7.3",
     "miuix-vue": "0.1.1",
     "motion-v": "^2.0.0",
     "pinia": "^2.2.8",

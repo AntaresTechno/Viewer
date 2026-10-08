@@ -258,6 +258,52 @@
   G.Packages.java.text = G.Packages.java.text || {};
   G.Packages.javax = G.Packages.javax || {};
 
+  _android.util = _android.util || {};
+  _android.util.Base64 = {
+    DEFAULT: 0, NO_PADDING: 1, NO_WRAP: 2, URL_SAFE: 8,
+    decode: function (value) {
+      return _java().base64DecodeToByteArray(String(value).replace(/-/g, '+').replace(/_/g, '/'));
+    },
+    encodeToString: function (value) { return _java()._bytesBase64Encode(value); }
+  };
+  G.Packages.java.lang.String = function (value, charset) {
+    this.value = Array.isArray(value) ? _java().bytesToStr(value, charset || 'UTF-8') : String(value);
+  };
+  G.Packages.java.lang.String.prototype.toString = function () { return this.value; };
+  G.Packages.java.lang.String.prototype.getBytes = function (charset) {
+    var bytes = _java().strToBytes(this.value, charset || 'UTF-8');
+    return typeof bytes === 'string' ? JSON.parse(bytes) : bytes;
+  };
+  G.Packages.java.io = G.Packages.java.io || {};
+  G.Packages.java.io.ByteArrayOutputStream = function () { this.data = []; };
+  G.Packages.java.io.ByteArrayOutputStream.prototype.write = function (value) {
+    if (Array.isArray(value)) this.data = this.data.concat(value);
+    else this.data.push((Number(value) & 255) > 127 ? (Number(value) & 255) - 256 : Number(value) & 255);
+  };
+  G.Packages.java.io.ByteArrayOutputStream.prototype.toByteArray = function () { return this.data.slice(); };
+  G.Packages.javax.crypto = G.Packages.javax.crypto || {};
+  var _jce = G.Packages.javax.crypto;
+  _jce.spec = _jce.spec || {};
+  _jce.spec.SecretKeySpec = function (bytes, algorithm) { this.bytes = bytes; this.algorithm = algorithm; };
+  _jce.spec.GCMParameterSpec = function (bits, iv) { this.bits = bits; this.iv = iv; };
+  _jce.spec.IvParameterSpec = function (iv) { this.iv = iv; };
+  _jce.Cipher = {
+    ENCRYPT_MODE: 1, DECRYPT_MODE: 2,
+    getInstance: function (algorithm) {
+      if (String(algorithm).toLowerCase() !== 'chacha20-poly1305') throw new Error('不支持的 Cipher 算法: ' + algorithm);
+      return {
+        init: function (mode, key, params) { this.mode = mode; this.key = key.bytes; this.nonce = params.iv; },
+        doFinal: function (data) { return JSON.parse(_java().chacha20Poly1305(this.mode, this.key, this.nonce, data)); }
+      };
+    }
+  };
+  G.javax = G.Packages.javax;
+  if (G.java) {
+    G.java.lang = G.Packages.java.lang;
+    G.java.io = G.Packages.java.io;
+    G.java.util = G.Packages.java.util;
+  }
+
   // ------------------------------------------------------------------- jsoup
   // 部分书源直接调用 `org.jsoup.Jsoup.parse(html)`（没有 Packages 前缀）。
   // Python 的 lxml 解析器经 java.jsoup 桥执行 CSS 查询；JS 侧保留 Jsoup 的
@@ -279,13 +325,29 @@
         return _jsoupElements(_jsoupCall(html, "select", String(selector)));
       },
       text: function () { return String(_jsoupCall(html, "text", "") || ""); },
-      attr: function (name) {
+      ownText: function () {
+        return String(_jsoupCall(html, "ownText", "") || "");
+      },
+      attr: function (name, value) {
+        if (arguments.length > 1) {
+          html = String(_jsoupCall(html, "attrSet", JSON.stringify([name, value])) || html);
+          return this;
+        }
         return String(_jsoupCall(html, "attr", String(name)) || "");
       },
       hasClass: function (name) {
         return _jsoupCall(html, "hasClass", String(name)) === true;
       },
+      html: function () {
+        return String(_jsoupCall(html, "html", "") || "");
+      },
+      children: function () {
+        return _jsoupElements(_jsoupCall(html, "children", ""));
+      },
       outerHtml: function () { return html; },
+      // 跨 QuickJS 边界（js_unwrap → JSON.stringify）时还原为外层 HTML，
+      // 与旧 JSON 数组通道行为一致；JS 侧仍保留完整方法面。
+      toJSON: function () { return html; },
       toString: function () { return html; }
     };
   }
@@ -296,14 +358,20 @@
     }
     if (!Array.isArray(values)) values = [];
     var items = [];
-    for (var i = 0; i < values.length; i++) items.push(_jsoupElement(values[i]));
-    return {
+    for (var i = 0; i < values.length; i++) {
+      var item = values[i];
+      items.push(item && typeof item === "object" ? item : _jsoupElement(item));
+    }
+    // Jsoup Elements 是集合：既保留 `.size()/.get()/.first()` 方法面，
+    // 也直铺成数组外形（`list[0]` / `.length`）—— 两类书源写法都要能用。
+    var coll = {
       size: function () { return items.length; },
       get: function (index) {
         index = Number(index);
         return index >= 0 && index < items.length ? items[index] : null;
       },
       first: function () { return items.length ? items[0] : null; },
+      last: function () { return items.length ? items[items.length - 1] : null; },
       text: function () {
         var texts = [];
         for (var j = 0; j < items.length; j++) {
@@ -312,17 +380,77 @@
         }
         return texts.join(" ");
       },
+      eachText: function () {
+        var texts = [];
+        for (var j = 0; j < items.length; j++) {
+          var value = items[j].text();
+          if (value) texts.push(value);
+        }
+        return texts;
+      },
       attr: function (name) {
         return items.length ? items[0].attr(name) : "";
       },
-      toArray: function () { return items.slice(); }
+      html: function () {
+        return items.length ? items[0].html() : "";
+      },
+      ownText: function () {
+        return items.length ? items[0].ownText() : "";
+      },
+      toArray: function () { return items.slice(); },
+      select: function (selector) {
+        var selected = [];
+        for (var j = 0; j < items.length; j++) {
+          selected = selected.concat(items[j].select(selector).toArray());
+        }
+        return _jsoupElements(selected);
+      },
+      // 跨边界还原为外层 HTML 数组（与旧 JSON 数组通道一致）。
+      toJSON: function () {
+        var out = [];
+        for (var j = 0; j < items.length; j++) {
+          var item = items[j];
+          out.push(item && typeof item.toJSON === "function"
+            ? item.toJSON() : String(item));
+        }
+        return out;
+      }
     };
+    for (var k = 0; k < items.length; k++) coll[k] = items[k];
+    coll.length = items.length;
+    ["forEach", "map", "filter", "find", "some", "every", "slice", "join"].forEach(function (name) {
+      coll[name] = function () { return Array.prototype[name].apply(coll, arguments); };
+    });
+    // Only collection indices should be visited by source for..in loops.
+    Object.keys(coll).forEach(function (name) {
+      if (name === "length" || typeof coll[name] === "function") {
+        Object.defineProperty(coll, name, {enumerable: false});
+      }
+    });
+    return coll;
   }
   _org.jsoup.Jsoup = _org.jsoup.Jsoup || {};
   _org.jsoup.Jsoup.parse = function (markup) { return _jsoupElement(markup); };
   // 宿主在更新 `result` 等绑定时，用它把 lxml 元素恢复为 Jsoup Element
   // 外观。名称刻意私有，书源仍只看到标准的 result.select(...) 用法。
   G.__vJsoupElement = _jsoupElement;
+  // java.getElements 的还原面：既可下标访问又是 Elements 方法集合。
+  G.__vJsoupElements = _jsoupElements;
+
+  // 图片解码（ImageUtils.decode）：legado 把 java.io.InputStream 绑为
+  // result，加密封面/章节图的 JS 调 result.readAllBytes()/bytes() 取字节
+  // 数组后解密返回。宿主以「有符号字节数组字面量」注入，这里还原出带
+  // InputStream 常用方法的门面（Java byte 有符号，脚本普遍 & 0xff）。
+  G.__vByteInput = function (signed) {
+    var arr = signed || [];
+    return {
+      readAllBytes: function () { return arr; },
+      bytes: function () { return arr; },
+      read: function () { return arr; },
+      length: arr.length,
+      toString: function () { return "[object InputStream]"; }
+    };
+  };
 
   // -------------------------------------------------------- JavaImporter 作用域
   // 每个包对象是可枚举成员容器，importPackage 时把「包下的类/子包」浅拷贝

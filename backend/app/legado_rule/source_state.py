@@ -110,7 +110,19 @@ def _save(data: dict) -> None:
     tmp = _STATE_PATH.with_suffix(".json.tmp")
     with open(tmp, "w", encoding="utf-8") as f:
         json.dump(data, f, ensure_ascii=False)
-    tmp.replace(_STATE_PATH)
+    # Windows indexers/antivirus can briefly hold the destination without
+    # delete sharing. Keep the atomic replacement and retry only that error.
+    try:
+        for attempt in range(5):
+            try:
+                tmp.replace(_STATE_PATH)
+                return
+            except PermissionError:
+                if attempt == 4:
+                    raise
+                time.sleep(0.02 * (attempt + 1))
+    finally:
+        tmp.unlink(missing_ok=True)
 
 
 def _mutate(fn) -> None:
@@ -317,23 +329,58 @@ def map_to_cookie(cookie_map: dict[str, str] | None) -> str:
     return "; ".join(f"{k}={cookie_map[k]}" for k in cookie_map)
 
 
+def _set_cookie_expired(attrs: list[str]) -> bool:
+    """Set-Cookie 属性里的过期判断：Max-Age<=0 或 Expires 已过。
+
+    legado CookieStore 对过期/删除（Max-Age=0 或过去时间）的 Cookie
+    走删除而非保存；这里等价处理，会话 Cookie（无属性）保留。
+    """
+    from email.utils import parsedate_to_datetime
+
+    for attr in attrs:
+        text = attr.strip()
+        low = text.lower()
+        if low.startswith("max-age="):
+            try:
+                if int(low[8:].strip()) <= 0:
+                    return True
+            except ValueError:
+                pass
+        elif low.startswith("expires="):
+            try:
+                if parsedate_to_datetime(text[8:].strip()).timestamp() <= time.time():
+                    return True
+            except Exception:  # noqa: BLE001 - 无法解析的过期串按未过期处理
+                pass
+    return False
+
+
 def save_response_cookies(url: str, set_cookie_headers: list[str]) -> None:
     """从 Set-Cookie 头数组提取 name=value 并合并进该域名的 Cookie。
 
     legado 区分「会话 Cookie（内存）/ 持久 Cookie（数据库）」；viewer 是
     常驻服务端，会话丢失比保留过期能力更伤登录态，因此全部持久保存。
+    带 Max-Age<=0 / 已过 Expires 的 Cookie 视为删除指令。
     """
     got: dict[str, str] = {}
+    expired: list[str] = []
     for raw in set_cookie_headers or []:
-        first = str(raw).split(";", 1)[0]
+        parts = str(raw).split(";")
+        first = parts[0]
         if "=" not in first:
             continue
         k, v = first.split("=", 1)
         k = k.strip()
-        if k:
+        if not k:
+            continue
+        if _set_cookie_expired(parts[1:]):
+            expired.append(k)
+        else:
             got[k] = v.strip()
     if got:
         replace_cookie(url, map_to_cookie(got))
+    for k in expired:
+        remove_cookie_key(url, k)
 
 
 # ------------------------------------------------- login info / header 等

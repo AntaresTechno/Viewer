@@ -11,7 +11,7 @@ import { showConfirm } from "@/services/appDialog";
 /**
  * 应用骨架：一块铬铁原则。
  * - 桌面（>860px）：分组侧栏承担全部导航与身份操作，无顶栏 —— 内容更靠上；
- * - 移动（≤860px）：底部标签栏（拇指可达、毛玻璃），身份操作收进「我的」页。
+ * - 移动（≤860px）：底栏保留主要入口，更多功能放在左侧抽屉。
  */
 
 const auth = useAuth();
@@ -61,6 +61,7 @@ const ICONS: Record<string, string> = {
     '<path d="M9.5 16.5V6.8l7-1.6v9"/><circle cx="7" cy="16.5" r="2.5"/><circle cx="14" cy="14" r="2.5"/>',
   video:
     '<rect x="3.5" y="6" width="13" height="12" rx="2.2"/><path d="m16.5 10 4-2.4v8.8l-4-2.4z"/>',
+  menu: '<path d="M4.5 6.5h15M4.5 12h15M4.5 17.5h15"/>',
 };
 
 const nav: NavItem[] = [
@@ -134,7 +135,7 @@ const nav: NavItem[] = [
     label: "发现",
     to: "/explore",
     icon: "explore",
-    show: () => auth.can("books.explore"),
+    show: () => auth.can("books.explore") || auth.can("media.sources.read"),
     match: (p) => p === "/explore",
   },
   {
@@ -205,8 +206,55 @@ const visibleGroups = computed(() =>
 );
 
 const flatVisible = computed(() => visibleGroups.value.flatMap((g) => g.items));
-/** 移动端底栏只展示一级入口，媒体子菜单收进「媒体库」详情内部切换。 */
-const tabItems = computed(() => flatVisible.value.filter((i) => !i.parent));
+/** 底栏最多四个主要入口加「更多」，其他功能按权限放入侧边抽屉。 */
+const mobilePrimary = ["/home", "/shelf", "/media", "/explore"];
+const tabItems = computed(() => mobilePrimary.flatMap(to =>
+  flatVisible.value.filter(item => item.to === to && item.visible),
+));
+const drawerGroups = computed(() => visibleGroups.value.map(group => ({
+  label: group.label === "媒体库" ? "媒体分类" : group.label,
+  items: group.items.filter(item => item.visible && !mobilePrimary.includes(item.to)),
+})).filter(group => group.items.length));
+const drawerActive = computed(() => [...flatVisible.value].filter(item => item.visible && item.active)
+  .sort((a, b) => b.to.length - a.to.length)[0]?.to);
+const moreActive = computed(() => !tabItems.value.some(item => item.active));
+const mobileMenu = ref<HTMLDialogElement | null>(null);
+const mobileMenuOpen = ref(false);
+let previousOverflow = "";
+function openMobileMenu() {
+  if (!mobileMenu.value || mobileMenu.value.open) return;
+  previousOverflow = document.documentElement.style.overflow;
+  mobileMenu.value.showModal();
+  document.documentElement.style.overflow = "hidden";
+  mobileMenuOpen.value = true;
+}
+function closeMobileMenu() {
+  if (mobileMenu.value?.open) mobileMenu.value.close();
+  if (mobileMenuOpen.value) {
+    document.documentElement.style.overflow = previousOverflow;
+    mobileMenuOpen.value = false;
+  }
+}
+function onMobileMenuClosed() {
+  if (mobileMenuOpen.value) {
+    document.documentElement.style.overflow = previousOverflow;
+    mobileMenuOpen.value = false;
+  }
+}
+function onMobileMenuTab(event: KeyboardEvent) {
+  const buttons = mobileMenu.value?.querySelectorAll<HTMLButtonElement>("button:not([disabled])");
+  if (!buttons?.length) return;
+  const first = buttons[0];
+  const last = buttons[buttons.length - 1];
+  if (event.shiftKey && document.activeElement === first) {
+    event.preventDefault();
+    last.focus();
+  } else if (!event.shiftKey && document.activeElement === last) {
+    event.preventDefault();
+    first.focus();
+  }
+}
+watch(() => route.fullPath, closeMobileMenu);
 
 /** 桌面侧栏中的媒体入口折叠为一个主按钮；直达子页时自动展开。 */
 const mediaExpanded = ref(/^\/media\/(comic|audio|video)(\/|$)/.test(route.path));
@@ -246,6 +294,10 @@ function scheduleThumbMeasure() {
   cancelAnimationFrame(measureRaf);
   measureRaf = requestAnimationFrame(() => moveThumb());
 }
+function onShellResize() {
+  if (window.innerWidth > 860) closeMobileMenu();
+  scheduleThumbMeasure();
+}
 
 watch(
   () => route.path,
@@ -268,7 +320,7 @@ onMounted(() => {
       thumbAnimated.value = true;
     }),
   );
-  window.addEventListener("resize", scheduleThumbMeasure);
+  window.addEventListener("resize", onShellResize);
   if (navEl.value && typeof ResizeObserver !== "undefined") {
     ro = new ResizeObserver(scheduleThumbMeasure);
     ro.observe(navEl.value);
@@ -279,7 +331,8 @@ onMounted(() => {
 });
 onBeforeUnmount(() => {
   cancelAnimationFrame(measureRaf);
-  window.removeEventListener("resize", scheduleThumbMeasure);
+  window.removeEventListener("resize", onShellResize);
+  closeMobileMenu();
   ro?.disconnect();
   if (connTimer !== null) window.clearInterval(connTimer);
   document.removeEventListener("visibilitychange", onConnVisibility);
@@ -292,6 +345,7 @@ const thumbStyle = computed(() => ({
 }));
 
 function go(to: string) {
+  closeMobileMenu();
   if (route.path !== to) router.push(to);
 }
 
@@ -494,21 +548,22 @@ function onConnVisibility() {
 
     <!-- ======================= 内容区 ======================= -->
     <main class="main">
-      <router-view v-slot="{ Component }">
+      <router-view v-slot="{ Component, route: childRoute }">
         <Transition name="page" mode="out-in">
-          <component :is="Component" />
+          <component :is="Component" :key="childRoute.path.startsWith('/book/') ? childRoute.fullPath : undefined" />
         </Transition>
       </router-view>
     </main>
 
     <!-- ======================= 移动端底部标签栏 ======================= -->
-    <nav class="tabbar" aria-label="主导航">
+    <nav class="tabbar" aria-label="手机主导航">
       <button
         v-for="it in tabItems"
         :key="'t-' + it.to"
         type="button"
         class="tab-item"
         :class="{ active: it.active }"
+        :aria-current="it.active ? 'page' : undefined"
         @click="go(it.to)"
       >
         <span class="tab-icon" aria-hidden="true">
@@ -525,7 +580,39 @@ function onConnVisibility() {
         </span>
         <span>{{ it.label }}</span>
       </button>
+      <button type="button" class="tab-item" :class="{ active: moreActive || mobileMenuOpen }"
+        aria-haspopup="dialog" aria-controls="mobile-navigation" :aria-expanded="mobileMenuOpen"
+        @click="openMobileMenu">
+        <span class="tab-icon" aria-hidden="true"><svg class="nic" viewBox="0 0 24 24" fill="none"
+          stroke="currentColor" stroke-width="1.7" stroke-linecap="round" v-html="ICONS.menu"></svg></span>
+        <span>更多</span>
+      </button>
     </nav>
+
+    <dialog id="mobile-navigation" ref="mobileMenu" class="mobile-drawer" aria-labelledby="mobile-menu-title"
+      @click.self="closeMobileMenu" @close="onMobileMenuClosed" @keydown.tab="onMobileMenuTab">
+      <div class="drawer-panel">
+        <header class="drawer-head">
+          <div><h2 id="mobile-menu-title">更多功能</h2><p>{{ auth.user?.display_name || auth.user?.username }}</p></div>
+          <button type="button" class="drawer-close" aria-label="关闭侧边栏" autofocus @click="closeMobileMenu">
+            <svg class="nic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"
+              stroke-linecap="round" aria-hidden="true"><path d="m6 6 12 12M6 18 18 6" /></svg>
+          </button>
+        </header>
+        <nav class="drawer-nav" aria-label="更多功能导航">
+          <section v-for="group in drawerGroups" :key="group.label" class="drawer-group">
+            <h3>{{ group.label }}</h3>
+            <button v-for="item in group.items" :key="item.to" type="button" class="drawer-item"
+              :class="{ active: drawerActive === item.to }" :aria-current="drawerActive === item.to ? 'page' : undefined"
+              @click="go(item.to)">
+              <svg class="nic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"
+                stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" v-html="ICONS[item.icon]"></svg>
+              <span>{{ item.label }}</span>
+            </button>
+          </section>
+        </nav>
+      </div>
+    </dialog>
   </div>
 </template>
 
@@ -882,6 +969,39 @@ function onConnVisibility() {
 .tabbar {
   display: none;
 }
+.mobile-drawer {
+  position: fixed;
+  inset: 0 auto 0 0;
+  margin: 0;
+  padding: 0;
+  width: min(320px, calc(100vw - 40px));
+  max-width: none;
+  height: 100dvh;
+  max-height: none;
+  border: 0;
+  border-radius: 0 var(--app-shape-xl) var(--app-shape-xl) 0;
+  background: var(--app-color-surface);
+  color: var(--app-color-text);
+  box-shadow: var(--app-shadow-pop);
+}
+.mobile-drawer::backdrop { background: rgb(0 0 0 / 40%); }
+.drawer-panel { height: 100%; display: flex; flex-direction: column;
+  padding: max(20px, env(safe-area-inset-top)) 16px max(20px, env(safe-area-inset-bottom)); }
+.drawer-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 0 4px 16px;
+  border-bottom: 1px solid var(--app-color-divider); }
+.drawer-head h2 { margin: 0; font-size: 20px; }
+.drawer-head p { margin: 6px 0 0; font-size: 13px; color: var(--app-color-text-muted); }
+.drawer-close { display: grid; place-items: center; width: 44px; height: 44px; flex: none; border: 0;
+  border-radius: var(--app-shape-full); background: var(--app-color-surface-high); color: var(--app-color-text); cursor: pointer; }
+.drawer-nav { min-height: 0; overflow-y: auto; overscroll-behavior: contain; padding-top: 8px; }
+.drawer-group + .drawer-group { margin-top: 14px; }
+.drawer-group h3 { padding: 8px 12px; margin: 0; font-size: 12px; color: var(--app-color-text-muted); }
+.drawer-item { width: 100%; min-height: 48px; display: flex; align-items: center; gap: 14px; padding: 10px 12px;
+  border: 0; border-radius: var(--app-shape-full); background: transparent; color: var(--app-color-text); font: inherit;
+  text-align: left; cursor: pointer; }
+.drawer-item.active { background: var(--app-nav-active-container); color: var(--app-nav-active-foreground); font-weight: 600; }
+.drawer-item:focus-visible, .drawer-close:focus-visible, .tab-item:focus-visible {
+  outline: 2px solid var(--app-color-primary); outline-offset: -2px; }
 
 /* 底部标签栏的降级与动效（顶层书写，避免嵌套媒体查询兼容问题） */
 @media (max-width: 860px) and (prefers-reduced-transparency: reduce) {
@@ -922,6 +1042,7 @@ function onConnVisibility() {
   }
   .tab-item {
     flex: 1;
+    min-width: 0;
     max-width: 96px;
     display: flex;
     flex-direction: column;
@@ -931,13 +1052,13 @@ function onConnVisibility() {
     background: none;
     cursor: pointer;
     font-family: inherit;
-    font-size: 10.5px;
+    font-size: 11px;
     color: var(--app-color-text-muted);
     padding: 5px 0 3px;
     border-radius: var(--app-shape-lg);
   }
   .tab-icon {
-    width: 64px;
+    width: min(64px, 100%);
     height: 32px;
     display: grid;
     place-items: center;

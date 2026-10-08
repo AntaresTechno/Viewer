@@ -1,6 +1,9 @@
 <script setup lang="ts">
 import { computed, onBeforeUnmount, onMounted, ref } from "vue";
 import { useRouter } from "vue-router";
+import { MiuixButton, MiuixCard, MiuixProgressIndicator } from "miuix-vue";
+import LocalBookImportDialog from "@/components/LocalBookImportDialog.vue";
+import { useAuth } from "@/stores/auth";
 import { api, errMsg, coverProxyUrl } from "@/api/client";
 import { FALLBACK_COVER_SVG, onCoverError } from "@/utils/cover";
 import LoadingImage from "@/components/LoadingImage.vue";
@@ -37,6 +40,8 @@ interface DownloadJob {
 }
 
 const router = useRouter();
+const auth = useAuth();
+const showImport = ref(false);
 const loading = ref(false);
 const loadError = ref("");
 const stats = ref<LibraryOverview | null>(null);
@@ -150,9 +155,12 @@ onBeforeUnmount(() => stopPolling());
     <div class="head">
       <div>
         <div class="title">本地书库</div>
-        <p class="sub">已下载到本机的章节与图片，断网也能读。</p>
+        <p class="sub">导入 TXT、EPUB，或保存在线书籍的章节与图片。</p>
       </div>
-      <MiuixButton @click="load" :disabled="loading">刷新</MiuixButton>
+      <div class="head-actions">
+        <MiuixButton @click="load" :disabled="loading">刷新</MiuixButton>
+        <MiuixButton v-if="auth.can('books.shelf.write')" type="primary" @click="showImport = true">导入 TXT / EPUB</MiuixButton>
+      </div>
     </div>
 
     <template v-if="stats">
@@ -219,7 +227,7 @@ onBeforeUnmount(() => stopPolling());
             <div class="name">{{ b.name }}</div>
             <div class="author">{{ b.author || "佚名" }}</div>
             <div class="meta">
-              已下载 {{ b.storedChapters }}
+              {{ b.sourceUrl.startsWith('local://') ? '本地导入' : '已下载' }} {{ b.storedChapters }}
               <template v-if="b.totalChapters"> / 共 {{ b.totalChapters }} 章</template>
               <span v-else>章</span>
             </div>
@@ -230,6 +238,7 @@ onBeforeUnmount(() => stopPolling());
           </div>
           <div class="act" @click.stop>
             <MiuixButton
+              v-if="!b.sourceUrl.startsWith('local://')"
               size="small"
               type="primary"
               :disabled="b.totalChapters && b.storedChapters >= b.totalChapters"
@@ -244,7 +253,11 @@ onBeforeUnmount(() => stopPolling());
               }}
             </MiuixButton>
             <MiuixButton
-              v-if="b.storedChapters > 0"
+              v-if="b.sourceUrl.startsWith('local://')"
+              size="small" type="primary" @click="openBook(b)"
+            >打开书籍</MiuixButton>
+            <MiuixButton
+              v-if="b.storedChapters > 0 && !b.sourceUrl.startsWith('local://')"
               size="small"
               @click="clearLibrary(b)"
             >清除缓存</MiuixButton>
@@ -253,11 +266,13 @@ onBeforeUnmount(() => stopPolling());
       </MiuixCard>
 
       <div v-if="!stats.books.length && !loading" class="empty">
-        还没有下载任何章节。去书架/详情页点「预下载整本」就能建起本地书库。
+        还没有本地书籍。点击「导入 TXT / EPUB」，或在书籍详情页预下载在线章节。
       </div>
     </template>
 
     <div v-else-if="!loadError && loading" class="center"><MiuixProgressIndicator /></div>
+    <p v-if="loadError && !stats" class="err">{{ loadError }}</p>
+    <LocalBookImportDialog v-model="showImport" @imported="load" />
   </div>
 </template>
 
@@ -272,6 +287,8 @@ onBeforeUnmount(() => stopPolling());
   gap: 12px;
   margin-bottom: 14px;
 }
+.head-actions { display:flex; flex-wrap:wrap; gap:8px; }
+@media(max-width:600px) { .head { flex-direction:column; } .row { flex-wrap:wrap; } .act { flex-direction:row; flex-wrap:wrap; } }
 .title {
   font-size: 20px;
   font-weight: 600;

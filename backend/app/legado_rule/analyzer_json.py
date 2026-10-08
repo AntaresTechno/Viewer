@@ -2,15 +2,24 @@
 from __future__ import annotations
 
 import json
+import re
+import threading
 from typing import Any
 
 from jsonpath_ng import parse as jp_parse
 from jsonpath_ng.ext import parse as ext_parse
+from jsonpath_ng.jsonpath import DatumInContext, Fields, Index, JSONPath
 
 from .exceptions import RuleError
 from .rule_analyzer import RuleAnalyzer
 
-_USE_EXT = True
+# 表达式解析缓存（进程内复用；ext/jp 双引擎均失败的表达式也缓存失败，
+# 避免「一次失败永久降级」或重复解析开销）。
+_PARSE_CACHE: dict[str, Any] = {}
+_PARSE_LOCK = threading.Lock()
+
+# Jayway length() 函数：jsonpath-ng 不支持，读取时手工展开。
+_LENGTH_TAIL = re.compile(r"\.length\(\)\s*$")
 
 
 def json_loads_lenient(text: str) -> Any:
@@ -30,23 +39,82 @@ class _Ctx:
         self.data = data
 
 
+class _JaywayWildcard(Fields):
+    def find(self, datum):
+        datum = DatumInContext.wrap(datum)
+        if isinstance(datum.value, list):
+            return [DatumInContext(value, path=Index(index), context=datum)
+                    for index, value in enumerate(datum.value)]
+        return super().find(datum)
+
+
+def _jayway_wildcards(expr):
+    # Jayway's .* expands both objects and arrays; jsonpath-ng Fields('*')
+    # otherwise only expands objects.
+    if isinstance(expr, Fields) and expr.fields == ("*",):
+        return _JaywayWildcard("*")
+    for attr in ("left", "right", "child"):
+        child = getattr(expr, attr, None)
+        if isinstance(child, JSONPath):
+            setattr(expr, attr, _jayway_wildcards(child))
+    return expr
+
+
 def compile_path(rule: str):
-    global _USE_EXT
-    if _USE_EXT:
+    cached = _PARSE_CACHE.get(rule)
+    if cached is not None:
+        return cached[0]
+    expr = None
+    try:
+        expr = ext_parse(rule)
+    except Exception:  # noqa: BLE001
+        # ext 引擎不支持的方言回退基础引擎；不再做全局降级——
+        # 一个不支持的指令不得影响后续原本可用的表达式。
         try:
-            return ext_parse(rule)
-        except Exception:
-            _USE_EXT = False
-    return jp_parse(rule)
+            expr = jp_parse(rule)
+        except Exception:  # noqa: BLE001
+            expr = None
+    with _PARSE_LOCK:
+        if expr is not None:
+            expr = _jayway_wildcards(expr)
+        _PARSE_CACHE[rule] = (expr,)
+    return expr
 
 
 def read_path(data: Any, rule: str) -> Any:
     """Jayway-ish read: missing path yields None instead of raising."""
+    length_tail = _LENGTH_TAIL.search(rule)
+    if length_tail:
+        return _read_length(data, rule[:length_tail.start()])
     expr = compile_path(rule)
+    if expr is None:
+        raise RuleError(f"JSONPath 无法解析: {rule}")
     matches = [m.value for m in expr.find(data)]
     if not matches:
         return None
-    return matches if len(matches) > 1 or isinstance(matches[0], list) else matches[0]
+    return matches if len(matches) > 1 else matches[0]
+
+
+def _read_length(data: Any, base_rule: str):
+    """Jayway ``$.x.length()``：对解析结果取数组/对象/字符串长度。"""
+    if base_rule.endswith("$"):
+        targets = [data] if data is not None else []
+    else:
+        targets = _resolve_all(data, base_rule)
+    lengths = []
+    for target in targets:
+        if isinstance(target, (list, dict, str)):
+            lengths.append(len(target))
+    if not lengths:
+        return None
+    return lengths if len(lengths) > 1 else lengths[0]
+
+
+def _resolve_all(data: Any, rule: str) -> list[Any]:
+    expr = compile_path(rule)
+    if expr is None:
+        raise RuleError(f"JSONPath 无法解析: {rule}")
+    return [m.value for m in expr.find(data)]
 
 
 class AnalyzeByJSonPath:

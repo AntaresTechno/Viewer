@@ -150,6 +150,27 @@ def _find_paren_end(text: str, open_idx: int) -> int:
             end = text.find("*/", i + 2)
             i = n if end == -1 else end + 2
             continue
+        if ch == "/":
+            prefix = text[:i].rstrip()
+            # Parentheses inside a RegExp are pattern characters, not JS call
+            # delimiters. Keep division operators in the ordinary code path.
+            if not prefix or prefix[-1] in "(,=:[!&|?{;" or re.search(
+                    r"\b(?:return|throw|case|yield)\s*$", prefix):
+                i += 1
+                in_class = False
+                while i < n:
+                    if text[i] == "\\":
+                        i += 2
+                        continue
+                    if text[i] == "[":
+                        in_class = True
+                    elif text[i] == "]":
+                        in_class = False
+                    elif text[i] == "/" and not in_class:
+                        i += 1
+                        break
+                    i += 1
+                continue
         if ch == "(":
             depth += 1
         elif ch == ")":

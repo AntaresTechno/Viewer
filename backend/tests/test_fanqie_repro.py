@@ -32,7 +32,10 @@ def _restore_engine():
     js_bridge._engine_name = saved
 
 
-RAW = json.loads((ROOT / "fq0826_e50d60ac.json").read_text(encoding="utf-8"))
+SOURCE_FIXTURE = ROOT / "fq0826_e50d60ac.json"
+if not SOURCE_FIXTURE.is_file():
+    pytest.skip("番茄实源回归需要本地 fq0826_e50d60ac.json；通用引擎测试不依赖此文件", allow_module_level=True)
+RAW = json.loads(SOURCE_FIXTURE.read_text(encoding="utf-8"))
 SOURCE = RAW[0] if isinstance(RAW, list) else RAW
 
 BASE_URL = SOURCE["bookSourceUrl"]

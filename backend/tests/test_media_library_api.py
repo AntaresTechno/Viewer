@@ -10,6 +10,7 @@ import json
 import types
 
 import httpx
+import pytest
 from fastapi import FastAPI
 from sqlalchemy.ext.asyncio import async_sessionmaker, create_async_engine
 from sqlalchemy.pool import StaticPool
@@ -60,6 +61,158 @@ def _make_app(monkeypatch, user):
 
 async def _run(client, method, path, **kw):
     return await client.request(method, path, **kw)
+
+
+@pytest.mark.parametrize("failure,status", [
+    ("unsafe", 400), ("connect", 502), ("redirects", 502), ("timeout", 504),
+])
+def test_media_resource_reports_upstream_failures(monkeypatch, failure, status):
+    from app.plugins.media import proxy, service, tickets
+
+    user = types.SimpleNamespace(id=1, username="u1", is_superuser=False)
+    engine, factory, app, _holder = _make_app(monkeypatch, user)
+
+    async def resolve(*args):
+        return types.SimpleNamespace(kind="video", streams=[{"url": "https://public.example/media"}]), None, None
+
+    async def open_upstream(**kwargs):
+        if failure == "unsafe":
+            raise proxy.UnsafeMediaTarget("不允许回环地址")
+        if failure == "connect":
+            raise httpx.ConnectError("certificate failed")
+        if failure == "timeout":
+            raise httpx.ReadTimeout("read timed out")
+        raise httpx.TooManyRedirects("redirect loop")
+
+    monkeypatch.setattr(service, "resolve_unit", resolve)
+    monkeypatch.setattr(proxy, "open_upstream", open_upstream)
+
+    async def scenario():
+        async with engine.begin() as connection:
+            await connection.run_sync(models.Base.metadata.create_all)
+        async with factory() as db:
+            source = models.MediaSourceRow(source_key="source", source_format="rss", media_kind="video", raw_json="{}")
+            db.add(source)
+            await db.flush()
+            row = models.MediaLibraryItem(user_id=1, source_id=source.id, item_key="item", item_url="https://public.example/item")
+            db.add(row)
+            await db.commit()
+            ticket = tickets.make_ticket(user_id=1, library_item_id=row.id, unit_key="ep1", resource_index=0)
+        async with httpx.AsyncClient(transport=httpx.ASGITransport(app=app), base_url="http://test") as client:
+            response = await client.get(f"/api/media/resource/{ticket}")
+            assert response.status_code == status
+            assert "detail" in response.json()
+        await engine.dispose()
+
+    asyncio.run(scenario())
+
+
+def test_baozi_comic_discover_collect_and_read(monkeypatch):
+    from app.legado_rule import web_book
+    from app.legado_rule.net import StrResponse
+    from app.plugins.media import proxy, tickets
+
+    user = types.SimpleNamespace(id=1, username="u1", is_superuser=False)
+    engine, _factory, app, holder = _make_app(monkeypatch, user)
+    source = {
+        "bookSourceUrl": "https://cn.bzmanga.com", "bookSourceName": "包子漫画",
+        "bookSourceType": 2, "exploreUrl": "全部::https://cn.bzmanga.com/api/list",
+        "ruleExplore": {
+            "bookList": "$.items[*]", "name": "$.name", "author": "$.author",
+            "bookUrl": "https://cn.bzmanga.com/comic/{{$.comic_id}}",
+            "coverUrl": "https://static-tw.baozimh.com/cover/{{$.topic_img}}",
+        },
+        "ruleBookInfo": {
+            "init": "<js>java.t2s(result)</js>", "name": "class.comics-detail__title@text",
+            "author": "class.comics-detail__author@text",
+            "coverUrl": "tag.amp-img.0@src",
+            "intro": "class.comics-detail__desc overflow-hidden@text",
+        },
+        "ruleToc": {
+            "chapterList": "<js>java.t2s(result)</js>\nclass.comics-chapters",
+            "chapterName": "tag.span@text", "chapterUrl": "tag.a@href",
+        },
+        "ruleContent": {
+            "content": "@js: Array.from(java.getElements('class.comic-contain@amp-img'))"
+                       ".map(x => '<img src=\"' + x.attr('data-src') + '\">').join('\\n');",
+        },
+    }
+    detail_html = (
+        '<h1 class="comics-detail__title">漫畫A</h1>'
+        '<div class="comics-detail__author">作者A</div>'
+        '<amp-img src="https://static-tw.baozimh.com/cover/a.jpg"></amp-img>'
+        '<div class="comics-detail__desc overflow-hidden">簡介</div>'
+        '<div class="comics-chapters"><a href="/user/page_direct?comic_id=a&amp;section_slot=0&amp;chapter_slot=0"><span>第1話</span></a></div>'
+        '<div class="comics-chapters"><a href="/user/page_direct?comic_id=a&amp;section_slot=0&amp;chapter_slot=1"><span>第2話</span></a></div>'
+    )
+    requested = []
+
+    async def fetch(analyze_url):
+        url = analyze_url.url
+        requested.append(url)
+        if "/api/list" in url:
+            body = json.dumps({"items": [{"comic_id": "a", "name": "漫画A",
+                                         "author": "作者A", "topic_img": "a.jpg"}]})
+        elif "/user/page_direct" in url:
+            assert "&section_slot=0&chapter_slot=0" in url
+            body = '<div class="comic-contain"><amp-img data-src="https://s1.bzcdn.net/1.jpg"></amp-img><amp-img data-src="https://s1.bzcdn.net/2.jpg"></amp-img></div>'
+        else:
+            body = detail_html
+        return StrResponse(url=url, status=200, body=body)
+
+    monkeypatch.setattr(web_book, "fetch_str", fetch)
+
+    async def open_upstream(*, url, **_kwargs):
+        async def upstream(request):
+            return httpx.Response(200, headers={"content-type": "image/jpeg"},
+                                  stream=httpx.ByteStream(request.url.path.encode()))
+        client = httpx.AsyncClient(transport=httpx.MockTransport(upstream))
+        return await client.send(client.build_request("GET", url), stream=True), client
+
+    monkeypatch.setattr(proxy, "open_upstream", open_upstream)
+
+    async def scenario():
+        async with engine.begin() as connection:
+            await connection.run_sync(models.Base.metadata.create_all)
+        try:
+            async with httpx.AsyncClient(transport=httpx.ASGITransport(app=app), base_url="http://test") as client:
+                imported = await client.post("/api/media/sources/import", json={"data": json.dumps(source)})
+                assert imported.status_code == 201, imported.text
+                source_id = (await client.get("/api/media/sources")).json()["items"][0]["id"]
+                catalog = await client.get("/api/media/catalog", params={"sourceId": source_id, "sortUrl": source["bookSourceUrl"] + "/api/list"})
+                item = catalog.json()["items"][0]
+                detail = await client.get("/api/media/catalog/detail", params={"sourceId": source_id, "itemKey": item["itemKey"], "itemUrl": item["itemUrl"]})
+                assert detail.json()["title"] == "漫画A"
+                assert detail.json()["intro"] == "简介"
+                added = await client.post("/api/media/library", json={"sourceId": source_id, "item": {**item, **detail.json()}})
+                assert added.status_code == 201, added.text
+                library_id = added.json()["id"]
+                units = await client.get(f"/api/media/library/{library_id}/units")
+                assert units.status_code == 200, units.text
+                assert [u["title"] for u in units.json()["items"]] == ["第1话", "第2话"]
+                request_count = len(requested)
+                await client.get(f"/api/media/library/{library_id}/units")
+                assert len(requested) == request_count  # A second read uses the saved catalog.
+                saved = (await client.get(f"/api/media/library/{library_id}")).json()
+                assert saved["title"] == "漫画A"
+                assert saved["totalUnits"] == 2
+                resolved = await client.post(f"/api/media/library/{library_id}/units/0/resolve")
+                assert resolved.status_code == 200, resolved.text
+                images = resolved.json()["images"]
+                assert len(images) == 2
+                assert [tickets.verify_ticket(img["url"].rsplit("/", 1)[-1])["i"] for img in images] == [0, 1]
+                for index, image in enumerate(images, 1):
+                    resource = await client.get(image["url"])
+                    assert resource.status_code == 200, resource.text
+                    assert resource.content == f"/{index}.jpg".encode()
+                    assert resource.headers["content-type"] == "image/jpeg"
+                holder["user"] = types.SimpleNamespace(id=2, username="u2", is_superuser=False)
+                denied = await client.get(f"/api/media/library/{library_id}/units")
+                assert denied.status_code == 404
+        finally:
+            await engine.dispose()
+
+    asyncio.run(scenario())
 
 
 def test_media_library_api_import_add_progress_delete(monkeypatch):
@@ -189,5 +342,77 @@ def test_media_multi_user_isolation(monkeypatch):
             assert ov["counts"]["total"] == 0
             assert (await _run(client, "GET", "/api/media/library")).json()["items"] == []
         await engine.dispose()
+
+    asyncio.run(scenario())
+
+
+@pytest.mark.parametrize("detail_fails", [False, True])
+def test_book_media_discover_detail_can_be_added_to_library(monkeypatch, detail_fails):
+    from app.plugins.media.adapters import book as book_adapter
+
+    user = types.SimpleNamespace(id=1, username="u1", is_superuser=False)
+    engine, factory, app, _holder = _make_app(monkeypatch, user)
+    item_url = "https://comic.example.test/book/1"
+    source = {
+        "bookSourceUrl": "https://comic.example.test",
+        "bookSourceName": "漫画源", "bookSourceType": 2,
+        "exploreUrl": "热门::https://comic.example.test/hot",
+    }
+    detail_urls = []
+
+    async def fake_explore(_source, _url, _page):
+        return [{"bookUrl": item_url, "name": "漫画A", "author": "作者A"}]
+
+    async def fake_info(_source, book):
+        # The catalog detail API passes media fields, but Legado needs bookUrl.
+        detail_urls.append(book.get("bookUrl"))
+        if detail_fails:
+            raise RuntimeError("upstream unavailable")
+        return {**book, "name": "漫画A", "intro": "漫画简介"}
+
+    monkeypatch.setattr(book_adapter, "explore_book", fake_explore)
+    monkeypatch.setattr(book_adapter, "book_info", fake_info)
+
+    async def scenario():
+        async with engine.begin() as connection:
+            await connection.run_sync(models.Base.metadata.create_all)
+        try:
+            async with httpx.AsyncClient(
+                transport=httpx.ASGITransport(app=app), base_url="http://test"
+            ) as client:
+                imported = await client.post("/api/media/sources/import", json={
+                    "data": json.dumps(source, ensure_ascii=False),
+                })
+                assert imported.status_code == 201, imported.text
+                sources = (await client.get("/api/media/sources")).json()["items"]
+                source_id = sources[0]["id"]
+                catalog = await client.get("/api/media/catalog", params={
+                    "sourceId": source_id, "sortUrl": "https://comic.example.test/hot",
+                })
+                assert catalog.status_code == 200, catalog.text
+                original = catalog.json()["items"][0]
+                detail = await client.get("/api/media/catalog/detail", params={
+                    "sourceId": source_id, "itemKey": original["itemKey"],
+                    "itemUrl": original["itemUrl"],
+                })
+                assert detail.status_code == 200, detail.text
+                preview = {**original, **detail.json()}
+                assert preview["itemKey"] == item_url
+                assert preview["itemUrl"] == item_url
+                assert preview["mediaKind"] == "comic"
+                assert detail_urls == [item_url]
+                assert preview["intro"] == ("" if detail_fails else "漫画简介")
+                added = await client.post("/api/media/library", json={
+                    "sourceId": source_id, "item": preview, "mediaKind": "comic",
+                })
+                assert added.status_code == 201, added.text
+                repeated = await client.post("/api/media/library", json={
+                    "sourceId": source_id, "item": original, "mediaKind": "comic",
+                })
+                assert repeated.json() == {"id": added.json()["id"], "existed": True}
+                saved = await client.get(f"/api/media/library/{added.json()['id']}")
+                assert saved.json()["itemUrl"] == item_url
+        finally:
+            await engine.dispose()
 
     asyncio.run(scenario())

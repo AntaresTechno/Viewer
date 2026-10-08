@@ -15,6 +15,19 @@
     button { border: 0; border-radius: 999px; padding: 11px 18px; color: #fff; background: #675085; font: inherit; font-weight: 650; cursor: pointer; }
     button.secondary { color: #4c3b60; background: #ede4f8; }
     button:disabled { opacity: .5; cursor: default; }
+    .picker { margin-top: 18px; }
+    .filters { display: flex; flex-wrap: wrap; gap: 8px; }
+    .filters input,.filters select { min-width: 0; border: 1px solid #cfc5d9; border-radius: 10px; padding: 10px; color: inherit; background: transparent; font: inherit; }
+    .filters input { flex: 1; }
+    .selection { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; margin: 10px 0; }
+    .selection label { display: flex; gap: 8px; align-items: center; margin: 0; }
+    .source-list { max-height: 360px; overflow: auto; overscroll-behavior: contain; border: 1px solid #cfc5d9; border-radius: 12px; }
+    .source-row { display: flex; gap: 10px; padding: 12px; margin: 0; border-bottom: 1px solid #cfc5d9; font-weight: 400; cursor: pointer; }
+    .source-row input { flex-shrink: 0; }
+    .source-row span { min-width: 0; overflow-wrap: anywhere; }
+    .source-row small { display: block; margin-top: 4px; opacity: .7; }
+    .source-row.unavailable { opacity: .6; cursor: default; }
+    [hidden] { display: none !important; }
     .result { min-height: 24px; margin-top: 18px; padding: 14px; border-radius: 14px; background: #f2ecfb; white-space: pre-wrap; overflow-wrap: anywhere; }
     @media (prefers-color-scheme: dark) {
       body { color: #f0eaf6; background: #17141b; }
@@ -33,10 +46,23 @@
     <label for="uri">协议链接</label>
     <textarea id="uri" spellcheck="false">legado://import/bookSource?src=https%3A%2F%2Fqyyuapi.com%2Fsy%2Fhx%2FV3.0.json</textarea>
     <div class="actions">
-      <button id="check">检查链接</button>
-      <button id="import" disabled>确认并导入书源</button>
+      <button id="check">解析并加载来源</button>
+      <button id="import" disabled>导入所选</button>
       <button id="example" class="secondary">恢复示例</button>
     </div>
+    <section id="picker" class="picker" hidden aria-label="选择要导入的来源">
+      <div id="summary" role="status"></div>
+      <div class="filters">
+        <input id="search" type="search" placeholder="搜索名称、分组或地址" aria-label="搜索来源">
+        <select id="kind" aria-label="筛选来源类型"><option value="">全部类型</option></select>
+      </div>
+      <div class="selection">
+        <label><input id="all" type="checkbox">全选当前列表</label>
+        <button id="clear" class="secondary">清空选择</button>
+      </div>
+      <div id="sources" class="source-list"></div>
+      <p>确认后仅导入已勾选的来源，同地址的已有来源会更新。</p>
+    </section>
     <div id="result" class="result" role="status">等待检查。</div>
   </main>
   <script>
@@ -45,31 +71,86 @@
     const result = document.getElementById("result");
     const importButton = document.getElementById("import");
     let action = null;
-
-    uri.addEventListener("input", () => { action = null; importButton.disabled = true; });
+    let snapshot = null;
+    let selected = new Set();
+    let busy = false;
+    let version = 0;
+    const $ = id => document.getElementById(id);
+    const labels = { books: "书源", subscriptions: "订阅", comic: "漫画", audio: "音频", video: "视频", unknown: "无法识别" };
+    function reset() {
+      version++; action = null; snapshot = null; selected.clear();
+      $("picker").hidden = true; importButton.disabled = true;
+    }
+    function visibleItems() {
+      const query = $("search").value.trim().toLowerCase();
+      return (snapshot?.items || []).filter(item => (!$("kind").value || item.kind === $("kind").value)
+        && (!query || `${item.name} ${item.url} ${item.group}`.toLowerCase().includes(query)));
+    }
+    function render() {
+      importButton.disabled = busy || !action || !selected.size;
+      importButton.textContent = busy ? "处理中…" : `导入所选（${selected.size}）`;
+      for (const id of ["uri", "check", "example", "search", "kind", "all", "clear"]) $(id).disabled = busy;
+      if (!snapshot) return;
+      $("picker").hidden = false;
+      $("summary").textContent = `共 ${snapshot.items.length} 个来源，已选 ${selected.size} 个，不可导入 ${snapshot.skipped} 个`;
+      const eligible = visibleItems().filter(item => item.selectable);
+      $("all").checked = eligible.length > 0 && eligible.every(item => selected.has(item.index));
+      $("all").indeterminate = eligible.some(item => selected.has(item.index)) && !$("all").checked;
+      $("all").disabled = busy || !eligible.length;
+      $("sources").replaceChildren();
+      for (const item of visibleItems()) {
+        const row = document.createElement("label");
+        row.className = "source-row" + (item.selectable ? "" : " unavailable");
+        const checkbox = document.createElement("input");
+        checkbox.type = "checkbox"; checkbox.checked = selected.has(item.index); checkbox.disabled = busy || !item.selectable;
+        checkbox.addEventListener("change", () => { checkbox.checked ? selected.add(item.index) : selected.delete(item.index); render(); });
+        const info = document.createElement("span");
+        info.textContent = `${item.name} · ${labels[item.kind]}`;
+        for (const text of [item.group, item.url, item.reason, ...(item.warnings || [])].filter(Boolean)) {
+          const meta = document.createElement("small"); meta.textContent = text; info.append(meta);
+        }
+        row.append(checkbox, info); $("sources").append(row);
+      }
+      if (!visibleItems().length) $("sources").textContent = "没有匹配的来源";
+    }
+    uri.addEventListener("input", reset);
+    $("search").addEventListener("input", render);
+    $("kind").addEventListener("change", render);
+    $("clear").addEventListener("click", () => { selected.clear(); render(); });
+    $("all").addEventListener("change", () => {
+      const checked = $("all").checked;
+      visibleItems().filter(item => item.selectable).forEach(item => checked ? selected.add(item.index) : selected.delete(item.index));
+      render();
+    });
     document.getElementById("example").addEventListener("click", () => {
-      uri.value = example; action = null; importButton.disabled = true; result.textContent = "已恢复示例，等待检查。";
+      uri.value = example; reset(); result.textContent = "已恢复示例，等待检查。";
     });
     document.getElementById("check").addEventListener("click", async () => {
-      action = null; importButton.disabled = true; result.textContent = "正在检查…";
+      if (busy) return;
+      reset(); const current = version; busy = true; render(); result.textContent = "正在下载并识别来源…";
       try {
-        action = await window.viewerPlugin.request("POST", "/resolve", { uri: uri.value.trim() });
+        const resolved = await window.viewerPlugin.request("POST", "/resolve", { uri: uri.value.trim() });
+        const preview = await window.viewerPlugin.request("POST", "/preview/sources", resolved.payload);
+        if (current !== version) return;
+        action = resolved; snapshot = preview;
+        selected = new Set(preview.items.filter(item => item.selectable).map(item => item.index));
+        $("search").value = ""; $("kind").replaceChildren(new Option("全部类型", ""));
+        [...new Set(preview.items.map(item => item.kind))].forEach(kind => $("kind").add(new Option(labels[kind], kind)));
         result.textContent = action.title + "\n" + action.description + "\n来源：" + action.payload.src;
-        importButton.disabled = false;
       } catch (error) { result.textContent = error.message; }
+      finally { busy = false; render(); }
     });
     importButton.addEventListener("click", async () => {
-      if (!action || !await window.viewerPlugin.confirm(
-        "从该远程地址下载并自动分类导入来源？",
-        { title: "导入 Legado 来源", confirmText: "导入" }
-      )) return;
-      importButton.disabled = true; result.textContent = "正在下载和导入…";
+      if (busy || !action || !snapshot || !selected.size) return;
+      busy = true; render(); result.textContent = "正在导入所选来源…";
       try {
-        const value = await window.viewerPlugin.request("POST", "/import/sources", action.payload);
+        const data = JSON.stringify(snapshot.items.filter(item => item.selectable && selected.has(item.index)).map(item => item.source));
+        const value = await window.viewerPlugin.request("POST", "/import/sources", { ...action.payload, data });
         const kinds = value.classified || {};
-        result.textContent = `导入完成：新增 ${value.added}，更新 ${value.updated}，跳过 ${value.skipped}\n书源 ${kinds.books || 0} · 订阅 ${kinds.subscriptions || 0} · 漫画 ${kinds.comic || 0} · 音频 ${kinds.audio || 0} · 视频 ${kinds.video || 0}`;
+        result.textContent = `导入完成：新增 ${value.added}，更新 ${value.updated}，跳过 ${value.skipped}\n书源 ${kinds.books || 0} · 订阅 ${kinds.subscriptions || 0} · 漫画 ${kinds.comic || 0} · 音频 ${kinds.audio || 0} · 视频 ${kinds.video || 0}\n${(value.warnings || []).join("\n")}`;
+        reset();
       } catch (error) { result.textContent = error.message; }
-      finally { importButton.disabled = false; }
+      finally { busy = false; render(); }
     });
   </script>
 </body>

@@ -24,7 +24,8 @@ def _sign(message: str) -> str:
 
 
 def make_ticket(*, user_id: int, library_item_id: int, unit_key: str,
-                resource_index: int, ttl_seconds: int = 300) -> str:
+                resource_index: int, ttl_seconds: int = 300,
+                resource_url: str = "") -> str:
     payload = {
         "v": 1,
         "u": user_id,
@@ -34,6 +35,8 @@ def make_ticket(*, user_id: int, library_item_id: int, unit_key: str,
         "exp": int(time.time()) + ttl_seconds,
         "nonce": secrets.token_hex(8),
     }
+    if resource_url:
+        payload["ru"] = resource_url
     raw = json.dumps(payload, separators=(",", ":"))
     body = base64.urlsafe_b64encode(raw.encode()).decode().rstrip("=")
     return f"{body}.{_sign(body)}"

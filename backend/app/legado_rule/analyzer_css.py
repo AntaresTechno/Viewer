@@ -22,6 +22,10 @@ _ELEMENT = etree._Element
 HTML_ELEMENT = etree._Element
 
 
+class HtmlElements(list):
+    """Keep Jsoup collection type at the JS boundary, including empty results."""
+
+
 def parse_doc(doc: Any):
     """Parse HTML/XML text into an lxml container element (idempotent)."""
     if isinstance(doc, _ELEMENT):
@@ -54,6 +58,13 @@ def parse_doc(doc: Any):
 def _compile_css(selector: str):
     from lxml.cssselect import CSSSelector
 
+    # Jsoup accepts unquoted attribute values such as og:description and
+    # https://. CSSSelector requires these values to be quoted.
+    selector = re.sub(
+        r'(\[[\w:-]+\s*[~|^$*]?=\s*)([\w:./#-]+)(\s*\])',
+        lambda match: f'{match[1]}"{match[2]}"{match[3]}',
+        selector,
+    )
     return CSSSelector(selector, translator="html")
 
 
@@ -205,34 +216,101 @@ class AnalyzeByJSoup:
                 return res
         except Exception:  # noqa: BLE001 - :eq 之类 cssselect 不认
             pass
-        # 2) legado 专属：:eq(n) 取第 n 个命中元素（0 基），按链式逐步解析
+        # 2) legado 专属/jsoup 方言伪类，按链式逐步解析
         return self._select_legado(selector)
 
+    @staticmethod
+    def _sibling_index(el) -> int:
+        # jsoup elementSiblingIndex：父元素下元素子节点的 0 基序号
+        # （跳过注释/PI 等非元素节点）。
+        parent = el.getparent()
+        if parent is None:
+            return 0
+        index = 0
+        for sib in parent:
+            if sib is el:
+                return index
+            if isinstance(sib.tag, str):
+                index += 1
+        return index
+
+    @staticmethod
+    def _full_text(el) -> str:
+        return "".join(el.itertext())
+
+    @staticmethod
+    def _own_text(el) -> str:
+        return " ".join(
+            str(t).strip() for t in el.xpath("./text()") if str(t).strip())
+
+    # jsoup 方言：结构伪类（eq/lt/gt，元素兄弟序号）与文本伪类
+    # （matches/matchesOwn 全文正则、contains/containsOwn 大小写不敏感包含）。
+    _DIALECT_RE = re.compile(
+        r":(eq|lt|gt)\(\s*(-?\d+)\s*\)"
+        r"|:(matchesOwn|matches|containsOwn|contains)\((.*)\)$"
+    )
+
     def _select_legado(self, selector: str) -> list:
-        m = re.search(r":eq\(\s*(-?\d+)\s*\)", selector)
+        m = self._DIALECT_RE.search(selector)
         if not m:
             return []
         base = selector[: m.start()].strip()
-        idx = int(m.group(1))
-        rest = selector[m.end():]
+        rest = selector[m.end():].strip()
         try:
             elements = _css_select(self.element, base) if base else [self.element]
         except Exception:  # noqa: BLE001
             elements = []
         if not elements:
             return []
-        if idx < 0:
-            idx += len(elements)
-            if idx < 0:
-                return []
-        elif idx >= len(elements):
-            # legado/jsoup 对越界正下标收敛到最后一个命中元素
-            # （典型如 @css:.prenext span:eq(2) a@href，.prenext 只有 2 个 span）
-            idx = len(elements) - 1
-        target = elements[idx]
-        if not rest.strip():
-            return [target]
-        return AnalyzeByJSoup(target)._select_css(rest.strip())
+        if m.group(1):
+            kind, arg = m.group(1), int(m.group(2))
+            if kind == "eq":
+                idx = arg
+                if idx < 0:
+                    idx += len(elements)
+                    if idx < 0:
+                        return []
+                elif idx >= len(elements):
+                    # legado/jsoup 对越界正下标收敛到最后一个命中元素
+                    # （典型如 @css:.prenext span:eq(2) a@href，
+                    # .prenext 只有 2 个 span）
+                    idx = len(elements) - 1
+                targets = [elements[idx]]
+            else:
+                targets = [
+                    el for el in elements
+                    if (self._sibling_index(el) < arg if kind == "lt"
+                        else self._sibling_index(el) > arg)
+                ]
+        else:
+            kind, arg = m.group(3), m.group(4)
+            if kind in ("matches", "matchesOwn"):
+                try:
+                    rx = re.compile(arg)
+                except re.error:
+                    return []
+                if kind == "matches":
+                    targets = [el for el in elements
+                               if rx.fullmatch(self._full_text(el))]
+                else:
+                    targets = [el for el in elements
+                               if rx.fullmatch(self._own_text(el))]
+            else:
+                needle = arg.lower()
+                if kind == "contains":
+                    targets = [el for el in elements
+                               if needle in self._full_text(el).lower()]
+                else:
+                    targets = [el for el in elements
+                               if needle in self._own_text(el).lower()]
+        if not targets:
+            return []
+        if not rest:
+            return targets
+        merged: list = []
+        for el in targets:
+            merged.extend(AnalyzeByJSoup(el)._select_css(rest))
+        return merged
 
     # ------------------------------------------------------------- elements
     def get_elements(self, rule: str) -> list:
@@ -323,11 +401,13 @@ class AnalyzeByJSoup:
                 if t:
                     texts.append(t)
         elif last_rule == "html":
-            html = "".join(_outer_html(e, drop_script_style=True) for e in elements)
+            # Jsoup Elements.outerHtml() separates elements with a newline.
+            # Without it, a line-based ad regex can swallow every paragraph.
+            html = "\n".join(_outer_html(e, drop_script_style=True) for e in elements)
             if html:
                 texts.append(html)
         elif last_rule == "all":
-            texts.append("".join(_outer_html(e) for e in elements))
+            texts.append("\n".join(_outer_html(e) for e in elements))
         else:
             for el in elements:
                 url = el.get(last_rule, "")

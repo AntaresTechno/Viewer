@@ -224,6 +224,7 @@ const addingFor = ref<number | null>(null);
 const addDraft = reactive({
   name: "", order: 0, pattern: "",
   replacement: "", scope: "", regex: true, caseSensitive: true,
+  scopeContent: true, scopeTitle: false,
 });
 
 async function expand(p: PurifyPack) {
@@ -293,6 +294,7 @@ function openAdd(packId: number) {
   Object.assign(addDraft, {
     name: "", order: 0, pattern: "",
     replacement: "", scope: "", regex: true, caseSensitive: true,
+    scopeContent: true, scopeTitle: false,
   });
 }
 

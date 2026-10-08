@@ -39,10 +39,10 @@ python -m pytest tests/test_protocol_plugins.py -q
 ```bash
 cd frontend
 npm run build
-npx vue-tsc --noEmit
+npm run test:media
 ```
 
-生产构建验证打包和 Vue 模板编译；`vue-tsc` 负责更严格的 TypeScript 检查。
+生产构建先运行 `vue-tsc` 类型检查，再验证打包和 Vue 模板编译。可用 `npm run typecheck` 单独检查类型；`npm run test:media` 验证切集并发、进度恢复与保存顺序。
 
 ## 健康检查
 

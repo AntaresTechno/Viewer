@@ -481,6 +481,16 @@ textarea:focus {
   }
 }
 
+/* ---- 书源 imageStyle 提示（MD3 Book.imgStyle* 映射） ----
+ * DEFAULT：默认块级居中、自适应宽度（现有行为）；
+ * FULL：最大宽度撑满阅读列；TEXT：随行内联小图；
+ * SINGLE：独占一屏高度。 */
+.img-para { text-align: center; }
+.img-para img { max-width: 100%; height: auto; }
+.img-style-full img { width: 100%; max-height: none; object-fit: contain; }
+.img-style-text img { display: inline-block; max-height: 1.6em; vertical-align: text-bottom; width: auto; }
+.img-style-single img { width: 100%; max-height: 78vh; object-fit: contain; }
+
 /* ---- 空态 ---- */
 .empty-state {
   display: flex;

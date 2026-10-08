@@ -74,6 +74,7 @@ def create_router(ctx: "PluginContext") -> APIRouter:
     from ...core.deps import get_current_user, require_perm
     from ...legado_rule.net import fetch as net_fetch
     from ...plugins.registry import engine_keys
+    from ...services.source_import_preview import preview_sources
     from .importer import (
         AutoSourceImportError,
         classify_sources,
@@ -86,6 +87,7 @@ def create_router(ctx: "PluginContext") -> APIRouter:
 
     class ImportBody(BaseModel):
         src: str = Field(min_length=1, max_length=4096)
+        data: str | None = None  # 用户勾选的预览快照，避免确认时重新下载变化的数据。
 
     class ResolveBody(BaseModel):
         uri: str = Field(min_length=1, max_length=8192)
@@ -113,11 +115,7 @@ def create_router(ctx: "PluginContext") -> APIRouter:
             or key.split(".")[0] + ".*" in permissions
         )
 
-    async def run_source_import(
-        body: ImportBody,
-        current,
-        db: AsyncSession,
-    ):
+    async def source_import_values(body: ImportBody):
         fake_uri = "legado://import/bookSource?src=" + quote(body.src, safe="")
         action = _resolve_legado(urlsplit(fake_uri))
         if action is None:
@@ -127,15 +125,45 @@ def create_router(ctx: "PluginContext") -> APIRouter:
         if request_url.endswith("#requestWithoutUA"):
             request_url = request_url.removesuffix("#requestWithoutUA")
             headers = {"User-Agent": "null"}
-        response = await net_fetch(request_url, headers=headers)
-        if response.error or response.status >= 400:
-            detail = response.error or f"HTTP {response.status}"
-            raise HTTPException(400, f"拉取失败: {detail}")
+        text = body.data
+        if text is None:
+            response = await net_fetch(request_url, headers=headers)
+            if response.error or response.status >= 400:
+                detail = response.error or f"HTTP {response.status}"
+                raise HTTPException(400, f"拉取失败: {detail}")
+            text = response.body
         try:
-            values = parse_source_payload(response.body)
-            plan = classify_sources(values)
+            return request_url, parse_source_payload(text)
         except AutoSourceImportError as exc:
             raise HTTPException(400, str(exc)) from exc
+
+    kind_permissions = {
+        "books": "books.sources.manage", "subscriptions": "rss.manage",
+        "comic": "media.sources.manage", "audio": "media.sources.manage",
+        "video": "media.sources.manage",
+    }
+
+    @router.post("/preview/sources")
+    async def preview_source_import(body: ImportBody, current=Depends(get_current_user)):
+        request_url, values = await source_import_values(body)
+        preview = preview_sources(values)
+        known = set(engine_keys())
+        for item in preview["items"]:
+            permission = kind_permissions.get(item["kind"])
+            if item["selectable"] and permission and not has_permission(current, permission):
+                item.update(selectable=False, reason=f"缺少导入权限：{permission}")
+            if item["selectable"] and item["kind"] == "books":
+                engine = str(item["source"].get("viewEngine") or "legado").strip()
+                if engine not in known:
+                    item.update(selectable=False, reason=f"未知引擎: {engine}")
+        preview["skipped"] = sum(not item["selectable"] for item in preview["items"])
+        return {**preview, "source": request_url}
+
+    async def run_source_import(body: ImportBody, current, db: AsyncSession):
+        request_url, values = await source_import_values(body)
+        if not values:
+            raise HTTPException(400, "请选择至少一个来源")
+        plan = classify_sources(values)
         required = []
         if plan["buckets"]["books"]:
             required.append("books.sources.manage")

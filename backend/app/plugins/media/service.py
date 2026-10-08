@@ -217,13 +217,17 @@ async def refresh_library(db: AsyncSession, user_id: int, library_id: int) -> di
     row = await library_item(db, user_id, library_id)
     source = await get_source(db, row.source_id, enabled=False)
     adapter = adapter_for(normalize_source_dict(source))
+    item_adapter = _lib_item_to_adapter(row, source)
+    warning = ""
     try:
-        units = await adapter.get_units(_lib_item_to_adapter(row, source), refresh=True)
+        units = await adapter.get_units(item_adapter, refresh=True)
     except Exception as exc:  # noqa: BLE001
         log.warning("media refresh units failed for lib %s: %r", row.id, exc)
         units = []
+        warning = str(exc)
     changed = False
     if units:
+        _save_rule_data(row, item_adapter)
         await _sync_units(db, source.id, row.item_key, units)
         latest = units[-1].title if units else row.latest_unit
         if latest and latest != row.latest_unit:
@@ -248,7 +252,7 @@ async def refresh_library(db: AsyncSession, user_id: int, library_id: int) -> di
         except Exception as exc:  # noqa: BLE001
             log.warning("media refresh legacy fingerprint failed: %r", exc)
     await db.commit()
-    return {"changed": changed, "units": len(units)}
+    return {"changed": changed, "units": len(units), "warning": warning}
 
 
 async def _progress_on_latest(db: AsyncSession, user_id: int, lib_id: int, unit) -> bool:
@@ -258,11 +262,21 @@ async def _progress_on_latest(db: AsyncSession, user_id: int, lib_id: int, unit)
 
 def _lib_item_to_adapter(row: MediaLibraryItem, source: MediaSourceRow) -> dict:
     return {
+        **(row.rule_data_json or {}),
         "id": row.id, "item_key": row.item_key, "item_url": row.item_url,
+        # legado Book 外形：规则 JS 的 book.name / book.bookUrl 绑定可读
+        "name": row.title, "bookUrl": row.item_url,
         "title": row.title, "creator": row.creator, "cover_url": row.cover_url,
         "intro": row.intro, "tags": row.tags_json or [], "source_id": row.source_id,
         "latest_unit": row.latest_unit, "total_units": row.total_units,
     }
+
+
+def _save_rule_data(row: MediaLibraryItem, item: dict) -> None:
+    # Rule context stays server-side, never in public media DTOs.
+    row.rule_data_json = {key: item[key] for key in
+                         ("tocUrl", "variableMap", "reverseToc", "_mediaDetailReady", "type")
+                         if key in item}
 
 
 async def _sync_units(db: AsyncSession, source_id: int, item_key: str,
@@ -281,12 +295,14 @@ async def _sync_units(db: AsyncSession, source_id: int, item_key: str,
                 source_id=source_id, item_key=item_key, unit_key=unit.unit_key,
                 unit_index=unit.index, title=unit.title, locator=unit.locator,
                 duration_ms=unit.duration_ms, locked=unit.locked,
+                rule_data_json=unit.rule_data,
             ))
         else:
             prev.unit_index = unit.index
             prev.title = unit.title
             prev.locator = unit.locator or prev.locator
             prev.locked = unit.locked
+            prev.rule_data_json = unit.rule_data
 
 
 async def get_units(db: AsyncSession, source_id: int, item_key: str) -> list[MediaUnit]:
@@ -295,6 +311,31 @@ async def get_units(db: AsyncSession, source_id: int, item_key: str) -> list[Med
             MediaUnit.source_id == source_id, MediaUnit.item_key == item_key
         ).order_by(MediaUnit.unit_index)
     )).scalars().all()
+
+
+async def load_library_units(db: AsyncSession, user_id: int, library_id: int) -> list[MediaUnit]:
+    """Populate a newly collected item's catalog on its first read."""
+    row = await library_item(db, user_id, library_id)
+    units = await get_units(db, row.source_id, row.item_key)
+    source = await get_source(db, row.source_id, enabled=False)
+    if units and (source.source_format != "book" or (row.rule_data_json or {}).get("_mediaDetailReady")):
+        return units
+    adapter = adapter_for(normalize_source_dict(source))
+    item = _lib_item_to_adapter(row, source)
+    try:
+        fetched = await adapter.get_units(item, refresh=False)
+    except Exception as exc:
+        if units:
+            return units
+        raise HTTPException(502, f"加载媒体目录失败: {exc}") from None
+    if not fetched:
+        return []
+    await _sync_units(db, source.id, row.item_key, fetched)
+    _save_rule_data(row, item)
+    row.total_units = len(fetched)
+    row.latest_unit = fetched[-1].title
+    await db.commit()
+    return await get_units(db, row.source_id, row.item_key)
 
 
 # ------------------------------------------------------------- progress
@@ -360,17 +401,38 @@ async def upsert_progress(
 
 
 # ------------------------------------------------------------- resolve
-async def resolve_unit(db: AsyncSession, user_id: int, library_id: int, unit_key: str):
+async def resolve_unit(db: AsyncSession, user_id: int, library_id: int, unit_key: str,
+                       *, refresh: bool = False):
     row = await library_item(db, user_id, library_id)
     source = await get_source(db, row.source_id, enabled=False)
-    units = await get_units(db, row.source_id, row.item_key)
+    units = await load_library_units(db, user_id, library_id)
     unit = next((u for u in units if u.unit_key == unit_key), None)
     ax_unit = {"url": unit.locator, "locator": unit.locator, "title": unit.title,
-               "index": unit.unit_index, "unit_key": unit.unit_key} if unit else {"url": ""}
+               "index": unit.unit_index, "unit_key": unit.unit_key,
+               "rule_data": unit.rule_data_json or {}} if unit else {"url": ""}
+    item = _lib_item_to_adapter(row, source)
+    # 书籍级书源变量：书架行持有详情/目录规则写入的 variableMap，媒体流
+    # 的正文/媒体规则可能读取同一批变量（media 源与书源共享书架状态）。
+    source_url = str(getattr(source, "source_url", "") or "")
+    if source_url and row.item_url:
+        from ...models import ShelfItem
+
+        shelf = await db.scalar(select(ShelfItem).where(
+            ShelfItem.user_id == user_id,
+            ShelfItem.source_url == source_url,
+            ShelfItem.book_url == row.item_url,
+        ).limit(1))
+        if shelf is not None and shelf.variable_map:
+            item["variableMap"] = shelf.variable_map
     try:
-        resolved = await adapter_for(normalize_source_dict(source)).resolve_unit(
-            _lib_item_to_adapter(row, source), ax_unit
-        )
+        from .resolve_cache import resolve_cached
+        import json
+        key = (row.id, source.id, str(source.updated_at), row.item_url, unit_key,
+               ax_unit.get("locator"), ax_unit.get("title"), ax_unit.get("index"),
+               json.dumps(row.rule_data_json or {}, sort_keys=True),
+               json.dumps(ax_unit.get("rule_data") or {}, sort_keys=True))
+        resolved = await resolve_cached(key, lambda: adapter_for(
+            normalize_source_dict(source)).resolve_unit(item, ax_unit), refresh=refresh)
     except MediaNotResolvable:
         raise HTTPException(409, "该源条目需使用兼容播放器")
     return resolved, row, source

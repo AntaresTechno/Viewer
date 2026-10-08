@@ -10,6 +10,7 @@ const props = defineProps<{
   item: MediaLibraryItem | MediaCatalogItem;
   mode?: "catalog" | "library";
   loading?: boolean;
+  canAdd?: boolean;
 }>();
 
 const emit = defineEmits<{
@@ -52,7 +53,8 @@ function percent(it: MediaLibraryItem): number | null {
 </script>
 
 <template>
-  <div class="ctile media-tile" role="button" tabindex="0" @click="emit('open')">
+  <div class="ctile media-tile" role="button" tabindex="0" :aria-label="title" @click="emit('open')"
+    @keydown.enter.self.prevent="emit('open')" @keydown.space.self.prevent="emit('open')">
     <span class="ctile-cover">
       <span v-if="loading" class="ctile-loading"><MiuixProgressIndicator /></span>
       <img
@@ -94,7 +96,7 @@ function percent(it: MediaLibraryItem): number | null {
         class="tbtn danger"
         @click.stop="emit('remove')"
       >移出</button>
-      <button v-else type="button" class="tbtn" @click.stop="emit('add')">收藏</button>
+      <button v-else-if="canAdd !== false" type="button" class="tbtn" :disabled="loading" @click.stop="emit('add')">{{ loading ? "收藏中…" : "收藏" }}</button>
     </span>
   </div>
 </template>
@@ -103,12 +105,20 @@ function percent(it: MediaLibraryItem): number | null {
 .media-tile {
   isolation: isolate;
 }
+.tile-ops, .tile-ops-left { display: flex; align-items: center; gap: 4px; }
+.tile-ops { justify-content: space-between; flex-wrap: wrap; margin-top: 2px; }
+.tbtn { border: 0; border-radius: var(--app-shape-sm); padding: 6px 8px; background: transparent;
+  color: var(--app-color-primary); cursor: pointer; font: inherit; font-size: 12px; }
+.tbtn:hover { background: var(--app-color-surface-high); }
+.tbtn:focus-visible { outline: 2px solid var(--app-color-primary); outline-offset: 2px; }
+.tbtn:disabled { opacity: .5; cursor: default; }
+.tbtn.danger { color: var(--app-color-error); }
 .ctile-loading {
   position: absolute;
   inset: 0;
   display: grid;
   place-items: center;
-  background: color-mix(in srgb, var(--app-color-surface-2, #fff) 60%, transparent);
+  background: color-mix(in srgb, var(--app-color-surface) 60%, transparent);
 }
 .media-cover-img {
   width: 100%;

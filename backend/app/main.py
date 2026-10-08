@@ -28,6 +28,8 @@ async def lifespan(app: FastAPI):
 
     daily_refresh.start()
     yield
+    from .services.source_browser import source_browser
+    await source_browser.shutdown()
 
 
 FRONTEND_DIST = Path(__file__).resolve().parents[2] / "frontend" / "dist"

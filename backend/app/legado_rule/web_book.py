@@ -62,34 +62,78 @@ def _as_dict(value: Any) -> dict:
     return {}
 
 
+# legado StringExtensions.isTrue（MD3 版）：空/null → nullIsTrue；精确匹配
+# false/no/not/0/0.0（忽略大小写与首尾空白）才为 False，其余一律真。
+# 旧实现用「非空字符串即真」，`false`/`0` 会被误判为分卷/付费章节。
+_IS_FALSE_RE = re.compile(r"^(?:false|no|not|0|0\.0)$", re.IGNORECASE)
+
+
+def _is_true(value: Any, null_is_true: bool = False) -> bool:
+    if value is None:
+        return null_is_true
+    text = str(value).strip()
+    if not text or text == "null":
+        return null_is_true
+    return _IS_FALSE_RE.match(text) is None
+
+
+def _word_count_format(wc: Any) -> str:
+    """legado StringUtils.wordCountFormat（MD3 StringUtils.kt:276）：
+
+    纯数字 > 10000 → 「x.y万字」（DecimalFormat("#.#")，HALF_EVEN，
+    尾零收敛）；0 < n ≤ 10000 → 「n字」；≤0 → 空；非数字原样返回。
+    """
+    text = str(wc or "").strip()
+    if not text:
+        return ""
+    if not re.fullmatch(r"-?[0-9]+", text):
+        return text
+    words = int(text)
+    if words <= 0:
+        return ""
+    if words > 10000:
+        scaled = "{:.1f}".format(words / 10000.0)
+        scaled = scaled.rstrip("0").rstrip(".")
+        return scaled + "万字"
+    return text + "字"
+
+
 def _settings():
     from app.core.config import settings
 
     return settings
 
 
-async def fetch_str(analyze_url: AnalyzeUrl) -> StrResponse:
+async def fetch_str(analyze_url: AnalyzeUrl, *, content_web_js: str | None = None,
+                    source_regex: str | None = None) -> StrResponse:
     spec = analyze_url.spec()
-    resp = await fetch(
-        spec.url,
-        method=spec.method,
-        headers=spec.headers,
-        body=spec.body,
-        charset=spec.charset,
-        retries=spec.retry,
-        cookie_jar=spec.cookie_jar,
-    )
-    if spec.web_view:
-        resp.error = resp.error or "该 URL 需要 webView 渲染，服务端暂不支持"
-    if spec.body_js and resp.error is None:
-        from .js_bridge import eval_js
-
-        ev = eval_js(
-            spec.body_js,
-            {"result": resp.body, "baseUrl": analyze_url.base_url,
-             "source": analyze_url.source or None,
-             "__bridge__": _StubBridge()},
+    if spec.web_view and not spec.type:
+        from ..services.source_browser import render_webview
+        from .net import _rate_limiter
+        await _rate_limiter.acquire(spec.source_key, spec.concurrent_rate)
+        resp = await asyncio.to_thread(render_webview, spec.url, method=spec.method,
+                                      headers=spec.headers, body=spec.body,
+                                      js=spec.web_js or content_web_js or "",
+                                      source_regex=source_regex or "",
+                                      delay_time=spec.web_view_delay_time, cookie_jar=spec.cookie_jar)
+    else:
+        resp = await fetch(
+            spec.url,
+            method=spec.method,
+            headers=spec.headers,
+            body=spec.body,
+            charset=spec.charset,
+            retries=spec.retry,
+            cookie_jar=spec.cookie_jar,
+            proxy=spec.proxy,
+            rate_key=spec.source_key or None,
+            rate=spec.concurrent_rate,
+            resp_type=spec.type,
         )
+    if spec.body_js and not spec.web_view and not spec.type and resp.error is None:
+        # bodyJs 以 AnalyzeUrl 完整上下文求值：java 桥可调用（md5Encode、
+        # ajax 等）、jsLib 可见，绑定 result/baseUrl/source/book/key。
+        ev = await asyncio.to_thread(analyze_url.eval_body_js, resp.body)
         resp.body = "" if ev is None else str(ev)
     if resp.error is None:
         await asyncio.to_thread(
@@ -135,13 +179,12 @@ def _apply_login_check_js(source: dict, analyze_url: AnalyzeUrl,
         resp.body = ev["body"]
 
 
-class _StubBridge:
-    pass
-
-
 # --------------------------------------------------------------------- util
 _IMG_RE = re.compile(r"<img[^>]*>", re.IGNORECASE)
-_SRC_RE = re.compile(r"""src\s*=\s*["']([^"']+)["']""", re.IGNORECASE)
+_SRC_RE = re.compile(
+    r'''\b(?:src|data-src)\s*=\s*\\?(["'])(.*?)\\?\1(?=\s*(?:[\w:-]+\s*=|/?>))''',
+    re.IGNORECASE | re.DOTALL,
+)
 _SCRIPT_RE = re.compile(r"<(script|style)[\s\S]*?</\1>", re.IGNORECASE)
 _BR_RE = re.compile(r"<br\s*/?>", re.IGNORECASE)
 _BLOCK_RE = re.compile(
@@ -156,9 +199,14 @@ def format_content_keep_img(raw: str, base_url: str) -> str:
 
     def _img(m: re.Match) -> str:
         sm = _SRC_RE.search(m.group(0))
-        src = sm.group(1) if sm else ""
+        # Legacy image URLs can embed unescaped JSON request options inside
+        # the outer src quotes, or escaped outer quotes from a JS rule.
+        # URL query keys such as &section must not be interpreted as the
+        # semicolon-less HTML entity &sect. Decode complete entities once.
+        src = re.sub(r"&(?:#[xX][0-9a-fA-F]+|#[0-9]+|[A-Za-z][A-Za-z0-9]*);",
+                     lambda entity: html_mod.unescape(entity[0]), sm.group(2)) if sm else ""
         absu = get_absolute_url(base_url, src) if src else ""
-        images.append(f'<img src="{absu}">')
+        images.append(f'<img src="{html_mod.escape(absu, quote=True)}">')
         return f"\x00IMG{len(images) - 1}\x00"
 
     text = _SCRIPT_RE.sub("", raw)
@@ -194,7 +242,7 @@ async def _fetch_book_list(
     """
     if not url:
         raise RuleError("书源未配置列表/搜索地址")
-    aurl = AnalyzeUrl(
+    aurl = await asyncio.to_thread(AnalyzeUrl,
         url,
         key=key,
         page=page,
@@ -202,8 +250,8 @@ async def _fetch_book_list(
         source=source,
     )
     res = await fetch_str(aurl)
-    if res.error:
-        raise FetchError(res.error, res.status)
+    if res.error or not res.ok:
+        raise FetchError(res.error or (f"上游 HTTP {res.status}" if res.status else "上游无法连接"), res.status)
     # 先记录请求级信息，再解析：空响应/异常 URL 一眼可见。
     _log_list_response(source, res,
                        kind="search" if is_search else "explore")
@@ -271,7 +319,10 @@ def _parse_book_list(
             one = _parse_info_page(source, body, base_url)
             return [one] if one else []
 
-    ar = AnalyzeRule(source=source, base_url=base_url)
+    # legado BookList 给每个条目传 ruleData（条目 Book 实体）；这里共享一个
+    # 解析期变量包承载列表规则写入的变量（与旧 variable_map 同生命周期，
+    # 不会落入书源持久存储）。
+    ar = AnalyzeRule(rule_data={}, source=source, base_url=base_url)
     ar.set_content(body, base_url=base_url)
     list_rule = rules.get("bookList") or ""
 
@@ -313,7 +364,12 @@ def _parse_book_list(
 
     # legado BookList: 列表为空且书源未配 bookUrlPattern 时，按详情页兜底解析
     if not books and not pattern:
-        one = _parse_info_page(source, body, base_url)
+        try:
+            one = _parse_info_page(source, body, base_url)
+        except RuleError:
+            # A list page need not have the detail rule's response format
+            # (HTML search with JSON book info, for example).
+            one = {}
         if one:
             books.append(one)
     return books
@@ -482,22 +538,7 @@ def _explore_kinds_uncached(source: dict) -> list[dict]:
                  "__ns__": ns},
             )
 
-        try:
-            val = _run()
-        except RuleJSError:
-            # 最后手段：发现 JS 崩溃可能源于本地残留的失效登录会话（书源把
-            # 非空 ck 当成已登录去读书架/个人中心，接口却按未登录回空——如
-            # 番茄的 book_shelf_info_all undefined）。不点名源：把该源自己
-            # 域名上的 sessionid 当作「本地残留登录态」清掉后重试一次。正常
-            # 源不触发；用户真实登录由服务端 Set-Cookie 重建，清洗不误伤。
-            dropped = [
-                dom for dom in sorted(_source_domains(source))
-                if _ss.remove_cookie_key(f"https://{dom}", "sessionid")
-            ]
-            if not dropped:
-                raise
-            # 第二次尝试直接透传异常（仍是 RuleJSError 或认证失败等）
-            val = _run()
+        val = _run()
         rule_str = "" if val is None else str(val)
 
     text = rule_str.strip()
@@ -564,7 +605,10 @@ def _fallback_intro(html_text: str, book_name: str) -> str:
 def _apply_book_info_rules(source: dict, book: dict, body: str,
                            url: str) -> dict:
     """Run ruleBookInfo over an already-fetched page and merge into ``book``."""
-    ar = AnalyzeRule(book=book, source=source, base_url=url)
+    # fromBookInfo=True：详情页解析上下文（MD3 AnalyzeRule 构造参数，
+    # 会作为 fromBookInfo 绑定给规则 JS）。
+    ar = AnalyzeRule(book=book, source=source, base_url=url,
+                     from_book_info=True)
     ar.set_content(body, base_url=url)
     rbi = _as_dict(source.get("ruleBookInfo"))
 
@@ -611,28 +655,46 @@ def _apply_book_info_rules(source: dict, book: dict, body: str,
     cover = gs("coverUrl", is_url=True)
     if cover:
         info["coverUrl"] = cover
+    # 字数：legado BookInfo 对 wordCount 做 wordCountFormat（非空才覆盖）
+    word_count = _word_count_format(gs("wordCount"))
+    if word_count:
+        info["wordCount"] = word_count
     last_chapter = gs("lastChapter")
     if last_chapter:
         info["lastChapter"] = last_chapter
+    # 文件型书源：整本下载地址列表（MD3 BookInfo.kt:159，isUrl 规则）。
+    # 消费方（下载/本地阅读流程）按条目抓取；空列表不落字段。
+    download_urls = [
+        u for u in (ar.get_string_list(rbi.get("downloadUrls") or "",
+                                       is_url=True) or [])
+        if u
+    ] if rbi.get("downloadUrls") else []
+    if download_urls:
+        info["downloadUrls"] = download_urls
     toc_url = gs("tocUrl", is_url=True)
     info["tocUrl"] = toc_url.strip() or (url or book.get("bookUrl") or "")
+    # 规则在解析期间写入的书籍变量落在原 book dict（put 链目标）上；
+    # info 是规则运行前的浅拷贝，须在返回前合并最终 variableMap，
+    # 否则 toc_queue/下载流拿不到 @put 产出的书籍变量。
+    book_vars = book.get("variableMap") if isinstance(book, dict) else ""
+    if book_vars:
+        info["variableMap"] = book_vars
     return info
 
 
 async def book_info(source: dict, book: dict) -> dict:
     book_url = book.get("bookUrl") or ""
-    aurl = AnalyzeUrl(
+    aurl = await asyncio.to_thread(AnalyzeUrl,
         book_url,
         base_url=source.get("bookSourceUrl", ""),
         source=source,
         rule_data=book,
     )
     res = await fetch_str(aurl)
-    if res.error:
-        raise FetchError(res.error, res.status)
+    if res.error or not res.ok:
+        raise FetchError(res.error or (f"上游 HTTP {res.status}" if res.status else "上游无法连接"), res.status)
     info = await asyncio.to_thread(
-        _apply_book_info_rules, source, book, res.body, res.url)
-    # 访客封面兜底：detail API 登录门禁无 thumb_url 时，交给本源适配器
+        _apply_book_info_rules, source, book, res.body, res.url)    # 访客封面兜底：detail API 登录门禁无 thumb_url 时，交给本源适配器
     ad = guest_reader_for(source)
     if not info.get("coverUrl") and ad is not None:
         fb = await ad.guest_cover(source, book_url)
@@ -665,20 +727,41 @@ def _parse_toc_page_sync(
     for index, el in enumerate(elements):
         try:
             ar.set_content(el, base_url=redirect_url)
+            # legado BookChapterList：先 setChapter(正在构造的章节实体)，
+            # 再解析字段 —— chapterName 规则里的 @put / chapter.* 绑定
+            # 都发生在章节实体已就位的上下文中。
+            chapter: dict = {
+                "title": "",
+                "url": "",
+                "baseUrl": redirect_url,
+                "isVolume": False,
+                "bookUrl": book.get("bookUrl") or "",
+                "index": index,
+            }
+            ar.set_chapter(chapter)
             title = ar.get_string_from_list(name_rules)
-            url = ar.get_string_from_list(url_rules)
-            is_volume = bool(ar.get_string_from_list(vol_rules).strip())
+            # HTML attribute parsers already decode entities. A second generic
+            # unescape turns query parameters such as &section_slot into §ion_slot.
+            url = ar.get_string_from_list(url_rules, unescape=False)
+            is_volume = _is_true(ar.get_string_from_list(vol_rules))
             if not url:
                 url = f"{title}{index}" if is_volume else redirect_url
             if not title:
                 continue
-            page_chapters.append({
-                "title": title,
-                "url": url,
-                "baseUrl": redirect_url,
-                "isVolume": is_volume,
-                "isVip": bool(ar.get_string_from_list(vip_rules).strip()),
-            })
+            chapter["title"] = title
+            chapter["url"] = url
+            chapter["isVolume"] = is_volume
+            chapter["isVip"] = _is_true(ar.get_string_from_list(vip_rules))
+            update_time = (ar.get_string_from_list(
+                ar._split_source_rule(rule_toc.get("updateTime") or ""))  # noqa: SLF001
+                if rule_toc.get("updateTime") else "").strip()
+            if update_time:
+                chapter["updateTime"] = update_time
+            is_pay = (ar.get_string_from_list(
+                ar._split_source_rule(rule_toc.get("isPay") or ""))  # noqa: SLF001
+                if rule_toc.get("isPay") else "")
+            chapter["isPay"] = _is_true(is_pay)
+            page_chapters.append(chapter)
         except Exception:  # noqa: BLE001
             continue
 
@@ -691,6 +774,55 @@ def _parse_toc_page_sync(
     return page_chapters, nxt
 
 
+def _run_pre_update_js(source: dict, book: dict, code: str,
+                       base_url: str) -> None:
+    """MD3 WebBook.runPreUpdateJs（WebBook.kt:303）：目录抓取前执行。
+
+    绑定 book/source（AnalyzeRule(book, bookSource) 上下文）；变量经
+    put/get 链写入书/源 variableMap，后续目录请求（AnalyzeUrl）即可读。
+    失败随目录抓取一并失败（MD3 getOrThrow 语义）。
+    """
+    from .js_bridge import JavaBridge, eval_js
+    from .source_bridge import bridges_for
+
+    try:
+        eval_js(code, {
+            "book": book if isinstance(book, dict) else {},
+            "source": source or None,
+            "result": None,
+            "baseUrl": str(book.get("bookUrl") or "") or base_url,
+            "__bridge__": JavaBridge(owner=None, base_url=base_url,
+                                     source=source),
+            "__ns__": bridges_for(source),
+        })
+    except Exception as exc:  # noqa: BLE001
+        raise RuleError(f"执行preUpdateJs规则失败: {exc}") from exc
+
+
+def _apply_toc_format_js(rule_toc: dict, chapters: list[dict]) -> None:
+    """MD3 BookChapterList.kt:135：完整目录合并/去重/反序/编号后执行
+    formatJs 改写标题。绑定 gInt=0、index=1 基、chapter 实体、title；
+    返回非空则覆盖 chapter.title，单章出错跳过。
+    """
+    code = str(rule_toc.get("formatJs") or "").strip()
+    if not code:
+        return
+    from .js_bridge import eval_js
+
+    for i, ch in enumerate(chapters):
+        try:
+            ev = eval_js(code, {
+                "gInt": 0,
+                "index": i + 1,
+                "chapter": ch,
+                "title": ch.get("title"),
+            })
+        except Exception:  # noqa: BLE001 - 单章格式化失败不影响其余章节
+            continue
+        if ev is not None:
+            ch["title"] = str(ev)
+
+
 async def get_toc(source: dict, book: dict, toc_url: str) -> list[dict]:
     rule_toc = _as_dict(source.get("ruleToc"))
     list_rule = rule_toc.get("chapterList") or ""
@@ -698,15 +830,23 @@ async def get_toc(source: dict, book: dict, toc_url: str) -> list[dict]:
     if list_rule[:1] in ("-", "+"):
         list_rule = list_rule[1:]
 
+    # preUpdateJs：仅目录刷新流程执行（缓存读取不经过 get_toc，不会重复
+    # 触发副作用）；在首个目录请求前运行，写入的变量对本次请求生效。
+    pre_update_js = str(rule_toc.get("preUpdateJs") or "").strip()
+    if pre_update_js:
+        await asyncio.to_thread(
+            _run_pre_update_js, source, book, pre_update_js, toc_url
+        )
+
     chapters: list[dict] = []
     seen_pages = [toc_url]
     limit = _settings().toc_page_limit
 
-    first = AnalyzeUrl(toc_url, base_url=toc_url.split(",")[0],
+    first = await asyncio.to_thread(AnalyzeUrl, toc_url, base_url=toc_url.split(",")[0],
                        source=source, rule_data=book)
     res = await fetch_str(first)
-    if res.error:
-        raise FetchError(res.error, res.status)
+    if res.error or not res.ok:
+        raise FetchError(res.error or (f"上游 HTTP {res.status}" if res.status else "上游无法连接"), res.status)
     try:
         page_chs, nxt = await asyncio.to_thread(
             _parse_toc_page_sync, source, book, rule_toc, list_rule,
@@ -736,7 +876,7 @@ async def get_toc(source: dict, book: dict, toc_url: str) -> list[dict]:
                 break
             guard += 1
             seen_pages.append(nu)
-            aurl = AnalyzeUrl(nu, base_url=nu.split(",")[0], source=source,
+            aurl = await asyncio.to_thread(AnalyzeUrl, nu, base_url=nu.split(",")[0], source=source,
                               rule_data=book)
             r2 = await fetch_str(aurl)
             if r2.error:
@@ -748,14 +888,14 @@ async def get_toc(source: dict, book: dict, toc_url: str) -> list[dict]:
             chapters.extend(page_chs)
         else:
             # 多页并行抓取：每页各自解析成块，gather 按页序合并，避免乱序
-            fresh = [u for u in nxt if u and u not in seen_pages]
+            fresh = list(dict.fromkeys(u for u in nxt if u and u not in seen_pages))[:max(0, limit - guard)]
             for u in fresh:
                 seen_pages.append(u)
             sem = asyncio.Semaphore(max(1, _settings().parser_concurrency))
 
             async def one(u: str) -> list[dict]:
                 async with sem:
-                    a3 = AnalyzeUrl(u, base_url=u.split(",")[0], source=source,
+                    a3 = await asyncio.to_thread(AnalyzeUrl, u, base_url=u.split(",")[0], source=source,
                                     rule_data=book)
                     r3 = await fetch_str(a3)
                     if r3.error:
@@ -788,13 +928,24 @@ async def get_toc(source: dict, book: dict, toc_url: str) -> list[dict]:
         deduped.reverse()
     for i, ch in enumerate(deduped):
         ch["index"] = i
+    await asyncio.to_thread(_apply_toc_format_js, rule_toc, deduped)
     return deduped
 
 
 # ------------------------------------------------------------------- content
+def _strip_title_url_tail(title: str, fallback: str) -> str:
+    """MD3 BookContent 标题 imgRegex（AppPattern.kt:23
+    ``(.*)((?:data|https?)[\\s\\S]+)$``）：标题带 URL 尾巴时保留 URL 前缀
+    文本；前缀为空回退原标题。"""
+    m = re.search(r"(.*)((?:data|https?)[\s\S]+)$", title)
+    if m:
+        return m.group(1) if m.group(1) else fallback
+    return title
+
+
 async def get_content(source: dict, book: dict, chapter: dict,
                       next_chapter_url: str | None = None,
-                      base_url: str | None = None) -> str:
+                      base_url: str | None = None, *, raw_content: bool = False) -> str:
     # 分卷标题没有正文；点了分卷头（如「第一卷：初到提瓦特」）直接返回空，
     # 避免把分卷名当 URL 去抓而 502。
     if chapter.get("isVolume"):
@@ -809,29 +960,42 @@ async def get_content(source: dict, book: dict, chapter: dict,
             raise RuleError("内容为空")
         return text
     rule_content = _as_dict(source.get("ruleContent"))
+    async def fetch_content(request: AnalyzeUrl) -> StrResponse:
+        if not (rule_content.get("webJs") or rule_content.get("sourceRegex")):
+            return await fetch_str(request)
+        return await fetch_str(request, content_web_js=rule_content.get("webJs"),
+                               source_regex=rule_content.get("sourceRegex"))
     chapter_url = chapter.get("url") or ""
     # chapter urls may be relative; resolve against the toc page they came from
-    aurl = AnalyzeUrl(chapter_url, base_url=base_url or chapter_url.split(",")[0],
-                      source=source, rule_data=book)
+    request_base = base_url or str(chapter.get("baseUrl") or "") or chapter_url.split(",")[0]
+    aurl = await asyncio.to_thread(AnalyzeUrl, chapter_url, base_url=request_base,
+                      source=source, rule_data=book, chapter=chapter)
     if not aurl.url.startswith(("http://", "https://")):
-        origin = str(source.get("bookSourceUrl") or "").split(",")[0]
+        # legado BookChapter.url 保留相对路径，取用时 getAbsoluteURL() 以
+        # 章节 baseUrl（目录页）为基准绝对化——多域名书源依赖该行为。
+        origin = (base_url or str(chapter.get("baseUrl") or "") or str(source.get("bookSourceUrl") or "")).split(",")[0]
         aurl.url = get_absolute_url(origin, aurl.url)
-    res = await fetch_str(aurl)
-    if res.error:
-        raise FetchError(res.error, res.status)
+    res = await fetch_content(aurl)
+    if res.error or not res.ok:
+        raise FetchError(res.error or (f"上游 HTTP {res.status}" if res.status else "上游无法连接"), res.status)
 
     texts: list[str] = []
+    first_page_ar: list = []  # 首页 AnalyzeRule（subContent 在首页上下文求值）
 
     def parse_page(url: str, body: str, redirect: str,
                    collect_next: bool) -> tuple[str, list[str]]:
         """Sync on purpose: content rules often embed java.ajax (blocking);
         run inside a worker thread so the event loop stays responsive."""
         ar = AnalyzeRule(book=book, source=source, base_url=url)
-        ar.chapter_title = chapter.get("title")
+        # legado BookContent：正文解析绑定当前章节实体（chapter.putVariable
+        # 写章节变量、chapter.url/title 可读）与 nextChapterUrl。
+        ar.set_chapter(chapter)
         ar.next_chapter_url = next_chapter_url
         ar.set_content(body, base_url=url)
+        if not first_page_ar:
+            first_page_ar.append(ar)
         raw = ar.get_string(rule_content.get("content") or "", unescape=False)
-        text = format_content_keep_img(raw, redirect or url)
+        text = raw if raw_content else format_content_keep_img(raw, redirect or url)
         nxt: list[str] = []
         if collect_next and rule_content.get("nextContentUrl"):
             got = ar.get_string_list(rule_content["nextContentUrl"], is_url=True) or []
@@ -855,15 +1019,15 @@ async def get_content(source: dict, book: dict, chapter: dict,
         next_url = nxt1[0]
         guard = 0
         while next_url and next_url not in visited \
-                and guard <= _settings().content_page_limit:
+                and guard < _settings().content_page_limit:
             guard += 1
             base_for_abs = res.url
             if next_chapter_url and get_absolute_url(base_for_abs, next_url) == \
                     get_absolute_url(base_for_abs, next_chapter_url):
                 break
             visited.append(next_url)
-            a2 = AnalyzeUrl(next_url, base_url=next_url.split(",")[0],
-                            source=source, rule_data=book)
+            a2 = await asyncio.to_thread(AnalyzeUrl, next_url, base_url=next_url.split(",")[0],
+                            source=source, rule_data=book, chapter=chapter)
             r2 = await fetch_str(a2)
             if r2.error:
                 break
@@ -871,14 +1035,14 @@ async def get_content(source: dict, book: dict, chapter: dict,
             append(t2)
             next_url = n2[0] if n2 else ""
     elif len(nxt1) > 1:
-        fresh = [u for u in nxt1 if u not in visited]
+        fresh = list(dict.fromkeys(u for u in nxt1 if u not in visited))[:max(0, _settings().content_page_limit)]
         visited.extend(fresh)
         sem = asyncio.Semaphore(max(1, _settings().parser_concurrency))
 
         async def one(u: str) -> str:
             async with sem:
-                a3 = AnalyzeUrl(u, base_url=u.split(",")[0], source=source,
-                                rule_data=book)
+                a3 = await asyncio.to_thread(AnalyzeUrl, u, base_url=u.split(",")[0], source=source,
+                                rule_data=book, chapter=chapter)
                 r3 = await fetch_str(a3)
                 if r3.error:
                     return ""
@@ -888,15 +1052,56 @@ async def get_content(source: dict, book: dict, chapter: dict,
         for t in await asyncio.gather(*[one(u) for u in fresh]):
             append(t)
 
+    # subContent（MD3 BookContent.kt:141）：副文规则在首页上下文求值；
+    # http 开头先取回响应体；文本书追加为末页，音频书写入 lyric 章节变量。
+    sub_rule = str(rule_content.get("subContent") or "").strip()
+    if sub_rule and first_page_ar:
+        try:
+            raw_sub = await asyncio.to_thread(first_page_ar[0].get_string, sub_rule, unescape=False)
+        except Exception:  # noqa: BLE001 - 副文失败不影响主正文
+            raw_sub = ""
+        sub = (raw_sub or "").strip()
+        if sub.lower().startswith("http"):
+            a_sub = await asyncio.to_thread(AnalyzeUrl, sub, base_url=res.url, source=source,
+                               rule_data=book, chapter=chapter)
+            r_sub = await fetch_str(a_sub)
+            sub = "" if r_sub.error else (r_sub.body or "").strip()
+        if sub:
+            try:
+                btype = int(book.get("type") or 0)
+            except (TypeError, ValueError):
+                btype = 0
+            if btype & 8:  # BookType.text：文本书追加
+                append(sub)
+            elif btype & 16:  # BookType.audio：歌词进章节变量
+                first_page_ar[0].put_variable("lyric", sub)
+
     content_str = "\n".join(texts)
+
+    # ruleContent.title（MD3 BookContent.kt:162「先正文再章节名称」）：
+    # 标题规则在正文上下文求值；含 URL 尾巴时按 imgRegex 剥离
+    # （group1=URL 前文本，group1 为空保留原标题）。
+    title_rule = str(rule_content.get("title") or "").strip()
+    if title_rule and first_page_ar:
+        try:
+            new_title = await asyncio.to_thread(first_page_ar[0].get_string, title_rule)
+        except Exception:  # noqa: BLE001 - 标题失败不影响正文
+            new_title = ""
+        if new_title and new_title.strip():
+            chapter["title"] = _strip_title_url_tail(
+                new_title, str(chapter.get("title") or ""))
 
     replace_regex = rule_content.get("replaceRegex") or ""
     if replace_regex:
         content_str = "\n".join(l.rstrip() for l in content_str.splitlines())
-        ar = AnalyzeRule(book=book, source=source, base_url=res.url)
+        # 与 legado BookContent 一致：replaceRegex 在同一 book/chapter 上下文
+        # 中求值（章节变量在正文规则里写入后，净化规则仍可读取）。
+        ar = AnalyzeRule(book=book, source=source, base_url=res.url,
+                         chapter=chapter)
+        ar.next_chapter_url = next_chapter_url
         ar.set_content(content_str)
         try:
-            content_str = ar.get_string(replace_regex)
+            content_str = await asyncio.to_thread(ar.get_string, replace_regex)
         except Exception:  # noqa: BLE001
             pass
         content_str = "\n".join(

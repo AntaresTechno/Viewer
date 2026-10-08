@@ -7,8 +7,11 @@
   --app-ease-emphasized: cubic-bezier(0.2, 0, 0, 1);
   --app-ease-calm: cubic-bezier(0.22, 0.61, 0.36, 1);
   --app-ease-spring: cubic-bezier(0.3, 1.12, 0.4, 1);
+  --app-ease-out: cubic-bezier(0.23, 1, 0.32, 1);
+  --app-ease-drawer: cubic-bezier(0.32, 0.72, 0, 1);
   --app-dur-instant: 100ms;
   --app-dur-micro: 180ms;
+  --app-dur-panel: 240ms;
   --app-dur-calm: 420ms;
   --app-dur-spring: 520ms;
 

@@ -104,6 +104,7 @@ async function loadInfo() {
   try {
     void loadSourceInfo();
     const r = await api.bookInfo(origin, bookUrl, qName, qAuthor, qCover);
+    if (disposed) return;
     // 后端已做合并：规则取不到的字段保留搜索阶段已知值
     info.value = {
       ...r,
@@ -115,9 +116,9 @@ async function loadInfo() {
     void autoRefreshToc();
   } catch (e) {
     // 已有缓存档案时静默保留缓存内容，不弹错误面板
-    if (!info.value) loadError.value = errMsg(e);
+    if (!disposed && !info.value) loadError.value = errMsg(e);
   } finally {
-    loadingInfo.value = false;
+    if (!disposed) loadingInfo.value = false;
   }
 }
 
@@ -125,10 +126,14 @@ async function loadInfo() {
  * 先用本地缓存档案即时渲染（书名/封面/简介等不等待书源请求），再后台刷新。
  * 短链 /book/ref/:id 直接读 book_refs 档案；长链按来源+地址查档案。
  */
-onMounted(async () => {
+onMounted(loadBook);
+async function loadBook() {
+  loadingInfo.value = true;
+  loadError.value = "";
   try {
     if (refId != null) {
       const r = await api.bookRef(refId);
+      if (disposed) return;
       bookUrl = r.bookUrl;
       origin = r.sourceUrl;
       info.value = {
@@ -143,6 +148,7 @@ onMounted(async () => {
       document.title = `${info.value.name} · Viewer`;
     } else if (origin && bookUrl) {
       const p = await api.bookProfile(origin, bookUrl);
+      if (disposed) return;
       if (p.found) {
         info.value = {
           name: p.name || qName,
@@ -156,23 +162,34 @@ onMounted(async () => {
         document.title = `${info.value.name} · Viewer`;
       }
     }
-  } catch { /* 查不到档案就走现场请求 */ }
+  } catch (e) {
+    if (disposed) return;
+    // A failed short-link lookup has no source/address for a live request.
+    if (refId != null) {
+      loadError.value = errMsg(e);
+      loadingInfo.value = false;
+      return;
+    }
+  }
+  if (disposed) return;
   void loadInfo();
   void loadProgress();
-});
+  void loadShelf();
+}
 
 /** 缓存档案或书源详情就绪后拉取目录（懒加载，失败不打断详情）。 */
 watch(info, () => void loadToc());
 
-onMounted(async () => {
+async function loadShelf() {
   try {
     const shelf = await api.shelf();
+    if (disposed) return;
     inShelf.value =
       shelf.items.find((x) => x.bookUrl === bookUrl) ?? null;
   } catch {
     /* shelf permission may be missing */
   }
-});
+}
 
 onBeforeUnmount(() => {
   disposed = true;
@@ -188,10 +205,11 @@ function refreshToc() {
 
 /** 目录在后台队列抓取：轮询书架状态直到完成或失败。 */
 function startPolling() {
-  if (pollTimer !== null) return;
+  if (disposed || pollTimer !== null) return;
   pollTimer = window.setInterval(async () => {
     try {
       const s = await api.shelf();
+      if (disposed) return;
       const entry = s.items.find((x) => x.bookUrl === bookUrl) ?? null;
       inShelf.value = entry;
       const st = entry?.toc?.status;
@@ -218,11 +236,12 @@ async function loadToc(force = false) {
   loadingToc.value = true;
   try {
     const r = await api.chaptersCached(origin, bookUrl);
+    if (disposed) return;
     chapters.value = r.chapters;
     tocCached.value = r.cached;
     void autoRefreshToc();
   } catch (e) {
-    await showAlert(errMsg(e));
+    if (!disposed) await showAlert(errMsg(e));
   } finally {
     loadingToc.value = false;
   }
@@ -413,7 +432,7 @@ async function downloadToLibrary() {
         书源（{{ origin || "未知来源" }}）可能已失效或当前网络无法访问，可返回重新搜索换源。
       </p>
       <div class="ops">
-        <MiuixButton type="primary" @click="loadInfo">重试</MiuixButton>
+        <MiuixButton type="primary" @click="loadBook">重试</MiuixButton>
         <MiuixButton @click="router.back()">返回</MiuixButton>
       </div>
     </MiuixCard>

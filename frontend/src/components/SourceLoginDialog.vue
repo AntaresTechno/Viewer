@@ -5,7 +5,7 @@
  * 对齐 legado 的 SourceLogin 流程：
  * - form 模式：按 loginUi 渲染表单（text/password/select/toggle/button），
  *   「登录」= 保存 loginInfo 并执行书源 login() JS，展示 JS 日志；
- * - web 模式：服务端无 WebView，给出登录网址 + 手工粘贴 Cookie；
+ * - web 模式：给出登录网址 + 手工 Cookie；远程登录见书源管理的浏览器入口；
  * - 登录头 / Cookie 状态展示与清除。
  */
 import { computed, reactive, ref, watch } from "vue";
@@ -17,6 +17,9 @@ import {
 import { api, errMsg } from "@/api/client";
 import type { LoginForm, LoginRow } from "@/api/client";
 import PasswordField from "@/components/PasswordField.vue";
+import SourceBrowserDialog from "@/components/SourceBrowserDialog.vue";
+import { useAuth } from "@/stores/auth";
+import { useRequestGate } from "@/composables/useRequestGate";
 
 const props = defineProps<{
   modelValue: boolean;
@@ -35,6 +38,11 @@ const cookieInput = ref("");
 const cookieUrl = ref("");
 const showHeader = ref(false);
 const showCookie = ref(false);
+const showBrowser = ref(false);
+const auth = useAuth();
+const session = useRequestGate();
+const formRequest = useRequestGate();
+let isSessionCurrent = () => false;
 
 /** Cookie 默认归属域名：去掉 #fragment（如 reading.snssdk.com#mgz0326 → reading.snssdk.com）。 */
 const defaultCookieUrl = computed(() => {
@@ -42,21 +50,18 @@ const defaultCookieUrl = computed(() => {
   return (u.split("#")[0] || u).trim();
 });
 watch(
-  () => props.sourceUrl,
-  (u) => {
-    if (!cookieUrl.value || cookieUrl.value === defaultCookieUrl.value) {
-      cookieUrl.value = defaultCookieUrl.value;
+  () => [props.modelValue, props.sourceUrl] as const,
+  ([open]) => {
+    session.invalidate();
+    formRequest.invalidate();
+    closeInner();
+    cookieUrl.value = defaultCookieUrl.value;
+    if (open) {
+      isSessionCurrent = session.start();
+      void load();
     }
   },
   { immediate: true },
-);
-
-watch(
-  () => props.modelValue,
-  (open) => {
-    if (open) void load();
-    else closeInner();
-  },
 );
 
 function closeInner() {
@@ -66,34 +71,43 @@ function closeInner() {
   cookieInput.value = "";
   showHeader.value = false;
   showCookie.value = false;
+  showBrowser.value = false;
+  busy.value = false;
+  loading.value = false;
+  for (const key of Object.keys(values)) delete values[key];
 }
 
 async function load() {
+  const isCurrent = formRequest.start();
   loading.value = true;
   error.value = "";
   log.value = [];
   try {
     const f = await api.legadoLoginForm(props.sourceUrl);
+    if (!isCurrent()) return;
     form.value = f;
     for (const k of Object.keys(values)) delete values[k];
     Object.assign(values, f.values);
     cookieInput.value = f.cookie || "";
   } catch (e) {
-    error.value = errMsg(e);
+    if (isCurrent()) error.value = errMsg(e);
   } finally {
-    loading.value = false;
+    if (isCurrent()) loading.value = false;
   }
 }
 
-async function runBusy(fn: () => Promise<void>) {
+async function runBusy(fn: (source: string, isCurrent: () => boolean) => Promise<void>) {
+  if (busy.value || loading.value || !props.modelValue) return;
+  const isCurrent = isSessionCurrent;
+  const source = props.sourceUrl;
   busy.value = true;
   error.value = "";
   try {
-    await fn();
+    await fn(source, isCurrent);
   } catch (e) {
-    error.value = errMsg(e);
+    if (isCurrent()) error.value = errMsg(e);
   } finally {
-    busy.value = false;
+    if (isCurrent()) busy.value = false;
   }
 }
 
@@ -102,7 +116,8 @@ function applyResult(res: {
   log?: string[];
   values?: Record<string, string>;
   openUrl?: string | null;
-}) {
+}, isCurrent: () => boolean) {
+  if (!isCurrent()) return;
   log.value = res.log ?? [];
   if (res.error) error.value = res.error;
   if (res.values) {
@@ -113,9 +128,11 @@ function applyResult(res: {
   void refreshStatus();
 }
 
-async function refreshStatus() {
+async function refreshStatus(source = props.sourceUrl, isSession = isSessionCurrent) {
+  const isCurrent = formRequest.start();
   try {
-    const f = await api.legadoLoginForm(props.sourceUrl);
+    const f = await api.legadoLoginForm(source);
+    if (!isSession() || !isCurrent()) return;
     form.value = f;
     if (Object.keys(values).length === 0) Object.assign(values, f.values);
   } catch {
@@ -124,37 +141,40 @@ async function refreshStatus() {
 }
 
 const doLogin = () =>
-  runBusy(async () => {
-    applyResult(await api.legadoLoginSubmit(props.sourceUrl, { ...values }));
+  runBusy(async (source, isCurrent) => {
+    applyResult(await api.legadoLoginSubmit(source, { ...values }), isCurrent);
   });
 
 const doRowAction = (row: LoginRow) =>
-  runBusy(async () => {
-    applyResult(await api.legadoLoginAction(props.sourceUrl, row.name));
+  runBusy(async (source, isCurrent) => {
+    applyResult(await api.legadoLoginAction(source, row.name), isCurrent);
   });
 
 const doSaveCookie = () =>
-  runBusy(async () => {
+  runBusy(async (source, isCurrent) => {
     const r = await api.legadoLoginCookie(
-      props.sourceUrl,
+      source,
       cookieInput.value.trim(),
       cookieUrl.value,
     );
+    if (!isCurrent()) return;
     cookieInput.value = r.cookie;
-    await refreshStatus();
+    await refreshStatus(source, isCurrent);
   });
 
 const doRemoveHeader = () =>
-  runBusy(async () => {
-    await api.legadoLoginHeaderRemove(props.sourceUrl);
-    await refreshStatus();
+  runBusy(async (source, isCurrent) => {
+    await api.legadoLoginHeaderRemove(source);
+    if (!isCurrent()) return;
+    await refreshStatus(source, isCurrent);
+    if (!isCurrent()) return;
     cookieInput.value = form.value?.cookie || "";
   });
 
 const doLogout = () =>
-  runBusy(async () => {
-    applyResult(await api.legadoLoginSubmit(props.sourceUrl, null));
-    await refreshStatus();
+  runBusy(async (source, isCurrent) => {
+    applyResult(await api.legadoLoginSubmit(source, null), isCurrent);
+    if (isCurrent()) await refreshStatus(source, isCurrent);
   });
 
 function toggleValue(row: LoginRow) {
@@ -165,7 +185,8 @@ function toggleValue(row: LoginRow) {
 }
 
 function openWebUrl() {
-  if (form.value?.webUrl) window.open(form.value.webUrl, "_blank");
+  if (auth.can("books.sources.manage")) showBrowser.value = true;
+  else if (form.value?.webUrl) window.open(form.value.webUrl, "_blank");
 }
 </script>
 
@@ -176,6 +197,7 @@ function openWebUrl() {
     @update:model-value="emit('update:modelValue', $event)"
   >
     <div class="dlg">
+      <MiuixButton v-if="auth.can('books.sources.manage')" @click="showBrowser = true">WebView 登录 / 人机验证</MiuixButton>
       <div v-if="loading" class="empty">加载中…</div>
       <template v-else-if="form">
         <div v-if="form.mode === 'none'" class="empty">
@@ -257,7 +279,7 @@ function openWebUrl() {
         <!-- Web 模式：登录网址 + 手工 Cookie -->
         <template v-else-if="form.mode === 'web'">
           <p class="hint">
-            该书源需要网页登录。服务端无法渲染网页，请打开
+            该书源需要网页登录。点击「WebView 登录 / 人机验证」完成登录并保存状态，或打开
             <a :href="form.webUrl || '#'" target="_blank" rel="noopener">登录网址</a>
             完成登录后，从浏览器复制 Cookie 粘贴保存。
           </p>
@@ -319,6 +341,7 @@ function openWebUrl() {
       <MiuixButton @click="emit('update:modelValue', false)">关闭</MiuixButton>
     </div>
   </MiuixDialog>
+  <SourceBrowserDialog v-if="showBrowser" v-model="showBrowser" :source-url="sourceUrl" :source-name="sourceName" />
 </template>
 
 <style scoped>

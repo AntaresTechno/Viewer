@@ -20,3 +20,11 @@ pillow-heif>=0.16
 
 # Sole JS runtime for legado @js / {{}} / jsLib rules.
 quickjs
+
+# Legado java.t2s / java.s2t (pure Python, including Windows).
+opencc-python-reimplemented>=0.1.7
+
+# Legado createSymmetricCrypto/createAsymmetricCrypto/createSign 的
+# AES/DES/3DES/RSA/EC 原语（symmetric_crypto.py）。
+pycryptodome>=3.20
+playwright>=1.49

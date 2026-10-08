@@ -146,6 +146,8 @@ def create_router(ctx: "PluginContext") -> APIRouter:
     from ...models import BookSourceRow
 
     router = APIRouter(tags=["legado"])
+    from ...services.source_browser import BrowserError, source_browser
+    from ...legado_rule.web_book import invalidate_explore_kinds
 
     async def _load_source(db: AsyncSession, source_url: str) -> dict:
         if not source_url:
@@ -240,6 +242,7 @@ def create_router(ctx: "PluginContext") -> APIRouter:
         source_state.put_login_info(key, body.values)
         # login() 里是同步网络请求 + JS 求值，放线程池避免阻塞事件循环
         result = await asyncio.to_thread(source_login.run_login, src)
+        invalidate_explore_kinds(src)
         return result
 
     class ActionBody(BaseModel):
@@ -254,9 +257,11 @@ def create_router(ctx: "PluginContext") -> APIRouter:
         db: AsyncSession = Depends(get_db),
     ):
         src = await _load_source(db, body.source_url)
-        return await asyncio.to_thread(
+        result = await asyncio.to_thread(
             source_login.run_action, src, body.key, body.long_click
         )
+        invalidate_explore_kinds(src)
+        return result
 
     class CookieBody(BaseModel):
         source_url: str
@@ -275,6 +280,7 @@ def create_router(ctx: "PluginContext") -> APIRouter:
             source_state.remove_cookie(target)
         else:
             source_state.replace_cookie(target, body.cookie)
+        invalidate_explore_kinds(src)
         return {
             "ok": True,
             "cookie": source_state.get_cookie(target),
@@ -283,6 +289,76 @@ def create_router(ctx: "PluginContext") -> APIRouter:
 
     class SourceBody(BaseModel):
         source_url: str
+
+    class BrowserStartBody(BaseModel):
+        source_url: str
+        target_url: str = ""
+
+    class BrowserSessionBody(BaseModel):
+        session_id: str
+
+    class BrowserInputBody(BrowserSessionBody):
+        action: dict
+
+    @router.get("/login/browser/frame")
+    async def browser_frame(
+        session_id: str,
+        current=Depends(require_perm("legado.login")),
+        manager=Depends(require_perm("books.sources.manage")),
+    ):
+        from fastapi.responses import Response
+        try:
+            return Response(await source_browser.frame(current[0].id, session_id),
+                            media_type="image/jpeg", headers={"Cache-Control": "no-store"})
+        except BrowserError as exc:
+            raise HTTPException(exc.status, str(exc)) from exc
+
+    @router.post("/login/browser/input")
+    async def browser_input(
+        body: BrowserInputBody,
+        current=Depends(require_perm("legado.login")),
+        manager=Depends(require_perm("books.sources.manage")),
+    ):
+        try:
+            return await source_browser.input(current[0].id, body.session_id, body.action)
+        except BrowserError as exc:
+            raise HTTPException(exc.status, str(exc)) from exc
+
+    @router.post("/login/browser/start")
+    async def browser_start(
+        body: BrowserStartBody,
+        current=Depends(require_perm("legado.login")),
+        manager=Depends(require_perm("books.sources.manage")),
+        db: AsyncSession = Depends(get_db),
+    ):
+        src = await _load_source(db, body.source_url)
+        try:
+            return await source_browser.start(current[0].id, src, body.target_url)
+        except BrowserError as exc:
+            raise HTTPException(exc.status, str(exc)) from exc
+
+    @router.post("/login/browser/sync")
+    async def browser_sync(
+        body: BrowserSessionBody,
+        current=Depends(require_perm("legado.login")),
+        manager=Depends(require_perm("books.sources.manage")),
+    ):
+        try:
+            return await source_browser.sync(current[0].id, body.session_id)
+        except BrowserError as exc:
+            raise HTTPException(exc.status, str(exc)) from exc
+
+    @router.post("/login/browser/close")
+    async def browser_close(
+        body: BrowserSessionBody,
+        current=Depends(require_perm("legado.login")),
+        manager=Depends(require_perm("books.sources.manage")),
+    ):
+        try:
+            await source_browser.close(current[0].id, body.session_id)
+            return {"ok": True}
+        except BrowserError as exc:
+            raise HTTPException(exc.status, str(exc)) from exc
 
     @router.post("/login/header/remove")
     async def login_header_remove(

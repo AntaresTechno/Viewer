@@ -33,19 +33,14 @@ class RequestSpec:
     body_js: str | None = None
     web_view: bool = False
     web_js: str | None = None
+    web_view_delay_time: int = 0
     proxy: str | None = None
     # 登录/Cookie 支撑：发起方书源主键 + 是否启用 cookieJar
     # （legado JSON 语义：enabledCookieJar 缺省即 true）
     source_key: str = ""
     cookie_jar: bool = False
-
-
-def _js_lib_present(source: Any) -> bool:
-    """Whether the source ships a ``jsLib`` that URL rules may call into."""
-    if not isinstance(source, dict):
-        return False
-    lib = source.get("jsLib")
-    return isinstance(lib, str) and bool(lib.strip())
+    # 单源限速（legado ConcurrentRateLimiter："N/intervalMs" 或纯 "N"）
+    concurrent_rate: str = ""
 
 
 def _ns_bridges(source: dict | None) -> dict:
@@ -150,6 +145,7 @@ class AnalyzeUrl:
         rule_data: dict | None = None,
         header_map_f: dict[str, str] | None = None,
         info_map: dict[str, str] | None = None,
+        chapter: dict | None = None,
     ):
         self.m_url = m_url
         self.key = key
@@ -159,6 +155,7 @@ class AnalyzeUrl:
         self.base_url = base_url or ""
         self.source = source or {}
         self.rule_data = rule_data
+        self.chapter = chapter
         self.info_map = info_map
 
         # strip option JSON from baseUrl
@@ -189,11 +186,43 @@ class AnalyzeUrl:
         self.retry = 0
         self.use_web_view = False
         self.web_js: str | None = None
+        self.web_view_delay_time = 0
         self.body_js: str | None = None
 
         self._init_url()
 
     # ------------------------------------------------------------- pipeline
+    def put(self, key: str, value: str) -> str:
+        """legado AnalyzeUrl.put：chapter → ruleData（变量写入实体并持久化）。"""
+        key = str(key)
+        value = "" if value is None else str(value)
+        from .source_bridge import dict_put_variable
+
+        if isinstance(self.chapter, dict):
+            dict_put_variable(self.chapter, key, value)
+        elif isinstance(self.rule_data, dict):
+            dict_put_variable(self.rule_data, key, value)
+        return value
+
+    def get(self, key: str) -> str:
+        """legado AnalyzeUrl.get：bookName/title 特判后 chapter → ruleData。"""
+        key = str(key)
+        if key == "bookName" and isinstance(self.rule_data, dict):
+            return str(self.rule_data.get("name", "") or "")
+        if key == "title" and isinstance(self.chapter, dict):
+            return str(self.chapter.get("title", "") or "")
+        from .source_bridge import dict_get_variable
+
+        if isinstance(self.chapter, dict):
+            got = dict_get_variable(self.chapter, key)
+            if got:
+                return got
+        if isinstance(self.rule_data, dict):
+            got = dict_get_variable(self.rule_data, key)
+            if got:
+                return got
+        return ""
+
     def _init_url(self) -> None:
         self.rule_url = self.m_url
         self._analyze_js()
@@ -284,6 +313,7 @@ class AnalyzeUrl:
                 self.use_web_view = bool(wv) and str(wv).lower() != "false"
                 if option.get("webJs"):
                     self.web_js = str(option["webJs"])
+                self.web_view_delay_time = max(0, int(option.get("webViewDelayTime") or 0))
                 if option.get("bodyJs"):
                     self.body_js = str(option["bodyJs"])
                 js_opt = option.get("js")
@@ -313,7 +343,9 @@ class AnalyzeUrl:
             pass
         # GSON-lenient fallback: quote unquoted keys/values crudely
         try:
-            fixed = re.sub(r"(?<!\\)'", '"', text)
+            fixed = text.translate(str.maketrans({'“': '"', '”': '"', '‘': "'", '’': "'"}))
+            fixed = re.sub(r"(?<!\\)'", '"', fixed)
+            fixed = re.sub(r'([{,]\s*)([A-Za-z_][\w-]*)(\s*:)', r'\1"\2"\3', fixed)
             obj = json.loads(fixed)
             return obj if isinstance(obj, dict) else None
         except Exception:
@@ -383,49 +415,25 @@ class AnalyzeUrl:
             "speakText": self.speak_text,
             "speakSpeed": self.speak_speed,
             "book": self.rule_data,
+            "chapter": self.chapter,
             "source": self.source or None,
             "result": result,
             "infoMap": self.info_map,
             "__bridge__": _UrlBridge(self),
             "__ns__": _ns_bridges(self.source),
         }
-        # 书源 URL 规则常调用 jsLib 里的函数（番茄书源的 xGod()）。
-        # eval_js 会另起一次性上下文，看不到 jsLib，因此这里优先复用
-        # 带 jsLib 的求值器（_js_url_evaluator），失败再退回 eval_js。
+        # Use the same URL bridge with or without jsLib. Do not replay failed
+        # scripts: they may already have sent a request or changed source state.
         ev = getattr(self, "_js_url_evaluator", None)
-        if ev is not None:
-            try:
-                ev.set_binding("result", result)
-                return ev.eval(code)
-            except Exception:  # noqa: BLE001
-                pass
-        if _js_lib_present(self.source):
-            try:
-                from .js_bridge import JavaBridge, JsEvaluator
-                from .source_bridge import bridges_for
+        if ev is None:
+            from .js_bridge import JsEvaluator
 
-                src = self.source if isinstance(self.source, dict) else {}
-                ev = JsEvaluator({
-                    "__bridge__": JavaBridge(owner=None,
-                                             base_url=self.base_url,
-                                             source=src),
-                    "source": src,
-                    "cookie": {}, "cache": {},
-                    "book": self.rule_data,
-                    "result": result,
-                    "baseUrl": self.base_url,
-                    "page": self.page,
-                    "key": self.key,
-                    "speakText": self.speak_text,
-                    "speakSpeed": self.speak_speed,
-                    "infoMap": self.info_map,
-                    "__ns__": bridges_for(src),
-                })
-                self._js_url_evaluator = ev
-                return ev.eval(code)
-            except Exception:  # noqa: BLE001
-                pass
-        return eval_js(code, bindings)
+            ev = JsEvaluator(bindings)
+            self._js_url_evaluator = ev
+        else:
+            ev.update_bindings({k: v for k, v in bindings.items()
+                                if k not in ("__bridge__", "__ns__", "source")})
+        return ev.eval(code)
 
     # --------------------------------------------------------------- output
     def spec(self) -> RequestSpec:
@@ -456,10 +464,23 @@ class AnalyzeUrl:
             body_js=self.body_js,
             web_view=self.use_web_view,
             web_js=self.web_js,
+            web_view_delay_time=self.web_view_delay_time,
             proxy=self.proxy,
             source_key=str(src.get("bookSourceUrl") or ""),
             cookie_jar=src.get("enabledCookieJar") is not False if src else False,
+            concurrent_rate=str(src.get("concurrentRate") or ""),
         )
+
+    def eval_body_js(self, result: str) -> Any:
+        """bodyJs：以 AnalyzeUrl 完整上下文求值。
+
+        legado bodyJs 在 AnalyzeUrl 的 evalJS 里执行，绑定 result/baseUrl/
+        source/book/key，且 ``java`` 桥可调用（java.md5Encode 等）并带
+        jsLib。复用 _eval 的求值器机制及 URL 请求桥。
+        """
+        if not self.body_js:
+            return None
+        return self._eval(self.body_js, result=result)
 
 
 def _looks_structured(text: str) -> bool:
@@ -474,10 +495,12 @@ def _looks_structured(text: str) -> bool:
 class _UrlBridge:
     """Bridge exposing AnalyzeUrl-specific java.* methods."""
 
+    _js_properties = {"url": ("getUrl", "setUrl"), "headerMap": "getHeaderMap"}
+
     def __init__(self, owner: AnalyzeUrl):
         from .js_bridge import JavaBridge
 
-        self._base = JavaBridge(owner=None)
+        self._base = JavaBridge(owner=owner, base_url=owner.base_url, source=owner.source)
         self._owner = owner
 
     def __getattr__(self, name):  # delegate everything to base bridge
@@ -488,7 +511,24 @@ class _UrlBridge:
         return sorted(set(super().__dir__()) | set(dir(self._base)))
 
     def put(self, key: str, value: str) -> str:
-        return self._base.put(key, value)
+        return self._owner.put(key, value)
 
-    def get(self, key: str) -> str:
-        return self._base.get(key)
+    def get(self, key: str, headers=None, timeout=None) -> str:
+        return self._base.get(key, headers, timeout)
+
+    def getUrl(self) -> str:
+        return self._owner.url
+
+    def setUrl(self, value: str) -> None:
+        self._owner.url = str(value)
+
+    def getHeaderMap(self) -> str:
+        return json.dumps(self._owner.header_map, ensure_ascii=False)
+
+    def putHeader(self, key: str, value: str) -> str | None:
+        previous = self._owner.header_map.get(str(key))
+        self._owner.header_map[str(key)] = str(value)
+        return previous
+
+    def removeHeader(self, key: str) -> str | None:
+        return self._owner.header_map.pop(str(key), None)

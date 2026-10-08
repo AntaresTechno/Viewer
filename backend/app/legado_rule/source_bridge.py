@@ -30,8 +30,53 @@ def source_key(source: dict | None) -> str:
     return str(source.get("bookSourceUrl") or "")
 
 
+def dict_get_variable(store: dict | None, key: str) -> str:
+    """从 ``{"variableMap": "{...}"}`` 形态的 dict 读取单个变量（legado
+    RuleDataInterface.variableMap 是 GSON 序列化后的 JSON 字符串）。"""
+    if not isinstance(store, dict):
+        return ""
+    raw = store.get("variableMap")
+    if isinstance(raw, dict):
+        return str(raw.get(str(key), "") or "")
+    if not (isinstance(raw, str) and raw.strip()):
+        return ""
+    try:
+        obj = json.loads(raw)
+    except Exception:  # noqa: BLE001
+        return ""
+    if isinstance(obj, dict):
+        return str(obj.get(str(key), "") or "")
+    return ""
+
+
+def dict_put_variable(store: dict | None, key: str, value: str) -> None:
+    """向 ``{"variableMap": "{...}"}`` 形态的 dict 写入单个变量。
+
+    与 legado 一致：变量包以 JSON 字符串保存在实体字段上，随实体持久化。
+    """
+    if not isinstance(store, dict):
+        return
+    raw = store.get("variableMap")
+    obj: dict = {}
+    if isinstance(raw, dict):
+        obj = {str(k): "" if v is None else str(v) for k, v in raw.items()}
+    elif isinstance(raw, str) and raw.strip():
+        try:
+            parsed = json.loads(raw)
+            if isinstance(parsed, dict):
+                obj = {str(k): "" if v is None else str(v)
+                       for k, v in parsed.items()}
+        except Exception:  # noqa: BLE001
+            obj = {}
+    obj[str(key)] = "" if value is None else str(value)
+    store["variableMap"] = json.dumps(obj, ensure_ascii=False)
+
+
 class SourceBridge:
     """绑定在 ``source`` 上的 BaseSource 方法子集。"""
+
+    # Rhino exposes JavaBean getters as properties as well as methods.
+    _js_properties = {"key": "getKey", "tag": "getTag"}
 
     def __init__(self, source: dict | None):
         self._source = source or {}
@@ -144,8 +189,27 @@ class BookBridge:
         # .durChapterIndex 后，web_book 的调用方能直接看到更新。
         self._book = book if isinstance(book, dict) else {}
         self._custom: dict = {}
+        # 外部直写感知：dict["variableMap"] 与最后一次刷写的值不同时重读，
+        # 避免 AnalyzeRule 直写与桥内缓存互相覆盖（两边读写都要可见）。
+        self._flushed: str | None = None
+        self._reload()
+
+    def retarget(self, book: dict | None) -> None:
+        """切换到底层书籍 dict（同一个 AnalyzeRule 解析生命周期内换书）。
+
+        JS 命名空间桥的方法闭包绑定在桥实例上，实例必须存活；换目标 dict
+        时只改 ``_book`` 引用即可让既有 JS 方法指向新实体。
+        """
+        self._book = book if isinstance(book, dict) else {}
+        self._flushed = None
+        self._reload()
+
+    def _reload(self) -> None:
+        raw = self._book.get("variableMap")
+        if raw == self._flushed:
+            return
+        self._custom = {}
         try:
-            raw = self._book.get("variableMap")
             if isinstance(raw, str) and raw.strip():
                 parsed = json.loads(raw)
                 if isinstance(parsed, dict):
@@ -154,10 +218,12 @@ class BookBridge:
                 self._custom = dict(raw)
         except Exception:  # noqa: BLE001
             self._custom = {}
+        self._flushed = raw if isinstance(raw, str) else None
 
     # ------------------------------------------------------------- variables
     def getVariable(self, key: str | None = None) -> str:
         """"getVariable()" 取整体 JSON（Book 的变量包），getVariable(k) 取单项。"""
+        self._reload()
         if key is None:
             return json.dumps(self._custom, ensure_ascii=False)
         return str(self._custom.get(str(key), ""))
@@ -166,6 +232,7 @@ class BookBridge:
         if value is None:  # putVariable(json) —— 整体覆盖
             self._set_all(key)
             return
+        self._reload()
         self._custom[str(key)] = "" if value is None else str(value)
         self._flush()
 
@@ -173,10 +240,12 @@ class BookBridge:
         self.putVariable(key, value)
 
     def putCustomVariable(self, value: str | None) -> None:
+        self._reload()
         self._custom["custom"] = "" if value is None else str(value)
         self._flush()
 
     def getCustomVariable(self) -> str:
+        self._reload()
         return str(self._custom.get("custom", ""))
 
     def _set_all(self, raw: Any) -> None:
@@ -190,7 +259,9 @@ class BookBridge:
             self._flush()
 
     def _flush(self) -> None:
-        self._book["variableMap"] = json.dumps(self._custom, ensure_ascii=False)
+        out = json.dumps(self._custom, ensure_ascii=False)
+        self._book["variableMap"] = out
+        self._flushed = out
 
     # ------------------------------------------------------------ accessors
     def getBookUrl(self) -> str:
@@ -258,6 +329,120 @@ class BookBridge:
     def to_dict(self) -> dict:
         self._flush()
         return self._book
+
+
+class ChapterBridge:
+    """绑定在 ``chapter`` 上的 BookChapter 方法子集。
+
+    legado 在目录/正文解析时把 ``chapter`` 绑成**正在构造的 BookChapter 实体**
+    （BookChapterList.kt ``analyzeRule.setChapter(bookChapter)``）。书源规则用
+    ``chapter.putVariable(k,v)`` / ``chapter.getVariable(k)`` 在章节上保存状态
+    （如正文接口的 token），也可读 ``chapter.title / chapter.url / chapter.index``。
+    章节变量持久化在章节自身（``variableMap`` JSON），随目录入库，跨会话可用。
+    """
+
+    def __init__(self, chapter: dict | None = None):
+        # 刻意共享调用方的 dict：章节变量写回后，解析调用方能直接看到。
+        self._chapter = chapter if isinstance(chapter, dict) else {}
+        self._vars: dict = {}
+        self._flushed: str | None = None
+        self._reload()
+
+    def retarget(self, chapter: dict | None) -> None:
+        """切换到底层章节 dict（目录解析按元素换章节时由 JsEvaluator 调用）。"""
+        self._chapter = chapter if isinstance(chapter, dict) else {}
+        self._flushed = None
+        self._reload()
+
+    def _reload(self) -> None:
+        raw = self._chapter.get("variableMap")
+        if raw == self._flushed:
+            return
+        self._vars = {}
+        try:
+            if isinstance(raw, str) and raw.strip():
+                parsed = json.loads(raw)
+                if isinstance(parsed, dict):
+                    self._vars = parsed
+            elif isinstance(raw, dict):
+                self._vars = dict(raw)
+        except Exception:  # noqa: BLE001
+            self._vars = {}
+        self._flushed = raw if isinstance(raw, str) else None
+
+    # ------------------------------------------------------------- variables
+    def getVariable(self, key: str | None = None) -> str:
+        self._reload()
+        if key is None:
+            return json.dumps(self._vars, ensure_ascii=False)
+        return str(self._vars.get(str(key), ""))
+
+    def putVariable(self, key: str, value: str | None = None) -> None:
+        if value is None:  # putVariable(json) —— 整体覆盖
+            self._set_all(key)
+            return
+        self._reload()
+        self._vars[str(key)] = "" if value is None else str(value)
+        self._flush()
+
+    def setVariable(self, key: str, value: str | None = None) -> None:
+        self.putVariable(key, value)
+
+    def _set_all(self, raw: Any) -> None:
+        try:
+            obj = raw if isinstance(raw, dict) else json.loads(str(raw or ""))
+        except Exception:  # noqa: BLE001
+            obj = None
+        if isinstance(obj, dict):
+            self._vars = {str(k): "" if v is None else str(v)
+                          for k, v in obj.items()}
+            self._flush()
+
+    def _flush(self) -> None:
+        out = json.dumps(self._vars, ensure_ascii=False)
+        self._chapter["variableMap"] = out
+        self._flushed = out
+
+    # ------------------------------------------------------------- accessors
+    def getTitle(self) -> str:
+        return str(self._chapter.get("title") or "")
+
+    def getUrl(self) -> str:
+        return str(self._chapter.get("url") or "")
+
+    def getBaseUrl(self) -> str:
+        return str(self._chapter.get("baseUrl") or "")
+
+    def getIndex(self) -> int:
+        try:
+            return int(self._chapter.get("index") or 0)
+        except (TypeError, ValueError):
+            return 0
+
+    def getBookUrl(self) -> str:
+        return str(self._chapter.get("bookUrl") or "")
+
+    def isVolume(self) -> bool:  # noqa: N802
+        return bool(self._chapter.get("isVolume"))
+
+    def isVip(self) -> bool:  # noqa: N802
+        return bool(self._chapter.get("isVip"))
+
+    def isPay(self) -> bool:  # noqa: N802
+        return bool(self._chapter.get("isPay"))
+
+    # JS 侧 `chapter.title = x` 之类属性赋值落到 __setattr__（JavaBean 可写）。
+    def __setattr__(self, name: str, value: Any) -> None:
+        if name.startswith("_"):
+            object.__setattr__(self, name, value)
+            return
+        self._chapter[name] = value
+
+    def __getattr__(self, name: str) -> Any:
+        if name.startswith("_"):
+            raise AttributeError(name)
+        v = self._chapter.get(name)
+        return "" if v is None else v
 
 
 class InfoMapBridge:
@@ -359,10 +544,20 @@ class CookieBridge:
             str(key), ""
         )
 
-    def cookieToMap(self, cookie: str) -> dict[str, str]:
-        return source_state.cookie_to_map(cookie)
+    def cookieToMap(self, cookie: str) -> str:
+        """``CookieStore.cookieToMap``：返回 JSON 串（Python dict 无法跨
+        QuickJS 边界），由 ``legado_objects.js`` 还原为 Map 外形。"""
+        return json.dumps(
+            source_state.cookie_to_map(cookie), ensure_ascii=False)
 
-    def mapToCookie(self, cookie_map: dict[str, str] | None) -> str | None:
+    def mapToCookie(self, cookie_map: Any) -> str | None:
+        # JS 侧可能传入 mkMap 对象（quickjs 会将其转换为 dict，含方法键），
+        # 这里仅保留字符串→字符串键值。
+        if isinstance(cookie_map, dict):
+            cookie_map = {
+                str(k): str(v) for k, v in cookie_map.items()
+                if not callable(v)
+            }
         out = source_state.map_to_cookie(cookie_map)
         return out or None
 
@@ -395,12 +590,19 @@ class CacheBridge:
         return self.get(key)
 
 
-def bridges_for(source: dict | None, book: dict | None = None) -> dict[str, Any]:
+def bridges_for(
+    source: dict | None,
+    book: dict | None = None,
+    chapter: dict | None = None,
+    rss_article: dict | None = None,
+) -> dict[str, Any]:
     """legado evalJS 的公共命名空间桥集合（``__ns__`` 约定）。
 
     ``book`` 传入时一并挂上 BookBridge：legado 把 book 绑成 Book 实体，
     书源会调 ``book.putCustomVariable`` / 写 ``book.intro`` / 写
     ``book.durChapterIndex``，纯 dict 会让这些调用全部 TypeError。
+    ``chapter``（BookChapter 实体）与 ``rss_article``（RssArticle 实体）
+    同理 —— 它们是 legado evalJS 绑定集合里的真实成员。
     """
     bridges: dict[str, Any] = {
         "source": SourceBridge(source),
@@ -409,6 +611,10 @@ def bridges_for(source: dict | None, book: dict | None = None) -> dict[str, Any]
     }
     if book is not None:
         bridges["book"] = BookBridge(book)
+    if chapter is not None:
+        bridges["chapter"] = ChapterBridge(chapter)
+    if rss_article is not None:
+        bridges["rssArticle"] = ChapterBridge(rss_article)
     return bridges
 
 

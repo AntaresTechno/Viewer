@@ -1,13 +1,21 @@
 import { defineStore } from "pinia";
 import { api } from "@/api/client";
 import type { UserPublic } from "@/api/client";
+import { readStorage, writeStorage } from "@/utils/storage";
+
+function readUser(): UserPublic | null {
+  try {
+    const user = JSON.parse(readStorage("viewer_user") ?? "null");
+    if (!user || typeof user.username !== "string" || typeof user.is_superuser !== "boolean"
+      || !Array.isArray(user.permissions) || !user.permissions.every((p: unknown) => typeof p === "string")) return null;
+    return user;
+  } catch { return null; }
+}
 
 export const useAuth = defineStore("auth", {
   state: () => ({
-    token: localStorage.getItem("viewer_token") ?? "",
-    user: JSON.parse(
-      localStorage.getItem("viewer_user") ?? "null",
-    ) as UserPublic | null,
+    token: readStorage("viewer_token") ?? "",
+    user: readUser(),
   }),
   getters: {
     isLoggedIn: (s) => !!s.token,
@@ -27,20 +35,20 @@ export const useAuth = defineStore("auth", {
       const data = await api.login(username, password);
       this.token = data.token;
       this.user = data.user;
-      localStorage.setItem("viewer_token", data.token);
-      localStorage.setItem("viewer_user", JSON.stringify(data.user));
+      writeStorage("viewer_token", data.token);
+      writeStorage("viewer_user", JSON.stringify(data.user));
     },
     async register(username: string, password: string, displayName = "") {
       const data = await api.register(username, password, displayName);
       this.token = data.token;
       this.user = data.user;
-      localStorage.setItem("viewer_token", data.token);
-      localStorage.setItem("viewer_user", JSON.stringify(data.user));
+      writeStorage("viewer_token", data.token);
+      writeStorage("viewer_user", JSON.stringify(data.user));
     },
     async refreshMe() {
       try {
         this.user = await api.me();
-        localStorage.setItem("viewer_user", JSON.stringify(this.user));
+        writeStorage("viewer_user", JSON.stringify(this.user));
       } catch {
         /* 401 handled by interceptor */
       }
@@ -48,8 +56,8 @@ export const useAuth = defineStore("auth", {
     logout() {
       this.token = "";
       this.user = null;
-      localStorage.removeItem("viewer_token");
-      localStorage.removeItem("viewer_user");
+      writeStorage("viewer_token", null);
+      writeStorage("viewer_user", null);
     },
   },
 });

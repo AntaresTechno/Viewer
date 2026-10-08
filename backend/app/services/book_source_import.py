@@ -7,6 +7,7 @@ from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from ..models import BookSourceRow
+from ..plugins.media.schemas import detect_media_kind
 
 
 class BookSourceImportError(ValueError):
@@ -17,14 +18,28 @@ def parse_book_source_json(text: str) -> list:
     if not text or not text.strip():
         raise BookSourceImportError("内容为空")
     try:
-        value = json.loads(text)
+        value = json.loads(text.lstrip("\ufeff"))
     except Exception as exc:  # noqa: BLE001
         raise BookSourceImportError(f"JSON 解析失败: {exc}") from exc
+    if isinstance(value, dict):
+        value = value.get("items", value.get("data", value))
     if isinstance(value, dict):
         value = [value]
     if not isinstance(value, list):
         raise BookSourceImportError("需要书源对象或数组")
     return value
+
+
+def has_explore(source: dict | str) -> bool:
+    if isinstance(source, str):
+        try:
+            source = json.loads(source)
+        except (ValueError, TypeError):
+            return False
+    if not isinstance(source, dict) or source.get("enabledExplore") is False:
+        return False
+    rule = source.get("exploreUrl")
+    return isinstance(rule, str) and bool(rule.strip())
 
 
 async def import_book_sources(db: AsyncSession, values: list, *,
@@ -44,6 +59,13 @@ async def import_book_sources(db: AsyncSession, values: list, *,
             continue
         source_url = str(source.get("bookSourceUrl") or "").strip()
         if not source_url:
+            skipped += 1
+            continue
+        try:
+            if detect_media_kind(source)[0]:
+                skipped += 1
+                continue
+        except ValueError:
             skipped += 1
             continue
         engine = str(source.get("viewEngine") or default_engine).strip()

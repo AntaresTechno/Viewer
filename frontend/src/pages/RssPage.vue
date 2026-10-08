@@ -4,6 +4,7 @@ import { MiuixButton, MiuixProgressIndicator } from "miuix-vue";
 import { api, errMsg } from "@/api/client";
 import type { RssArticle, RssArticleContent, RssSort, RssSource } from "@/api/client";
 import { useAuth } from "@/stores/auth";
+import { useRequestGate } from "@/composables/useRequestGate";
 
 const auth = useAuth();
 const sources = ref<RssSource[]>([]);
@@ -25,6 +26,11 @@ const searchMode = ref(false);
 const favoritesMode = ref(false);
 const reader = ref<RssArticleContent | null>(null);
 const readerLoading = ref(false);
+const sourceRequest = useRequestGate();
+const articlesRequest = useRequestGate();
+const readerRequest = useRequestGate();
+const externalUrl = ref("");
+const favoriteBusy = ref(new Set<number>());
 
 const visibleSources = computed(() => sources.value.filter((s) =>
   s.enabled && (!group.value || s.sourceGroup.split(/[,，;；]/).map((x) => x.trim()).includes(group.value)),
@@ -48,6 +54,12 @@ async function loadSources() {
 
 async function selectSource(source: RssSource) {
   if (!source.enabled) return;
+  const isCurrent = sourceRequest.start();
+  articlesRequest.invalidate();
+  closeReader();
+  loading.value = true;
+  loadingMore.value = false;
+  externalUrl.value = "";
   activeSource.value = source;
   favoritesMode.value = false;
   searchMode.value = false;
@@ -57,18 +69,20 @@ async function selectSource(source: RssSource) {
   articles.value = [];
   sorts.value = [];
   activeSort.value = null;
-  if (source.singleUrl) {
-    const data = await api.rssSorts(source.sourceUrl);
-    window.open(data.items[0]?.url || source.sourceUrl, "_blank", "noopener,noreferrer");
-    return;
-  }
   try {
     const data = await api.rssSorts(source.sourceUrl);
+    if (!isCurrent()) return;
+    if (source.singleUrl) {
+      externalUrl.value = data.items[0]?.url || source.sourceUrl;
+      return;
+    }
     sorts.value = data.items;
     activeSort.value = data.items[0] ?? { name: "", url: source.sourceUrl };
     await loadArticles(true);
   } catch (e) {
-    error.value = errMsg(e);
+    if (isCurrent()) error.value = errMsg(e);
+  } finally {
+    if (isCurrent() && !activeSort.value) loading.value = false;
   }
 }
 
@@ -83,11 +97,14 @@ async function loadArticles(reset = false) {
   const source = activeSource.value;
   const sort = activeSort.value;
   if (!source || (!sort && !searchMode.value)) return;
+  if (!reset && (loading.value || loadingMore.value)) return;
+  const isCurrent = articlesRequest.start();
   if (reset) {
     page.value = 1;
     nextUrl.value = null;
     articles.value = [];
     loading.value = true;
+    loadingMore.value = false;
   } else {
     loadingMore.value = true;
   }
@@ -101,16 +118,19 @@ async function loadArticles(reset = false) {
       page: page.value,
       searchKey: searchMode.value ? search.value.trim() : "",
     });
+    if (!isCurrent()) return;
     const known = new Set(articles.value.map((a) => a.id));
     articles.value.push(...data.items.filter((a) => !known.has(a.id)));
     nextUrl.value = data.nextUrl;
     warning.value = data.warning;
     page.value += 1;
   } catch (e) {
-    error.value = errMsg(e);
+    if (isCurrent()) error.value = errMsg(e);
   } finally {
-    loading.value = false;
-    loadingMore.value = false;
+    if (isCurrent()) {
+      loading.value = false;
+      loadingMore.value = false;
+    }
   }
 }
 
@@ -121,6 +141,14 @@ async function runSearch() {
 }
 
 async function showFavorites() {
+  sourceRequest.invalidate();
+  const isCurrent = articlesRequest.start();
+  closeReader();
+  articles.value = [];
+  loadingMore.value = false;
+  externalUrl.value = "";
+  warning.value = "";
+  nextUrl.value = null;
   favoritesMode.value = true;
   searchMode.value = false;
   activeSource.value = null;
@@ -128,28 +156,35 @@ async function showFavorites() {
   loading.value = true;
   error.value = "";
   try {
-    articles.value = (await api.rssFavorites()).items;
+    const data = await api.rssFavorites();
+    if (isCurrent()) articles.value = data.items;
   } catch (e) {
-    error.value = errMsg(e);
+    if (isCurrent()) error.value = errMsg(e);
   } finally {
-    loading.value = false;
+    if (isCurrent()) loading.value = false;
   }
 }
 
 async function openArticle(article: RssArticle) {
+  const isCurrent = readerRequest.start();
   readerLoading.value = true;
-  article.read = true;
+  reader.value = null;
   try {
-    reader.value = await api.rssArticleContent(article.id);
+    const result = await api.rssArticleContent(article.id);
+    if (!isCurrent()) return;
+    reader.value = result;
+    article.read = true;
   } catch (e) {
-    error.value = errMsg(e);
+    if (isCurrent()) error.value = errMsg(e);
   } finally {
-    readerLoading.value = false;
+    if (isCurrent()) readerLoading.value = false;
   }
 }
 
 async function toggleFavorite(article: RssArticle, event?: Event) {
   event?.stopPropagation();
+  if (favoriteBusy.value.has(article.id)) return;
+  favoriteBusy.value.add(article.id);
   try {
     article.favorite = (await api.rssToggleFavorite(article.id)).favorite;
     if (favoritesMode.value && !article.favorite) {
@@ -158,6 +193,8 @@ async function toggleFavorite(article: RssArticle, event?: Event) {
     if (reader.value?.id === article.id) reader.value.favorite = article.favorite;
   } catch (e) {
     error.value = errMsg(e);
+  } finally {
+    favoriteBusy.value.delete(article.id);
   }
 }
 
@@ -170,7 +207,16 @@ function formatDate(value: string) {
 }
 
 function closeReader() {
+  readerRequest.invalidate();
+  readerLoading.value = false;
   reader.value = null;
+}
+
+function retry() {
+  if (favoritesMode.value) void showFavorites();
+  else if (activeSource.value && !activeSort.value) void selectSource(activeSource.value);
+  else if (activeSource.value) void loadArticles(articles.value.length === 0);
+  else void loadSources();
 }
 </script>
 
@@ -193,6 +239,9 @@ function closeReader() {
     </div>
 
     <div v-if="loadingSources" class="center"><MiuixProgressIndicator /></div>
+    <div v-else-if="error && !sources.length" class="empty-state" role="alert">
+      <p>{{ error }}</p><MiuixButton @click="loadSources">重试</MiuixButton>
+    </div>
     <div v-else-if="!visibleSources.length && !favoritesMode" class="empty-state">
       <div class="empty-icon">⌁</div>
       <h3>还没有可用的订阅源</h3>
@@ -228,7 +277,7 @@ function closeReader() {
       </div>
 
       <p v-if="warning" class="warning">当前显示缓存内容：{{ warning }}</p>
-      <p v-if="error" class="err error-box">{{ error }}</p>
+      <div v-if="error" class="err error-box" role="alert"><p>{{ error }}</p><MiuixButton @click="retry">重试</MiuixButton></div>
       <div v-if="loading" class="center"><MiuixProgressIndicator /></div>
 
       <div v-else-if="!activeSource && !favoritesMode" class="empty-state compact">
@@ -236,7 +285,11 @@ function closeReader() {
         <p>点击上方的订阅源标签加载文章。</p>
       </div>
 
-      <div v-else-if="!articles.length" class="empty-state compact">
+      <div v-else-if="externalUrl" class="empty-state compact">
+        <h3>此订阅源在原网页中阅读</h3>
+        <a :href="externalUrl" target="_blank" rel="noopener noreferrer">在新窗口打开 ↗</a>
+      </div>
+      <div v-else-if="!articles.length && !error" class="empty-state compact">
         <h3>{{ favoritesMode ? "还没有收藏文章" : "这里暂时没有文章" }}</h3>
         <p>{{ favoritesMode ? "阅读文章时点一下星标即可收藏。" : "可以刷新，或切换其他分类。" }}</p>
       </div>
@@ -245,7 +298,7 @@ function closeReader() {
         <article
           v-for="article in articles" :key="article.id"
           class="article-card" :class="{ read: article.read }" tabindex="0"
-          @click="openArticle(article)" @keyup.enter="openArticle(article)"
+          role="button" @click="openArticle(article)" @keyup.enter.self="openArticle(article)" @keydown.space.self.prevent="openArticle(article)"
         >
           <img v-if="article.image" class="article-image" :src="article.image" alt="" loading="lazy" />
           <div class="article-main">
@@ -256,7 +309,7 @@ function closeReader() {
             <h3>{{ article.title }}</h3>
             <p v-if="article.description">{{ article.description }}</p>
           </div>
-          <button v-if="auth.can('rss.favorite')" class="star" :class="{ on: article.favorite }" :aria-label="article.favorite ? '取消收藏' : '收藏'" @click="toggleFavorite(article, $event)">
+          <button v-if="auth.can('rss.favorite')" class="star" :disabled="favoriteBusy.has(article.id)" :class="{ on: article.favorite }" :aria-label="article.favorite ? '取消收藏' : '收藏'" @click="toggleFavorite(article, $event)">
             {{ article.favorite ? "★" : "☆" }}
           </button>
         </article>

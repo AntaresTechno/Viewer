@@ -97,7 +97,7 @@ const router = createRouter({
         },
         {
           path: "media/discover",
-          component: () => import("@/pages/media/MediaDiscoverPage.vue"),
+          redirect: to => ({ path: "/explore", query: { ...to.query, tab: "media" } }),
         },
         {
           path: "media/detail/:id",
@@ -109,12 +109,12 @@ const router = createRouter({
           component: () => import("@/pages/media/MediaPlayerPage.vue"),
           props: true,
         },
-        {
-          path: "media/comic-read/:id",
-          component: () => import("@/pages/media/ComicReaderPage.vue"),
-          props: true,
-        },
       ],
+    },
+    {
+      path: "/media/comic-read/:id",
+      component: () => import("@/pages/media/ComicReaderPage.vue"),
+      props: true,
     },
     {
       // 阅读器独立页：不套 AppShell，沉浸式全屏

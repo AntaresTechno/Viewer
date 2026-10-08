@@ -24,6 +24,15 @@ class Settings(BaseSettings):
         "http://127.0.0.1:3080",
     ]
     request_timeout: float = 15.0
+    browser_cdp_url: str = ""
+    browser_novnc_url: str = ""
+    browser_headless_cdp_url: str = ""
+    browser_executable_path: str = ""
+    browser_download_base_url: str = "https://storage.googleapis.com/chromium-browser-snapshots"
+    browser_download_timeout: float = 600.0
+    browser_login_headless: bool = False
+    browser_session_minutes: int = 15
+    browser_render_timeout: float = 30.0
     # JS 层 java.ajax / java.connect 的请求超时（秒）。legado 的 ajax 没有
     # 超时（阻塞直到响应），书源的登录/签名/预热端点往往很慢（番茄书源发现页
     # 的 sg.91loli.cc/api/sign 在默认 15s 请求超时内读不到响应而报
@@ -37,6 +46,8 @@ class Settings(BaseSettings):
     content_page_limit: int = 30      # nextContentUrl 最大翻页次数
     search_per_source_limit: int = 20
     image_cache_mb: int = 300         # 图片磁盘缓存上限（LRU 逐出）
+    media_allow_private: list[str] = []  # 媒体代理允许的私网 CIDR，默认禁止
+    media_tls_insecure_hosts: list[str] = []  # 仅这些媒体主机跳过 TLS 证书校验
     replace_regex_timeout: float = 5.0  # 单条净化规则正则执行超时
 
     # ---- 跨域单点登录会话镜像 ----

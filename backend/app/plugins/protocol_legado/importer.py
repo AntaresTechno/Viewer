@@ -7,7 +7,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from ...services.book_source_import import import_book_sources
 from ...services.rss_source_import import import_rss_sources
-from ..media import schemas as media_schemas
+from ...services.source_import_preview import preview_sources
 from ..media.source_service import import_sources as import_media_sources
 
 
@@ -19,7 +19,7 @@ def parse_source_payload(text: str) -> list:
     if not text or not text.strip():
         raise AutoSourceImportError("内容为空")
     try:
-        value = json.loads(text)
+        value = json.loads(text.lstrip("\ufeff"))
     except Exception as exc:  # noqa: BLE001
         raise AutoSourceImportError(f"JSON 解析失败: {exc}") from exc
     if isinstance(value, dict):
@@ -37,49 +37,18 @@ def classify_sources(items: list) -> dict:
         "subscriptions": [],
         "media": [],
     }
-    classified = {
-        "books": 0,
-        "subscriptions": 0,
-        "comic": 0,
-        "audio": 0,
-        "video": 0,
-    }
-    skipped = 0
-    warnings: list[str] = []
-
-    for item in items:
-        if not isinstance(item, dict):
-            skipped += 1
+    preview = preview_sources(items)
+    for entry in preview["items"]:
+        if not entry["selectable"]:
             continue
-        is_book = media_schemas.is_book_source(item)
-        is_rss = media_schemas.is_rss_source(item)
-        if not is_book and not is_rss:
-            skipped += 1
-            warnings.append("跳过无法识别的来源：缺少 bookSourceUrl/sourceUrl")
-            continue
-        try:
-            media_kind, kind_warnings = media_schemas.detect_media_kind(item)
-        except ValueError as exc:
-            skipped += 1
-            name = item.get("bookSourceName") or item.get("sourceName") or "未命名来源"
-            warnings.append(f"{name}: {exc}")
-            continue
-        warnings.extend(kind_warnings)
-        if media_kind:
-            buckets["media"].append(item)
-            classified[media_kind] += 1
-        elif is_book:
-            buckets["books"].append(item)
-            classified["books"] += 1
-        else:
-            buckets["subscriptions"].append(item)
-            classified["subscriptions"] += 1
+        bucket = entry["kind"] if entry["kind"] in ("books", "subscriptions") else "media"
+        buckets[bucket].append(entry["source"])
 
     return {
         "buckets": buckets,
-        "classified": classified,
-        "skipped": skipped,
-        "warnings": warnings,
+        "classified": preview["classified"],
+        "skipped": preview["skipped"],
+        "warnings": preview["warnings"],
     }
 
 

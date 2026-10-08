@@ -7,6 +7,7 @@ here because it is the RSS boundary's content sanitization policy.
 """
 from __future__ import annotations
 
+import asyncio
 import re
 from html import unescape
 from typing import Any
@@ -79,21 +80,24 @@ async def fetch_article_content(source: dict, article: dict) -> str:
     link = str(article.get("link") or "")
     if not link:
         return safe_html(str(article.get("description") or ""))
-    response = await fetch_str(AnalyzeUrl(
+    request = await asyncio.to_thread(AnalyzeUrl,
         link,
         base_url=str(source.get("sourceUrl") or ""),
         source=runtime_source(source),
         rule_data=article,
-    ))
+    )
+    response = await fetch_str(request)
     if response.error or not response.ok:
         fallback = str(article.get("description") or "")
         if fallback:
             return safe_html(fallback, link)
         raise FetchError(response.error or f"HTTP {response.status}", response.status)
     if rule:
-        ar = AnalyzeRule(rule_data=article, source=runtime_source(source), base_url=response.url)
-        ar.set_content(response.body, base_url=response.url)
-        return safe_html(ar.get_string(rule, unescape=False), response.url)
+        def parse_content():
+            ar = AnalyzeRule(rule_data=article, source=runtime_source(source), base_url=response.url)
+            ar.set_content(response.body, base_url=response.url)
+            return safe_html(ar.get_string(rule, unescape=False), response.url)
+        return await asyncio.to_thread(parse_content)
     soup = BeautifulSoup(response.body, "html.parser")
     main = soup.find("article") or soup.find("main") or soup.body or soup
     return safe_html(str(main), response.url)

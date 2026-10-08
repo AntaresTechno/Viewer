@@ -21,8 +21,15 @@ const confirm = ref("");
 const busy = ref(false);
 const error = ref("");
 
+function onEnter(event: KeyboardEvent) {
+  if (event.isComposing || event.keyCode === 229 || !(event.target instanceof HTMLInputElement)) return;
+  event.preventDefault();
+  void submit();
+}
+
 async function submit() {
-  if (username.value.length < 2) {
+  if (busy.value) return;
+  if (username.value.trim().length < 2) {
     error.value = "用户名至少 2 个字符";
     return;
   }
@@ -37,7 +44,7 @@ async function submit() {
   busy.value = true;
   error.value = "";
   try {
-    await auth.register(username.value, password.value, displayName.value);
+    await auth.register(username.value.trim(), password.value, displayName.value.trim());
     router.push("/");
   } catch (e) {
     error.value = errMsg(e);
@@ -54,7 +61,7 @@ async function submit() {
         <div class="logo">V</div>
         <MiuixText type="title2">注册 Viewer 账号</MiuixText>
       </div>
-      <form class="form" @submit.prevent="submit">
+      <form class="form" @submit.prevent="submit" @keydown.enter="onEnter">
         <MiuixInput v-model="username" label="用户名" single-line />
         <MiuixInput v-model="displayName" label="昵称（可选）" single-line />
         <PasswordField v-model="password" label="密码（至少 6 位）" />

@@ -8,6 +8,7 @@ from sqlalchemy import (
     Boolean,
     DateTime,
     ForeignKey,
+    Float,
     Integer,
     LargeBinary,
     String,
@@ -171,6 +172,9 @@ class ShelfItem(Base):
     # 书架「按更新排序」与首页「有更新」提醒都基于它。
     updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
     has_update: Mapped[bool] = mapped_column(Boolean, default=False)
+    # 书籍级书源变量（legado Book.variableMap：详情/目录规则写入的
+    # chapter token、书源状态等），JSON 字符串；随书架行持久化，跨会话可用。
+    variable_map: Mapped[str] = mapped_column(Text, default="")
 
 
 class ReadProgress(Base):
@@ -182,6 +186,8 @@ class ReadProgress(Base):
     chapter_index: Mapped[int] = mapped_column(Integer, default=0)
     chapter_title: Mapped[str] = mapped_column(String(256), default="")
     offset: Mapped[int] = mapped_column(Integer, default=0)
+    read_mode: Mapped[str] = mapped_column(String(16), default="")
+    read_ratio: Mapped[float | None] = mapped_column(Float, nullable=True)
     updated_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), default=utcnow, onupdate=utcnow
     )
@@ -226,6 +232,12 @@ class BookChapter(Base):
     base_url: Mapped[str] = mapped_column(String(1024), default="")
     is_volume: Mapped[bool] = mapped_column(Boolean, default=False)
     is_vip: Mapped[bool] = mapped_column(Boolean, default=False)
+    # 章节级书源变量（legado BookChapter.variableMap：正文接口 token 等），
+    # JSON 字符串；目录刷新时随章节行入库，正文/预取/下载读取。
+    variable_map: Mapped[str] = mapped_column(Text, default="")
+    # updateTime（legado 存在 tag 字段）与 isPay：目录规则可选输出。
+    update_time: Mapped[str] = mapped_column(String(256), default="")
+    is_pay: Mapped[bool] = mapped_column(Boolean, default=False)
 
 
 class BookChapterContent(Base):
@@ -521,6 +533,7 @@ class MediaLibraryItem(Base):
     tags_json: Mapped[list] = mapped_column(JSON, default=list)
     latest_unit: Mapped[str] = mapped_column(String(256), default="")
     total_units: Mapped[int] = mapped_column(Integer, default=0)
+    rule_data_json: Mapped[dict] = mapped_column(JSON, default=dict)
     content_fingerprint: Mapped[str] = mapped_column(String(128), default="", index=True)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
     content_updated_at: Mapped[datetime] = mapped_column(
@@ -556,6 +569,7 @@ class MediaUnit(Base):
         DateTime(timezone=True), nullable=True, default=None
     )
     locked: Mapped[bool] = mapped_column(Boolean, default=False)
+    rule_data_json: Mapped[dict] = mapped_column(JSON, default=dict)
     updated_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), default=utcnow, onupdate=utcnow
     )

@@ -37,21 +37,23 @@ def is_book_source(source: dict) -> bool:
 def _detect_rss_heuristic(source: dict) -> str | None:
     """只能在前三都缺失时启用的启发式识别."""
     content = str(source.get("ruleContent") or "").lower()
-    if "<video" in content:
+    # 保留 JS 后的 HTML 模板，但不把脚本里的过滤字符串当成播放器。
+    content = re.sub(r"<js>.*?</js>|<script\b[^>]*>.*?</script>", "", content, flags=re.S)
+    if "@js:" in content:
+        return None
+    if re.search(r"<video\b", content):
         return "video"
-    if "<audio" in content:
+    if re.search(r"<audio\b", content):
         return "audio"
-    # 大量图片规则为主 → comic
-    image_rules = str(source.get("ruleImage") or "").strip()
-    if image_rules and not re.search(r"<js>|\s,\s|&&", image_rules):
-        return "comic"
+    # ruleImage 是文章封面，并不能证明正文是漫画。
     return None
 
 
-def detect_media_kind(source: dict, explicit: str | None = None) -> tuple[str, list[str]]:
+def detect_media_kind(source: dict, explicit: str | None = None) -> tuple[str | None, list[str]]:
     """按严格优先级归一化 media_kind，返回 (kind, warnings)。
 
-    kind 为 None 等价于 needsKind=true，由调用方让用户显式选择。
+    kind 为 None 表示没有媒体证据；自动分类保留普通书源/订阅源，
+    媒体管理页可要求用户显式选择。
     """
     warnings: list[str] = []
     if explicit:
@@ -95,10 +97,17 @@ def detect_media_kind(source: dict, explicit: str | None = None) -> tuple[str, l
             return "audio", warnings
         if t == 2:
             return "comic", warnings
-        if t == 3:
+        if t == 4:
             return "video", warnings
+        # Legado 的 0 是文本，3 是下载源；显式类型优先于规则猜测。
+        if t in (0, 3):
+            return None, warnings
+        if source.get("bookSourceType") not in (None, ""):
+            raise ValueError("暂不支持的 BookSource.bookSourceType")
         heuristic = _detect_book_heuristic(source)
         if heuristic is not None:
+            label = {"comic": "漫画", "audio": "音频", "video": "视频"}[heuristic]
+            warnings.append(f"源未声明 bookSourceType，已根据正文规则识别为{label}")
             return heuristic, warnings
         return None, warnings
 
@@ -107,20 +116,22 @@ def detect_media_kind(source: dict, explicit: str | None = None) -> tuple[str, l
 
 
 def _detect_book_heuristic(source: dict) -> str | None:
-    content = str(source.get("ruleContent") or "").lower()
-    if isinstance(source.get("ruleContent"), dict):
-        content = str(source["ruleContent"].get("content") or "").lower()
-    if "<audio" in content or content.startswith("(\\.mp3|") or ".mp3" in content:
+    rule = source.get("ruleContent")
+    if isinstance(rule, dict):
+        # 仅 imageList 是明确的正文图片列表；imageStyle/imageDecode 是呈现选项。
+        if isinstance(rule.get("imageList"), str) and rule["imageList"].strip():
+            return "comic"
+        content = str(rule.get("content") or "").strip().lower()
+    else:
+        content = rule.strip().lower() if isinstance(rule, str) else ""
+    # JS 中出现媒体扩展名或标签可能只是替换/过滤，不足以判定输出类型。
+    if re.search(r"@js:|<js>|\{\{", content):
+        return None
+    if re.search(r"<video\b|^(?:@css:)?video(?:[.#\s@]|$)", content):
+        return "video"
+    if re.search(r"<audio\b|^(?:@css:)?audio(?:[.#\s@]|$)", content):
         return "audio"
-    image_rules = str(
-        (source.get("ruleContent") or {}).get("imageList")  # type: ignore[union-attr]
-        or "".join(
-            str(v) for k, v in (source.get("ruleContent") or {}).items()  # type: ignore[union-attr]
-            if "image" in str(k).lower()
-        )
-        or ""
-    )
-    if image_rules:
+    if re.fullmatch(r"(?:@css:)?img(?:\.[\w-]+|#[\w-]+)?@(?:src|data-src)", content):
         return "comic"
     return None
 
@@ -191,10 +202,11 @@ class MediaCatalogItem:
 
 
 class MediaUnitDto:
-    __slots__ = ("unit_key", "index", "title", "locator", "duration_ms", "published_at", "locked")
+    __slots__ = ("unit_key", "index", "title", "locator", "duration_ms", "published_at", "locked", "rule_data")
 
     def __init__(self, unit_key: str, index: int, title: str, locator: str = "",
-                 duration_ms: int = 0, published_at: Any = None, locked: bool = False):
+                 duration_ms: int = 0, published_at: Any = None, locked: bool = False,
+                 rule_data: dict | None = None):
         self.unit_key = unit_key
         self.index = index
         self.title = title
@@ -202,6 +214,7 @@ class MediaUnitDto:
         self.duration_ms = duration_ms
         self.published_at = published_at
         self.locked = locked
+        self.rule_data = rule_data or {}
 
     def to_dict(self) -> dict:
         return {

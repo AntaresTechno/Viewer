@@ -70,6 +70,8 @@ class TocQueue:
         session: AsyncSession, source_url: str, book_url: str
     ) -> TocJob | None:
         """Create + enqueue a job unless one is already active for this book."""
+        if source_url.startswith("local://"):
+            return None
         if await TocQueue.has_active(session, source_url, book_url):
             return None
         job = TocJob(source_url=source_url, book_url=book_url, status="queued")
@@ -129,6 +131,10 @@ async def process_job(job_id: int) -> None:
             "author": _seed("author", "author"),
             "coverUrl": _seed("cover_url", "cover_url"),
         }
+        # 书籍级书源变量：详情/目录规则写入的状态跨刷新延续（旧行无该列
+        # 时按空变量包处理）。
+        if shelf is not None and shelf.variable_map:
+            book["variableMap"] = shelf.variable_map
 
     ctx = PluginContext(settings=None)
     eng = get_engine(getattr(row, "engine", None), ctx)
@@ -178,6 +184,9 @@ async def process_job(job_id: int) -> None:
                 base_url=str(ch.get("baseUrl") or toc_url),
                 is_volume=bool(ch.get("isVolume")),
                 is_vip=bool(ch.get("isVip")),
+                is_pay=bool(ch.get("isPay")),
+                update_time=str(ch.get("updateTime") or ""),
+                variable_map=str(ch.get("variableMap") or ""),
             ))
         # refresh shelf metadata for every user holding this book
         shelves = (await session.execute(
@@ -186,6 +195,13 @@ async def process_job(job_id: int) -> None:
                 ShelfItem.book_url == book_url,
             )
         )).scalars().all()
+        # 目录解析期间书籍变量可能被规则更新（tocUrl 变更、token 刷新等），
+        # 写回书架行，供正文/预取/下载延续。
+        book_vars = str((info or {}).get("variableMap") or "")
+        if book_vars:
+            for it in shelves:
+                if (it.variable_map or "") != book_vars:
+                    it.variable_map = book_vars
         last_chapter = str(info.get("lastChapter") or "").strip() \
             or (chapters[-1]["title"] if chapters else "")
 
@@ -278,6 +294,8 @@ def chapters_to_dicts(rows: Iterable) -> list[dict]:
             "index": r.idx,
             "isVolume": r.is_volume,
             "isVip": r.is_vip,
+            "isPay": bool(getattr(r, "is_pay", False)),
+            "updateTime": str(getattr(r, "update_time", "") or ""),
         }
         for r in rows
     ]

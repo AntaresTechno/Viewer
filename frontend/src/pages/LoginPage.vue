@@ -20,17 +20,24 @@ const password = ref("");
 const busy = ref(false);
 const error = ref("");
 
+function onEnter(event: KeyboardEvent) {
+  if (event.isComposing || event.keyCode === 229 || !(event.target instanceof HTMLInputElement)) return;
+  event.preventDefault();
+  void submit();
+}
+
 async function submit() {
-  if (!username.value || !password.value) {
+  if (busy.value) return;
+  if (!username.value.trim() || !password.value) {
     error.value = "请输入用户名和密码";
     return;
   }
   busy.value = true;
   error.value = "";
   try {
-    await auth.login(username.value, password.value);
-    const next = (route.query.next as string) || "/";
-    router.push(next);
+    await auth.login(username.value.trim(), password.value);
+    const next = route.query.next;
+    await router.replace(typeof next === "string" && next.startsWith("/") && !next.startsWith("//") ? next : "/");
   } catch (e) {
     error.value = errMsg(e);
   } finally {
@@ -50,7 +57,7 @@ async function submit() {
         </MiuixText>
       </div>
 
-      <form class="form" @submit.prevent="submit">
+      <form class="form" @submit.prevent="submit" @keydown.enter="onEnter">
         <MiuixInput v-model="username" label="用户名" single-line />
         <PasswordField v-model="password" label="密码" />
         <div v-if="error" class="error">{{ error }}</div>

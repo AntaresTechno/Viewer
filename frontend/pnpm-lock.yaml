@@ -11,6 +11,9 @@ importers:
       axios:
         specifier: ^1.7.9
         version: 1.19.0(debug@4.4.3)
+      hls.js:
+        specifier: ^1.7.3
+        version: 1.7.3
       miuix-vue:
         specifier: 0.1.1
         version: 0.1.1(motion-v@2.4.0(@vueuse/core@14.4.0(vue@3.5.41(typescript@5.6.3)))(vue@3.5.41(typescript@5.6.3)))(vue@3.5.41(typescript@5.6.3))
@@ -44,6 +47,9 @@ importers:
         version: 2.2.12(typescript@5.6.3)
 
 packages:
+
+  hls.js@1.7.3:
+    resolution: {integrity: sha512-MsPlx6yVW4Qv4C7mEVou4/gk/5cN2dVxOTnrNjPSmyH2f0Ln+/UkG10Ax1PE6OvrmTVPKgQYozTtBaPOuCzq7A==}
 
   '@babel/helper-string-parser@7.29.7':
     resolution: {integrity: sha512-Pb5ijPrZ89GDH8223L4UP8i6QApWxs04RbPQJTeWDV0/keR2E36MeKnyr6LYmUUvqRRI+Iv87SuF1W6ErINzYw==}
@@ -778,6 +784,8 @@ packages:
         optional: true
 
 snapshots:
+
+  hls.js@1.7.3: {}
 
   '@babel/helper-string-parser@7.29.7': {}
 

@@ -46,7 +46,7 @@ function openDetail(id: number) {
         <h2 class="page-title">媒体库</h2>
         <p v-if="data" class="page-sub">共 {{ data.counts.total }} 部 · 分类浏览与最近阅览</p>
       </div>
-      <MiuixButton @click="$router.push('/media/discover')">去发现添加</MiuixButton>
+      <MiuixButton @click="$router.push('/explore?tab=media')">去发现添加</MiuixButton>
     </div>
 
     <div v-if="loading" class="center"><MiuixProgressIndicator /></div>
@@ -87,7 +87,7 @@ function openDetail(id: number) {
       </div>
       <div v-else class="empty-state small">
         <span class="es-title">还没有阅览记录</span>
-        <span class="es-act"><MiuixButton @click="$router.push('/media/discover')">去发现添加</MiuixButton></span>
+        <span class="es-act"><MiuixButton @click="$router.push('/explore?tab=media')">去发现添加</MiuixButton></span>
       </div>
 
       <!-- 有更新 -->

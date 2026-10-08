@@ -7,6 +7,7 @@ import { useThemeStore } from "@/stores/theme";
 import "miuix-vue/style.css";
 import "./theme/design.css"; // 分层主题入口：contract / implementations / vendor adapter
 import "./styles/base.css"; // 共享工具类
+import "./styles/reading.css";
 
 const pinia = createPinia();
 const app = createApp(App).use(pinia).use(router);

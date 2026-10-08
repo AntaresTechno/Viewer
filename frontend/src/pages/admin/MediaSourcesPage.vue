@@ -7,13 +7,13 @@ import {
   MiuixDialog,
   MiuixInput,
   MiuixProgressIndicator,
-  MiuixSwitch,
 } from "miuix-vue";
 import { api, errMsg } from "@/api/client";
 import type { MediaImportResult, MediaKind, MediaSource } from "@/api/client";
 import { collectGroups, splitGroups } from "@/utils/sourceGroups";
 import FileDropOverlay from "@/components/admin/FileDropOverlay.vue";
 import BatchActionBar from "@/components/admin/BatchActionBar.vue";
+import SourceManageDialog from "@/components/admin/SourceManageDialog.vue";
 import { showAlert, showConfirm } from "@/services/appDialog";
 
 const items = ref<MediaSource[]>([]);
@@ -24,9 +24,17 @@ const activeGroup = ref("");
 const notice = ref("");
 const selectedIds = ref<number[]>([]);
 const batchBusy = ref(false);
+const showManage = ref(false);
+const manageId = ref<number | null>(null);
+const manageTarget = computed(() => items.value.find((s) => s.id === manageId.value));
+const manageBusy = ref(false);
+
+function openManage(s: MediaSource) {
+  manageId.value = s.id;
+  showManage.value = true;
+}
 
 const KIND_LABEL: Record<string, string> = { comic: "漫画", audio: "音频", video: "视频" };
-const KIND_SHORT: Record<string, string> = { comic: "漫", audio: "音", video: "视" };
 const KINDS: MediaKind[] = ["comic", "audio", "video"];
 
 const groups = computed(() => collectGroups(items.value));
@@ -136,18 +144,26 @@ async function setKindUndecided(src: { sourceKey: string }, kind: MediaKind) {
 
 /* ---- 行操作 ---- */
 async function toggle(s: MediaSource) {
+  if (manageBusy.value) return;
+  manageBusy.value = true;
   try {
     s.enabled = (await api.mediaToggleSource(s.id)).enabled;
   } catch (e) {
     notice.value = errMsg(e);
+  } finally {
+    manageBusy.value = false;
   }
 }
 async function setKind(s: MediaSource, kind: MediaKind) {
+  if (manageBusy.value || s.mediaKind === kind) return;
+  manageBusy.value = true;
   try {
     await api.mediaSetSourceKind(s.id, kind);
     await load();
   } catch (e) {
     notice.value = errMsg(e);
+  } finally {
+    manageBusy.value = false;
   }
 }
 
@@ -282,7 +298,7 @@ function kindLabel(k: string): string {
     <MiuixCard v-else :show-indication="false" class="tbl-card">
       <table class="md-table">
         <thead>
-          <tr><th class="select-cell"><MiuixCheckbox :model-value="allVisibleSelected" aria-label="全选当前媒体源" @update:model-value="toggleAllVisible" /></th><th>名称</th><th>分组</th><th>类型</th><th>格式</th><th>启用</th><th></th></tr>
+          <tr><th class="select-cell"><MiuixCheckbox :model-value="allVisibleSelected" aria-label="全选当前媒体源" @update:model-value="toggleAllVisible" /></th><th>名称</th><th>分组</th><th>类型</th><th>格式</th><th>状态</th><th>操作</th></tr>
         </thead>
         <tbody>
           <tr v-for="s in filtered" :key="s.id">
@@ -303,18 +319,10 @@ function kindLabel(k: string): string {
               </span>
             </td>
             <td><code class="src-url">{{ s.sourceFormat === "book" ? "书源" : "RSS" }}</code></td>
-            <td><MiuixSwitch :model-value="s.enabled" @update:model-value="toggle(s)" /></td>
+            <td>{{ s.enabled ? "已启用" : "已停用" }}</td>
             <td>
               <div class="row-ops">
-                <button
-                  v-for="k in KINDS"
-                  :key="k"
-                  type="button"
-                  class="kind-mini"
-                  :class="{ on: s.mediaKind === k }"
-                  :title="`设为${KIND_LABEL[k]}`"
-                  @click="setKind(s, k)"
-                >{{ KIND_SHORT[k] }}</button>
+                <button class="linkbtn" @click="openManage(s)">管理</button>
                 <button class="linkbtn danger" @click="delTarget = s">删除</button>
               </div>
             </td>
@@ -325,6 +333,30 @@ function kindLabel(k: string): string {
         </tbody>
       </table>
     </MiuixCard>
+
+    <SourceManageDialog
+      v-if="manageTarget"
+      v-model="showManage"
+      :source-name="manageTarget.sourceName"
+      :source-url="manageTarget.sourceKey"
+      :enabled="manageTarget.enabled"
+      :busy="manageBusy"
+      @toggle="toggle(manageTarget)"
+    >
+      <div class="kind-pick" role="group" aria-label="媒体类型">
+        <span class="pick-label">媒体类型</span>
+        <button
+          v-for="k in KINDS"
+          :key="k"
+          type="button"
+          class="chip"
+          :class="{ selected: manageTarget.mediaKind === k }"
+          :aria-pressed="manageTarget.mediaKind === k"
+          :disabled="manageBusy"
+          @click="setKind(manageTarget, k)"
+        >{{ KIND_LABEL[k] }}</button>
+      </div>
+    </SourceManageDialog>
 
     <MiuixDialog v-model="showImport" title="导入媒体源">
       <div class="dlg">
@@ -435,9 +467,6 @@ function kindLabel(k: string): string {
 .kind-pill[data-kind="video"] { background: rgba(246,168,168,.35); color: #b91c1c; }
 .kind-pill[data-kind=""] { background: #eee; color: #777; }
 .row-ops { display: flex; align-items: center; gap: 4px; white-space: nowrap; }
-.kind-mini { width: 26px; height: 24px; border-radius: 7px; border: 1px solid var(--app-color-outline-variant,#e0e0e0);
-  background: var(--app-color-surface-2,#fff); color: var(--app-color-text-muted,#777); font-size: 12px; cursor: pointer; }
-.kind-mini.on { background: var(--app-color-primary,#6750a4); color: #fff; border-color: transparent; }
 .linkbtn { background: none; border: 0; color: var(--app-color-primary,#6750a4); cursor: pointer; font-size: 13px; padding: 2px 4px; }
 .linkbtn.danger { color: #d93025; }
 

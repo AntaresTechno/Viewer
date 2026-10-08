@@ -58,6 +58,34 @@ def make_ar(content: str, base_url: str = "https://www.example.com/") -> Analyze
 
 # ------------------------------------------------------------------ jsoup
 class TestJSoup:
+    @pytest.mark.parametrize("property_name", [
+        "og:description", "og:novel:category", "og:novel:author",
+        "og:novel:latest_chapter_name",
+    ])
+    def test_unquoted_jsoup_meta_attribute_value(self, property_name):
+        ar = make_ar(f'<meta property="{property_name}" content="字段值">')
+        assert ar.get_string(f"meta[property={property_name}]@content") == "字段值"
+        assert ar.get_string(f'meta[property="{property_name}"]@content') == "字段值"
+
+    def test_unquoted_jsoup_url_attribute_prefix(self):
+        ar = make_ar('<a href="https://example.com/book">书名</a>')
+        assert ar.get_string("a[href^=https://]@text") == "书名"
+
+    @pytest.mark.parametrize("output", ["html", "all"])
+    def test_html_collection_preserves_paragraph_boundaries(self, output):
+        ar = make_ar("<div><p>第一段</p><p>第二段</p></div>")
+        assert ar.get_string(f"tag.p@{output}") == "<p>第一段</p>\n<p>第二段</p>"
+
+    def test_content_ad_regex_does_not_erase_neighboring_paragraphs(self):
+        ar = AnalyzeRule(book={"name": "测试书"})
+        ar.set_content(
+            '<div id="nr_body"><p>开头正文</p>'
+            '<p>喜欢测试书请加入书架</p><p>后续正文</p></div>'
+        )
+        result = ar.get_string("#nr_body@p@html##.*喜欢.*{{book.name}}.*")
+        assert "开头正文" in result and "后续正文" in result
+        assert "加入书架" not in result
+
     def test_element_list_and_fields(self):
         ar = make_ar(HTML)
         els = ar.get_elements("class.bookbox")
@@ -195,6 +223,22 @@ class TestRegexAnalyzer:
 
 # -------------------------------------------------------------- rule analyzer
 class TestRuleAnalyzerSplit:
+    @pytest.mark.parametrize("code", [False, True])
+    @pytest.mark.parametrize("selector", [
+        '[property="og:novel:status"]',
+        '[data-value="a&&b"]',
+        '[data-value="a\\\"&&b"]',
+    ])
+    def test_double_quoted_brackets_close_and_protect_separators(self, code, selector):
+        ra = RuleAnalyzer(selector + "@content&&.title@text", code=code)
+        assert ra.split_rule("&&", "||", "%%") == [selector + "@content", ".title@text"]
+
+    def test_multiple_quoted_metadata_selectors(self):
+        ar = make_ar('<meta property="og:novel:status" content="连载">'
+                     '<meta property="og:novel:category" content="玄幻">')
+        assert ar.get_string('[property="og:novel:status"]@content&&'
+                             '[property="og:novel:category"]@content') == "连载\n玄幻"
+
     def test_first_separator_wins(self):
         ra = RuleAnalyzer("a&&b||c")
         segs = ra.split_rule("&&", "||", "%%")

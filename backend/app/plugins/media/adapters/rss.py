@@ -7,6 +7,7 @@ returns an empty structured unit list and exposes the raw document through
 """
 from __future__ import annotations
 
+import asyncio
 import json
 import re
 from typing import Any
@@ -127,7 +128,7 @@ class RssMediaAdapter(MediaSourceAdapter):
         template = None
         # Search entries are intentionally hidden from the browse chips, so
         # inspect the raw source sorts here instead of ``list_sorts()``.
-        for sort in parse_sorts(self.source):
+        for sort in await asyncio.to_thread(parse_sorts, self.source):
             template = search_template(sort)
             if template:
                 break
@@ -158,6 +159,9 @@ class RssMediaAdapter(MediaSourceAdapter):
         if not target:
             return []
         body = await self._fetch(target)
+        return await asyncio.to_thread(self._parse_units, unit_rules, item, target, body)
+
+    def _parse_units(self, unit_rules: dict, item: dict, target: str, body: str) -> list[schemas.MediaUnitDto]:
         ar = AnalyzeRule(rule_data=item, source=runtime_source(self.source), base_url=target)
         ar.set_content(body, base_url=target)
         units: list[schemas.MediaUnitDto] = []
@@ -187,6 +191,10 @@ class RssMediaAdapter(MediaSourceAdapter):
         if not url:
             raise MediaNotResolvable(self.media_kind)
         body = await self._fetch(url)
+        return await asyncio.to_thread(self._parse_structured_content, content_rules, item, unit, url, body)
+
+    def _parse_structured_content(self, content_rules: dict, item: dict, unit: dict,
+                                  url: str, body: str) -> ResolvedMedia:
         ar = AnalyzeRule(
             rule_data={**item, **unit},
             source=runtime_source(self.source),
@@ -242,10 +250,11 @@ class RssMediaAdapter(MediaSourceAdapter):
         }
 
     async def _fetch(self, url: str) -> str:
-        resp = await fetch_str(AnalyzeUrl(
+        request = await asyncio.to_thread(AnalyzeUrl,
             url, base_url=str(self.source.get("sourceUrl") or ""),
             source=runtime_source(self.source),
-        ))
+        )
+        resp = await fetch_str(request)
         if resp.error or not resp.ok:
             raise MediaNotResolvable("抓取失败")
         return resp.body or ""

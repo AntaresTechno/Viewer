@@ -2,8 +2,10 @@
 from __future__ import annotations
 
 import json
+import time
 from typing import TYPE_CHECKING, Any
 
+import httpx
 from fastapi import APIRouter, Depends, HTTPException, Query, Request
 from fastapi.responses import StreamingResponse
 from pydantic import BaseModel, Field
@@ -323,8 +325,7 @@ def create_router(ctx: "PluginContext") -> APIRouter:
         db=Depends(get_db),
     ):
         user, _ = current
-        row = await svc.library_item(db, user.id, library_id)
-        units = await svc.get_units(db, row.source_id, row.item_key)
+        units = await svc.load_library_units(db, user.id, library_id)
         return {"items": [{
             "unitKey": u.unit_key, "index": u.unit_index, "title": u.title,
             "durationMs": u.duration_ms, "locked": u.locked,
@@ -341,29 +342,30 @@ def create_router(ctx: "PluginContext") -> APIRouter:
         user, _ = current
         row = await svc.library_item(db, user.id, library_id)
         try:
-            resolved, row, source = await svc.resolve_unit(db, user.id, library_id, unit_key)
+            resolved, row, source = await svc.resolve_unit(db, user.id, library_id, unit_key, refresh=True)
         except HTTPException as exc:
             if exc.status_code == 409:
                 # 无结构化内容 → 前台应调 legacy-document
                 return {"mode": "legacy", "kind": row.media_kind}
             raise
 
-        def ticket_for(url: str) -> str:
+        def ticket_for(url: str, resource_index: int = 0) -> str:
             if not url or not url.startswith(("http://", "https://")):
                 return url
-            return f"/api/media/resource/{make_ticket(user_id=user.id, library_item_id=row.id, unit_key=unit_key, resource_index=0)}"
+            return f"/api/media/resource/{make_ticket(user_id=user.id, library_item_id=row.id, unit_key=unit_key, resource_index=resource_index, ttl_seconds=3600 if row.media_kind == 'comic' else 21600)}"
 
         out = {"mode": "native", "kind": resolved.kind}
         if resolved.kind == "comic":
             out["images"] = [{
-                **img, "url": ticket_for(img.get("url") or ""),
-            } for img in resolved.images]
+                **img, "url": ticket_for(img.get("url") or "", index),
+            } for index, img in enumerate(resolved.images)]
             out["readingDirection"] = resolved.reading_direction
             out["nextUnitKey"] = resolved.next_unit_key
+            out["warning"] = resolved.warning
             return out
         out["streams"] = [{
-            **s, "url": ticket_for(s.get("url") or ""),
-        } for s in resolved.streams]
+            **s, "url": ticket_for(s.get("url") or "", index),
+        } for index, s in enumerate(resolved.streams)]
         out["subtitles"] = [{
             **s, "url": ticket_for(s.get("url") or ""),
         } for s in resolved.subtitles]
@@ -454,23 +456,33 @@ def create_router(ctx: "PluginContext") -> APIRouter:
                 raise HTTPException(404, "该资源需使用兼容播放器") from None
             raise
         idx = int(payload.get("i") or 0)
-        streams = resolved.streams
-        if idx >= len(streams):
+        resources = resolved.images if resolved.kind == "comic" else resolved.streams
+        if idx < 0 or idx >= len(resources):
             raise HTTPException(404, "资源序号超出范围")
-        st = streams[idx]
-        url = str(st.get("url") or "")
+        st = resources[idx]
+        url = str(payload.get("ru") or st.get("url") or "")
         if not url or not url.startswith(("http://", "https://")):
             raise HTTPException(404, "无可用资源地址")
         from . import proxy
+        from .hls import is_playlist, read_playlist, rewrite_playlist
 
-        reason = proxy._is_blocked_target(url)
-        if reason:
-            raise HTTPException(400, f"不允许的媒体地址: {reason}")
         range_header = request.headers.get("range") if request else None
-        if_range = request.headers.get("if-range") if request else None
-        resp, client = await proxy.open_upstream(
-            url=url, headers=st.get("headers"), range_header=range_header,
-        )
+        # A playlist must be complete before URI rewriting. Keep byte ranges
+        # for segments, but don't return a partial manifest to native HLS.
+        if resolved.kind != "comic" and is_playlist(url, ""):
+            range_header = None
+        try:
+            resp, client = await proxy.open_upstream(
+                url=url, headers=st.get("headers"), range_header=range_header,
+            )
+        except proxy.UnsafeMediaTarget as exc:
+            raise HTTPException(400, f"不允许的媒体地址: {exc}") from None
+        except httpx.ConnectError:
+            raise HTTPException(502, "图片或媒体 CDN 无法连接，请检查当前代理线路或更换来源") from None
+        except httpx.TimeoutException:
+            raise HTTPException(504, "图片或媒体服务器响应超时，请稍后重试") from None
+        except httpx.HTTPError:
+            raise HTTPException(502, "媒体上游连接失败，请重新解析或检查来源") from None
         resp_headers = proxy.pick_response_headers(resp.headers)
         content_type = resp_headers.pop("content-type", None)
         status = resp.status_code
@@ -480,6 +492,24 @@ def create_router(ctx: "PluginContext") -> APIRouter:
             await client.aclose()
             raise HTTPException(502, "上游拒绝访问（可能需要重新解析）")
 
+        upstream_url = resp.extensions.get("media_upstream_url", url)
+        if resolved.kind != "comic" and status == 200 and is_playlist(upstream_url, content_type or ""):
+            def child_ticket(child_url):
+                return "/api/media/resource/" + make_ticket(
+                    user_id=row.user_id, library_item_id=row.id, unit_key=unit_key,
+                    resource_index=idx, resource_url=child_url,
+                    ttl_seconds=max(1, int(payload["exp"] - time.time())))
+            try:
+                manifest = rewrite_playlist(await read_playlist(resp), upstream_url, child_ticket)
+            except (ValueError, UnicodeError, httpx.HTTPError):
+                raise HTTPException(502, "无法读取 HLS 播放列表，请重新解析") from None
+            finally:
+                await resp.aclose()
+                await client.aclose()
+            from fastapi.responses import Response
+            return Response(manifest, media_type="application/vnd.apple.mpegurl",
+                            headers={"Cache-Control": "private, no-store"})
+
         async def gen():
             try:
                 async for chunk in resp.aiter_raw():
@@ -488,7 +518,7 @@ def create_router(ctx: "PluginContext") -> APIRouter:
                 await resp.aclose()
                 await client.aclose()
 
-        return StreamingResponse(gen, status_code=status, headers=resp_headers,
+        return StreamingResponse(gen(), status_code=status, headers=resp_headers,
                                  media_type=content_type)
 
     return router

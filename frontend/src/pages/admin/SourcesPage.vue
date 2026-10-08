@@ -1,19 +1,22 @@
 <script setup lang="ts">
-import { computed, onMounted, ref } from "vue";
+import { computed, onMounted, ref, watch } from "vue";
 import {
   MiuixButton,
   MiuixCard,
   MiuixCheckbox,
   MiuixDialog,
   MiuixInput,
-  MiuixSwitch,
 } from "miuix-vue";
 import { api, errMsg } from "@/api/client";
 import type { EngineInfo, SourceRow } from "@/api/client";
 import { collectGroups, splitGroups } from "@/utils/sourceGroups";
 import SourceLoginDialog from "@/components/SourceLoginDialog.vue";
+import SourceBrowserDialog from "@/components/SourceBrowserDialog.vue";
 import FileDropOverlay from "@/components/admin/FileDropOverlay.vue";
 import BatchActionBar from "@/components/admin/BatchActionBar.vue";
+import SourceManageDialog from "@/components/admin/SourceManageDialog.vue";
+import SourceImportPicker from "@/components/admin/SourceImportPicker.vue";
+import { useSourceImportPreview } from "@/composables/useSourceImportPreview";
 import { useAuth } from "@/stores/auth";
 import { showAlert, showConfirm } from "@/services/appDialog";
 
@@ -24,6 +27,7 @@ const batchBusy = ref(false);
 
 /** 全窗口拖入 .json → 回填导入面板。 */
 function onDropPicked(text: string, name: string) {
+  importUrl.value = "";
   importJson.value = text;
   importFileName.value = name;
   importErr.value = "";
@@ -47,6 +51,8 @@ const importBusy = ref(false);
 const importErr = ref("");
 const importFileName = ref("");
 const jsonFileInput = ref<HTMLInputElement | null>(null);
+const { preview: importPreview, selected: importSelected, selectedSources, invalidate: resetImportPreview, load: loadImportPreview } = useSourceImportPreview();
+watch([importUrl, importJson, importEngine, showImport], resetImportPreview, { flush: "sync" });
 
 function pickJson() {
   jsonFileInput.value?.click();
@@ -58,8 +64,9 @@ async function readJsonFile(file: File) {
     return;
   }
   try {
-    const text = await file.text();
+    const text = (await file.text()).replace(/^\uFEFF/, "");
     JSON.parse(text); // 仅做快速校验，原始文本原样送后端
+    importUrl.value = "";
     importJson.value = text;
     importFileName.value = file.name;
     importErr.value = "";
@@ -80,15 +87,31 @@ function onJsonDrop(e: DragEvent) {
   if (file) void readJsonFile(file);
 }
 
-/* raw view */
-const rawOpen = ref<Record<string, unknown> | null>(null);
-const rawName = ref("");
+/* source management */
+const showManage = ref(false);
+const manageId = ref<number | null>(null);
+const manageTarget = computed(() => items.value.find((s) => s.id === manageId.value));
+const manageBusy = ref(false);
+
+function openManage(s: SourceRow) {
+  manageId.value = s.id;
+  showManage.value = true;
+}
 
 /* source login dialog */
 const loginTarget = ref<SourceRow | null>(null);
 const showLogin = ref(false);
+const browserTarget = ref<SourceRow | null>(null);
+const showBrowser = ref(false);
+
+function openBrowser(s: SourceRow) {
+  showManage.value = false;
+  browserTarget.value = s;
+  showBrowser.value = true;
+}
 
 function openLogin(s: SourceRow) {
+  showManage.value = false;
   loginTarget.value = s;
   showLogin.value = true;
 }
@@ -116,6 +139,7 @@ function engineTitle(key: string | null): string {
 }
 
 async function doImport() {
+  if (importBusy.value) return;
   importErr.value = "";
   if (!importUrl.value && !importJson.value.trim()) {
     importErr.value = "填写 URL、上传 JSON 文件或粘贴 JSON";
@@ -123,9 +147,17 @@ async function doImport() {
   }
   importBusy.value = true;
   try {
+    if (!importPreview.value) {
+      await loadImportPreview(() => api.sourcesPreview({
+        url: importUrl.value.trim() || undefined,
+        data: importJson.value.trim() || undefined,
+        engine: importEngine.value,
+      }));
+      return;
+    }
+    if (!selectedSources.value.length) return;
     const res = await api.sourcesImport({
-      url: importUrl.value || undefined,
-      data: importJson.value.trim() || undefined,
+      data: JSON.stringify(selectedSources.value),
       engine: importEngine.value,
     });
     await showAlert(
@@ -147,11 +179,15 @@ async function doImport() {
 }
 
 async function toggle(s: SourceRow) {
+  if (manageBusy.value) return;
+  manageBusy.value = true;
   try {
     const r = await api.sourceToggle(s.id);
     s.enabled = r.enabled;
   } catch (e) {
     await showAlert(errMsg(e));
+  } finally {
+    manageBusy.value = false;
   }
 }
 
@@ -301,7 +337,7 @@ async function batchDelete() {
                 @update:model-value="toggleAllVisible"
               />
             </th>
-            <th>名称</th><th>分组</th><th>URL</th><th>引擎</th><th>启用</th><th></th>
+            <th>名称</th><th>分组</th><th>URL</th><th>引擎</th><th>状态</th><th>操作</th>
           </tr>
         </thead>
         <tbody>
@@ -326,15 +362,9 @@ async function batchDelete() {
             </td>
             <td><code class="src-url">{{ s.sourceUrl }}</code></td>
             <td><span class="eng-chip">{{ engineTitle(s.engine) }}</span></td>
-            <td>
-              <MiuixSwitch :model-value="s.enabled" @update:model-value="toggle(s)" />
-            </td>
-            <td>
-              <button
-                v-if="s.engine === 'legado'"
-                class="linkbtn"
-                @click="openLogin(s)"
-              >登录</button>
+            <td>{{ s.enabled ? "已启用" : "已停用" }}</td>
+            <td class="source-actions">
+              <button class="linkbtn" @click="openManage(s)">管理</button>
               <button
                 class="linkbtn danger"
                 @click="removeSelected(s)"
@@ -348,15 +378,36 @@ async function batchDelete() {
       </table>
     </MiuixCard>
 
+    <SourceManageDialog
+      v-if="manageTarget"
+      v-model="showManage"
+      :source-name="manageTarget.sourceName"
+      :source-url="manageTarget.sourceUrl"
+      :enabled="manageTarget.enabled"
+      :busy="manageBusy"
+      @toggle="toggle(manageTarget)"
+    >
+      <MiuixButton v-if="manageTarget.engine === 'legado'" :disabled="manageBusy" @click="openLogin(manageTarget)">登录</MiuixButton>
+      <MiuixButton v-if="manageTarget.engine === 'legado' && auth.can('legado.login')" :disabled="manageBusy" @click="openBrowser(manageTarget)">WebView 登录 / 人机验证</MiuixButton>
+    </SourceManageDialog>
+
     <SourceLoginDialog
       v-model="showLogin"
       v-if="loginTarget"
       :source-url="loginTarget.sourceUrl"
       :source-name="loginTarget.sourceName"
     />
+    <SourceBrowserDialog
+      v-if="browserTarget"
+      :key="browserTarget.sourceUrl"
+      v-model="showBrowser"
+      :source-url="browserTarget.sourceUrl"
+      :source-name="browserTarget.sourceName"
+    />
 
     <MiuixDialog v-model="showImport" title="导入书源">
       <div class="dlg">
+        <template v-if="!importPreview">
         <div class="eng-pick">
           <label class="eng-label" for="import-engine">规则引擎</label>
           <div class="eng-select-wrap">
@@ -391,12 +442,15 @@ async function batchDelete() {
         <p class="hint">
           源 JSON 内也可写 "viewEngine": "…" 指定单个源的引擎（优先于上面的选择）。
         </p>
+        </template>
+        <SourceImportPicker v-else v-model="importSelected" :items="importPreview.items" :disabled="importBusy" />
         <div v-if="importErr" class="err">{{ importErr }}</div>
       </div>
       <div class="dlg-actions">
         <MiuixButton @click="showImport = false">取消</MiuixButton>
-        <MiuixButton type="primary" :disabled="importBusy" @click="doImport">
-          {{ importBusy ? "导入中…" : "导入" }}
+        <MiuixButton v-if="importPreview" :disabled="importBusy" @click="resetImportPreview">返回编辑</MiuixButton>
+        <MiuixButton type="primary" :disabled="importBusy || (!!importPreview && !selectedSources.length)" @click="doImport">
+          {{ importBusy ? (importPreview ? "导入中…" : "解析中…") : (importPreview ? `导入所选（${selectedSources.length}）` : "解析并选择") }}
         </MiuixButton>
       </div>
     </MiuixDialog>
@@ -419,6 +473,7 @@ async function batchDelete() {
   width: 38px;
   text-align: center;
 }
+.source-actions { white-space: nowrap; }
 .grp-row {
   display: flex;
   flex-wrap: wrap;
@@ -522,6 +577,7 @@ async function batchDelete() {
 .dlg {
   width: 100%;
 }
+.dlg-actions { flex-wrap: wrap; }
 .or {
   font-size: 13px;
   color: var(--m-color-on-surface-secondary);

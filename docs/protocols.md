@@ -57,17 +57,18 @@ legado://import/bookSource?src=https%3A%2F%2Fqyyuapi.com%2Fsy%2Fhx%2FV3.0.json
 | `bookSourceUrl` | `bookSourceType` 未声明或 `0` | 书源管理 |
 | `bookSourceUrl` | `bookSourceType=1` | 媒体源管理 → 音频 |
 | `bookSourceUrl` | `bookSourceType=2` | 媒体源管理 → 漫画 |
-| `bookSourceUrl` | `bookSourceType=3` | 媒体源管理 → 视频 |
+| `bookSourceUrl` | `bookSourceType=3`（下载源） | 书源管理 |
+| `bookSourceUrl` | `bookSourceType=4`（视频扩展） | 媒体源管理 → 视频 |
 | `sourceUrl` | `type` 未声明或 `0` | 订阅源管理 |
 | `sourceUrl` | `type=1` | 媒体源管理 → 漫画 |
 | `sourceUrl` | `type=2` | 媒体源管理 → 视频 |
 | `sourceUrl` | `type=3` | 媒体源管理 → 音频 |
 
-显式 `mediaType` 为 `comic`、`audio` 或 `video` 时优先采用。没有类型字段的来源仅在规则特征足够明确时识别为媒体，否则保留为普通书源或订阅源。无法识别的成员计入 `skipped`，警告会显示在确认页。
+显式 `mediaType` 为 `comic`、`audio` 或 `video` 时优先采用。声明为文本或下载的书源不会被正文规则覆盖。没有类型字段的来源仅在正文规则特征足够明确时识别为媒体，否则保留为普通书源或订阅源。`imageStyle`、`imageDecode` 等图片呈现选项和订阅源的 `ruleImage` 封面不作为漫画证据；脚本里出现 `.mp3` 等字符串也不直接代表媒体输出。无法识别的成员在预览中标明原因并禁选。
 
-所有协议动作先进入 Web 确认页，不会仅凭链接自动写入数据库。确认后，整批数据在一个事务中导入；任一分类写入失败会回滚整批操作。结果页会展示书源、订阅源、漫画、音频和视频数量，并提供对应管理入口。
+所有协议动作先进入 Web 确认页，不会仅凭链接自动写入数据库。点击“加载来源列表”后展示名称、分组、地址和识别类型，支持搜索、按类型筛选、全选当前列表和清空选择。缺少对应类别导入权限的条目会禁选。确认后仅将所选来源的预览快照在一个事务中导入，不会重新下载远程文件；任一分类写入失败会回滚整批操作。Legado 插件工具页使用同样的勾选流程。结果页会展示书源、订阅源、漫画、音频和视频数量，并提供对应管理入口。
 
-执行端点为 `POST /api/protocol-legado/import/sources`。旧端点 `POST /api/protocol-legado/import/book-source` 继续保留，但内部使用相同的自动分类逻辑。
+预览端点为 `POST /api/protocol-legado/preview/sources`，请求包含 `src`，只解析、不写入。执行端点为 `POST /api/protocol-legado/import/sources`；请求包含 `src` 和可选的 `data`（所选来源数组的 JSON 字符串），未传 `data` 的旧调用仍下载并导入全部来源。旧端点 `POST /api/protocol-legado/import/book-source` 继续保留，但内部使用相同的自动分类逻辑。执行时始终重新检查所选类别的权限。
 
 ## 系统注册
 

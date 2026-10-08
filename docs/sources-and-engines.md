@@ -16,11 +16,13 @@ Viewer 将“来源”分成三个平级数据域。书源管理、订阅源管�
 
 三类管理接口都支持粘贴 JSON；书源、订阅源和媒体源也支持传入 URL，由后端下载 JSON 后导入。需要导入可能混合多种来源的 Legado 文件时，可以打开 `legado://import/bookSource?src=...`，由协议确认页统一分类导入。
 
-书源 JSON 可以是单个对象或数组。系统以 `bookSourceUrl` 去重：
+书源管理先“解析并选择”，查看来源列表并勾选后再“导入所选”。支持搜索名称、分组或地址，以及全选当前列表和清空选择；媒体源、订阅源和无法导入的成员显示原因并禁选。URL、文件上传、粘贴和拖入 JSON 都使用同样的流程，确认时提交所选预览快照。
+
+书源 JSON 可以是单个对象、数组或以 `items`、`data` 包装的集合。系统以 `bookSourceUrl` 去重：
 
 - 新地址创建来源。
 - 已存在地址更新名称、分组、原始 JSON 和引擎。
-- 缺少地址、引擎未知或成员不是对象时计入 `skipped`。
+- 缺少地址、引擎未知、媒体源或成员不是对象时计入 `skipped`。
 
 `bookSourceGroup` 导入时取逗号分隔的第一个分组。`viewEngine` 可指定引擎 key；没有指定时使用请求的默认引擎，当前默认是 `legado`。
 
@@ -38,9 +40,13 @@ Viewer 将“来源”分成三个平级数据域。书源管理、订阅源管�
 - 正文及多页正文。
 - jsoup/CSS、JSONPath、XPath、正则等规则路径。
 - QuickJS 执行的 `@js`、模板脚本和 jsLib。
+- Chromium 执行的 `@webjs:`（DOM 与同步 source/java/cache 桥），以及 URL WebView、正文 `webJs/sourceRegex` 和资源/跳转 URL 嗅探。
+- 文件、字体反混淆和加密对象桥；请求超时使用 Legado 的毫秒参数。
 - 书源登录表单、Cookie 和登录头。
 
 Android 专属对象不等于浏览器或服务端 API；依赖 Android UI、WebView 或设备能力的规则可能需要服务端兼容实现或无法运行。
+
+已实现行为与仍未对齐的边界见 [Legado 引擎兼容性](legado-engine-compatibility.md)。浏览器规则使用独立无头上下文，认证浏览器仍由用户显式打开。接口覆盖不代表所有真实书源可用。
 
 ## 引擎接口
 

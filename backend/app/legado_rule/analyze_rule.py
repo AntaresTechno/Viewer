@@ -7,14 +7,14 @@ import re
 import threading
 from typing import Any
 
-from .analyzer_css import AnalyzeByJSoup
+from .analyzer_css import AnalyzeByJSoup, HtmlElements
 from .analyzer_json import AnalyzeByJSonPath, json_loads_lenient
 from .analyzer_regex import get_element as regex_get_element
 from .analyzer_regex import get_elements as regex_get_elements
 from .analyzer_xpath import AnalyzeByXPath
 from .analyze_url import get_absolute_url
 from .exceptions import RuleError
-from .js_bridge import JavaBridge, JsEvaluator, detect_engine
+from .js_bridge import JavaBridge, JsEvaluator, detect_engine, _to_jsonable
 from .rule_analyzer import RuleAnalyzer
 
 JS_PATTERN = re.compile(r"<js>([\w\W]*?)</js>|@js:([\w\W]*)", re.IGNORECASE)
@@ -55,13 +55,14 @@ class SourceRule:
     )
 
     def __init__(self, rule_str: str, mode: str = MODE_DEFAULT,
-                 parent_is_json: bool = False):
+                 parent_is_json: bool = False,
+                 put_map: dict[str, str] | None = None):
         self.mode = mode
         self.raw = rule_str
         self.replace_regex = ""
         self.replacement = ""
         self.replace_first = False
-        self.put_map: dict[str, str] = {}
+        self.put_map: dict[str, str] = dict(put_map) if put_map else {}
         self.rule_param: list[str] = []
         self.rule_type: list[int] = []
 
@@ -160,10 +161,20 @@ class AnalyzeRule:
         base_url: str | None = None,
         book: dict | None = None,
         fetcher=None,
+        chapter: dict | None = None,
+        rss_article: dict | None = None,
+        from_book_info: bool = False,
     ):
-        self.rule_data = rule_data or {}
+        # legado 语义：ruleData/book/chapter 是「变量存储实体」，None 表示
+        # 未提供（put/get 链跳过）；空 dict 是合法实体，不等于未提供。
+        self.rule_data = rule_data if isinstance(rule_data, dict) else None
         self.source = source or {}
-        self.book = book or {}
+        self.book = book if isinstance(book, dict) else None
+        self.chapter = chapter if isinstance(chapter, dict) else None
+        self.rss_article = rss_article if isinstance(rss_article, dict) else (
+            rule_data if isinstance(rule_data, dict) else None
+        )
+        self.from_book_info = bool(from_book_info)
         self.base_url = base_url or ""
         self.fetcher = fetcher  # optional async callable(spec)->StrResponse
         self.content: Any = ""
@@ -176,9 +187,10 @@ class AnalyzeRule:
         self._cache_lock = threading.Lock()
         self.bridge = JavaBridge(owner=self, base_url=self.base_url)
         # JS 求值器按实例复用：构造一次 QuickJS 运行时（含桥接注册
-        # 与书源 jsLib 执行），后续每次 @js: 只更新 result 变量再求值。
+        # 与书源 jsLib 执行），后续每次 @js: 只更新当次绑定再求值。
         # 旧实现每次 eval 都重建运行时，一页列表几十次求值时开销占绝对
-        # 大头。绑定中的 book/baseUrl 等在解析生命周期内视为静态。
+        # 大头。但绑定中的 src/baseUrl/book/chapter/title 等按参考
+        # evalJS 语义是「每次求值的当次值」，须逐次刷新（见 eval_js）。
         self._js_evaluator: JsEvaluator | None = None
 
     # --------------------------------------------------------------- set up
@@ -186,27 +198,95 @@ class AnalyzeRule:
         if content is None:
             raise RuleError("内容不可空")
         self.content = content
-        self.is_json = isinstance(content, str) and _looks_like_json(content)
+        self.is_json = isinstance(content, (dict, list)) or (
+            isinstance(content, str) and _looks_like_json(content))
         if base_url:
             self.base_url = base_url
         return self
 
+    def set_chapter(self, chapter: dict | None) -> "AnalyzeRule":
+        """绑定当前正在解析的章节（对齐 legado AnalyzeRule.setChapter）。"""
+        self.chapter = chapter if isinstance(chapter, dict) else None
+        if chapter:
+            self.chapter_title = chapter.get("title") or self.chapter_title
+        return self
+
     def put_variable(self, key: str, value: str) -> None:
-        self.variable_map[key] = value
+        self.put(str(key), "" if value is None else str(value))
 
     def get_variable(self, key: str) -> str:
-        return self.variable_map.get(key, "")
+        return self.get(key)
 
     def put(self, key: str, value: str) -> str:
-        self.variable_map[key] = value
+        """legado AnalyzeRule.put：chapter → book → ruleData → source。
+
+        变量写入第一个非空存储实体并随实体持久化；都没有时退回实例内存
+        （旧行为），保证无实体上下文（如列表解析）仍可读。
+        """
+        key = str(key)
+        value = "" if value is None else str(value)
+        from .source_bridge import dict_put_variable, source_key
+
+        if self.chapter is not None:
+            dict_put_variable(self.chapter, key, value)
+        elif self.book is not None:
+            dict_put_variable(self.book, key, value)
+        elif self.rule_data is not None:
+            dict_put_variable(self.rule_data, key, value)
+        elif self.source:
+            try:
+                from . import source_state
+
+                source_state.put_source_data(source_key(self.source), key, value)
+            except Exception:  # noqa: BLE001 - 源状态不可用时退回实例内存
+                self.variable_map[key] = value
+        else:
+            self.variable_map[key] = value
         return value
 
     def get(self, key: str) -> str:
-        if key == "bookName":
-            return str(self.book.get("name", ""))
-        if key == "title" and self.chapter_title:
-            return self.chapter_title
-        return self.variable_map.get(key, "") or str(self.source.get(key, "") or "")
+        """legado AnalyzeRule.get：bookName/title 特判后按链取非空值。
+
+        参考语义：book/chapter 未绑定时特判键落入变量链（when 不 return
+        会继续走），而非直接返回空。
+        """
+        key = str(key)
+        if key == "bookName" and self.book is not None:
+            return str(self.book.get("name", "") or "")
+        if key == "title" and self.chapter is not None:
+            if self.chapter.get("title"):
+                return str(self.chapter["title"])
+            if self.chapter_title:
+                return self.chapter_title
+        from .source_bridge import dict_get_variable, source_key
+
+        if self.chapter is not None:
+            got = dict_get_variable(self.chapter, key)
+            if got:
+                return got
+        if self.book is not None:
+            got = dict_get_variable(self.book, key)
+            if got:
+                return got
+        if self.rule_data is not None:
+            got = dict_get_variable(self.rule_data, key)
+            if got:
+                return got
+        if self.source:
+            try:
+                from . import source_state
+
+                got = source_state.get_source_data(source_key(self.source), key)
+                if got:
+                    return got
+            except Exception:  # noqa: BLE001
+                pass
+        got = self.variable_map.get(key, "")
+        if got:
+            return got
+        # 兼容兜底：旧实现会读 source JSON 字段（非 legado 语义），保留
+        # 在链尾，避免依赖该行为的既有书源回退。
+        return str(self.source.get(key, "") or "")
 
     # ------------------------------------------------------------ splitting
     def _split_source_rule(self, rule_str: str | None, all_in_one: bool = False) -> list[SourceRule]:
@@ -234,27 +314,49 @@ class AnalyzeRule:
         if len(rule_str) > pos:
             segments.append((rule_str[pos:].strip(), mode))
 
-        # now carve out <js>/@js: inside each plain segment
-        final: list[tuple[str, str]] = []
+        # now carve out <js>/@js: inside each plain segment.
+        # legado splitPutRule（MD3 AnalyzeRule.kt:634）先于 js 分段从整段
+        # 规则里分离 @put —— 否则值里含 @js: 的 @put 会被 js 分段拆散、
+        # JSON 解析失败而整条丢弃。
+        final: list[tuple[str, str, dict[str, str]]] = []
         for text, seg_mode in segments:
             if seg_mode != MODE_DEFAULT:
-                final.append((text, seg_mode))
+                final.append((text, seg_mode, {}))
                 continue
+            seg_put: dict[str, str] = {}
+            for m in PUT_PATTERN.finditer(text):
+                text = text.replace(m.group(0), "")
+                try:
+                    obj = json.loads(m.group(1))
+                except Exception:  # noqa: BLE001
+                    continue
+                if isinstance(obj, dict):
+                    seg_put.update({str(k): str(v) for k, v in obj.items()})
             p = 0
+            pieces: list[tuple[str, str]] = []
             for jm in JS_PATTERN.finditer(text):
                 if jm.start() > p:
                     t = text[p:jm.start()].strip()
                     if t:
-                        final.append((t, mode))
+                        pieces.append((t, mode))
                 code = jm.group(2) or jm.group(1)
-                final.append((code, MODE_JS))
+                pieces.append((code, MODE_JS))
                 p = jm.end()
             if len(text) > p:
                 t = text[p:].strip()
                 if t:
-                    final.append((t, mode))
-        for text, seg_mode in final:
-            rule_list.append(SourceRule(text, seg_mode, parent_is_json=self.is_json))
+                    pieces.append((t, mode))
+            if seg_put and not pieces:
+                # 仅 @put 的段：保留一条空规则承载 put_map
+                pieces.append(("", mode))
+            for i, (t, piece_mode) in enumerate(pieces):
+                # put_map 挂到该段产生的首条规则，与 legado 单段单次
+                # splitPutRule 的执行次数一致（put 值可能带副作用）。
+                final.append((t, piece_mode, seg_put if i == 0 else {}))
+        for text, seg_mode, seg_put in final:
+            rule_list.append(SourceRule(text, seg_mode,
+                                        parent_is_json=self.is_json,
+                                        put_map=seg_put or None))
         return rule_list
 
     def _split_cached(self, rule_str: str) -> list[SourceRule]:
@@ -311,13 +413,73 @@ class AnalyzeRule:
         try:
             rx = re.compile(sr.replace_regex)
         except re.error:
+            if sr.replace_first:
+                return sr.replacement
             return value.replace(sr.replace_regex, sr.replacement)
+
+        def expand(match: re.Match) -> str:
+            # Java Matcher.appendReplacement 组引用语义（Kotlin replace 的
+            # 替换串同为该语义）：$n/$nn 贪婪合法组号、${name} 命名组、
+            # $0 整匹配、未参与匹配的合法组 → 空串、非法组号 → 报错。
+            template = sr.replacement
+            out: list[str] = []
+            i, n = 0, len(template)
+            while i < n:
+                c = template[i]
+                if c == "\\" and i + 1 < n and template[i + 1] in ("$", "\\"):
+                    out.append(template[i + 1])
+                    i += 2
+                    continue
+                if c != "$" or i + 1 >= n:
+                    out.append(c)
+                    i += 1
+                    continue
+                nxt = template[i + 1]
+                if nxt.isdigit():
+                    num = ""
+                    j = i + 1
+                    while j < n and template[j].isdigit():
+                        candidate = num + template[j]
+                        if int(candidate) <= rx.groups:
+                            num = candidate
+                            j += 1
+                        else:
+                            break
+                    if not num:
+                        # Java：首个数字非法组号 → IndexOutOfBounds
+                        raise RuleError(
+                            f"替换串组号越界: $<{template[i + 1]}>")
+                    g = match.group(int(num))
+                    out.append(g if g is not None else "")
+                    i = j
+                    continue
+                if nxt == "{":
+                    end = template.find("}", i + 2)
+                    name = template[i + 2:end] if end != -1 else ""
+                    if name:
+                        try:
+                            g = match.group(name)
+                        except (IndexError, re.error) as exc:
+                            raise RuleError(
+                                f"替换串命名组不存在: ${{{name}}}") from exc
+                        out.append(g if g is not None else "")
+                        i = end + 1
+                        continue
+                out.append(c)
+                i += 1
+            return "".join(out)
+
         if sr.replace_first:
-            m = rx.search(value)
-            if m is None:
+            # MD3's ### suffix extracts the first match, then replaces within
+            # that substring. It is not a replace-first over the full input.
+            match = rx.search(value)
+            if match is None:
                 return ""
-            return rx.sub(sr.replacement, m.group(0), count=1)
-        return rx.sub(sr.replacement, value)
+            try:
+                return rx.sub(expand, match.group(0), count=1)
+            except RuleError:
+                return sr.replacement
+        return rx.sub(expand, value)
 
     # ------------------------------------------------------------- dispatch
     def _analyzer_for(self, result: Any, mode: str):
@@ -329,11 +491,15 @@ class AnalyzeRule:
         return AnalyzeByJSoup(result)
 
     def _eval_bindings(self, result: Any) -> dict[str, Any]:
-        # cookie/cache/source 命名空间桥对齐 legado 的 evalJS 绑定
-        # （CookieStore / CacheManager / BaseSource）；无书源时退回
-        # JsEvaluator 内建的空 stub。
+        # 对齐 legado AnalyzeRule.evalJS 的绑定集合：java/cookie/cache/source/
+        # book/result/baseUrl/chapter/title/src/nextChapterUrl（MD3 再加
+        # rssArticle/fromBookInfo）。这些值是「每次求值的当次值」，由
+        # eval_js 在每次求值前刷新，而不是只在求值器创建时固定。
         from .source_bridge import bridges_for
 
+        chapter = self.chapter
+        if chapter is None and self.chapter_title:
+            chapter = {"title": self.chapter_title}
         return {
             "__bridge__": self.bridge,
             "cookie": {},
@@ -345,14 +511,21 @@ class AnalyzeRule:
             "book": self.book if isinstance(self.book, dict) else None,
             "result": result,
             "baseUrl": self.base_url,
-            "chapter": {"title": self.chapter_title} if self.chapter_title else None,
+            "chapter": chapter,
             "title": self.chapter_title,
-            "src": self.content if isinstance(self.content, str) else None,
+            "src": self.content if isinstance(self.content, (str, dict, list)) else None,
             "nextChapterUrl": self.next_chapter_url,
-            "rssArticle": None,
-            "fromBookInfo": False,
-            "__ns__": bridges_for(self.source, self.book) if self.source else {},
+            "rssArticle": self.rss_article,
+            "fromBookInfo": self.from_book_info,
+            "__ns__": bridges_for(self.source, self.book, chapter,
+                                  self.rss_article) if self.source else {},
         }
+
+    # eval_js 每次都要刷新的当次绑定（对齐参考 evalJS bindings 集合）
+    _DYNAMIC_BINDINGS = (
+        "result", "src", "baseUrl", "book", "chapter", "title",
+        "nextChapterUrl", "rssArticle", "fromBookInfo",
+    )
 
     def eval_js(self, js_code: str, result: Any = None) -> Any:
         if detect_engine() is None:
@@ -364,7 +537,14 @@ class AnalyzeRule:
         # 不替换会变成 `String({{$.gender}})` → SyntaxError: invalid property name，
         # 该字段全落空，详情/发现页书名全空、整本书被跳过。
         js_code = self._resolve_js_templates(js_code, result)
-        ev.set_binding("result", result)
+        # 参考行为：每次 evalJS 都按当次内容构造 bindings。列表换元素、
+        # 详情 init 换内容或换 URL 后，JS 里的 src/baseUrl/title/chapter
+        # 都必须是当次值；source/book 等命名空间桥由 update_bindings 做
+        # 字段合并，不会被普通 dict 覆盖掉方法。
+        ev.update_bindings({
+            k: v for k, v in self._eval_bindings(result).items()
+            if k in self._DYNAMIC_BINDINGS
+        })
         return ev.eval(js_code)
 
     def _get_js_evaluator(self) -> JsEvaluator:
@@ -515,8 +695,6 @@ class AnalyzeRule:
                 got = regex_get_element(_to_str(result), regs)
                 result = got
                 continue
-            if sr.mode == MODE_WEBJS:
-                continue
             if rule:
                 result = self._dispatch(sr, rule, result, want="element_single")
             if sr.replace_regex:
@@ -535,8 +713,6 @@ class AnalyzeRule:
                 regs = [r for r in rule.split("&&") if r.strip()]
                 result = regex_get_elements(_to_str(result), regs)
                 continue
-            if sr.mode == MODE_WEBJS:
-                continue
             # NOTE: legado's getElements does NOT run makeUpRule (bug-compatible)
             if rule:
                 result = self._dispatch(sr, rule, result, want="elements")
@@ -552,7 +728,7 @@ class AnalyzeRule:
             ev = self.eval_js(rule, result)
             return ev
         if sr.mode == MODE_WEBJS:
-            return result  # WebView execution unsupported server-side
+            return self._webjs_result(rule, result, want)
         if sr.mode == MODE_REGEX:
             # legado: template segments fall through to `else -> rule`
             if want == "string":
@@ -577,18 +753,47 @@ class AnalyzeRule:
         # Default — jsoup
         analyzer = AnalyzeByJSoup(result)
         if want == "list":
-            if is_url:
-                v = analyzer.get_string0(rule)
-                return [v] if v else []
+            # URL 列表同样返回全部命中（legado getStringList(isUrl) 逐项
+            # 绝对化；绝对化在 _get_string_list_impl 统一做）。
             return analyzer.get_string_list(rule)
         if want == "elements":
-            return analyzer.get_elements(rule)
+            return HtmlElements(analyzer.get_elements(rule))
         if want == "element_single":
-            els = analyzer.get_elements(rule)
+            els = HtmlElements(analyzer.get_elements(rule))
             return els
         if is_url:
             return analyzer.get_string0(rule)
         return analyzer.get_string(rule)
+
+    def _webjs_result(self, code: str, result: Any, want: str) -> Any:
+        """MD3 getWebJsResult: original DOM, JSON-string previous result.
+
+        The four result APIs have different JSON restoration contracts. A
+        string is returned verbatim; element APIs require maps/map arrays.
+        """
+        from ..services.source_browser import render_webview
+        from .analyze_url import AnalyzeUrl
+
+        url = self.base_url or str(self.source.get("bookSourceUrl") or "")
+        headers = AnalyzeUrl(url, source=self.source).spec().headers if url else {}
+        response = render_webview(
+            url, html=_to_str(self.content), js=code, headers=headers,
+            cookie_jar=self.source.get("enabledCookieJar") is not False,
+            result=json.dumps(_to_jsonable(result), ensure_ascii=False),
+            rule_bridge=self.bridge, timeout=10000, cache_first=True,
+        )
+        raw = response.body
+        if want == "string":
+            return raw
+        try:
+            parsed = json.loads(raw)
+        except (ValueError, TypeError):
+            parsed = None
+        if want == "list":
+            return parsed if isinstance(parsed, list) else raw
+        if want == "element_single":
+            return parsed if isinstance(parsed, dict) else None
+        return parsed if isinstance(parsed, list) and all(isinstance(item, dict) for item in parsed) else []
 
     def _run_put_map(self, sr: SourceRule) -> None:
         for k, v in sr.put_map.items():

@@ -6,9 +6,13 @@ import { api, errMsg, coverProxyUrl } from "@/api/client";
 import type { ShelfEntry, ShelfOrder, ShelfSort } from "@/api/client";
 import { FALLBACK_COVER_SVG, onCoverError } from "@/utils/cover";
 import LoadingImage from "@/components/LoadingImage.vue";
+import LocalBookImportDialog from "@/components/LocalBookImportDialog.vue";
+import { useAuth } from "@/stores/auth";
 import { openDetail, openReader } from "@/utils/reader";
 
 const $router = useRouter();
+const auth = useAuth();
+const showImport = ref(false);
 
 const items = ref<ShelfEntry[]>([]);
 const loading = ref(true);
@@ -135,7 +139,10 @@ function subText(it: ShelfEntry): string {
         <h2 class="page-title">书架</h2>
         <p v-if="items.length" class="page-sub">{{ items.length }} 本 · 点击封面继续阅读</p>
       </div>
-      <MiuixButton @click="$router.push('/search')">去搜索添加</MiuixButton>
+      <div class="head-actions">
+        <MiuixButton @click="$router.push('/search')">去搜索添加</MiuixButton>
+        <MiuixButton v-if="auth.can('books.shelf.write')" type="primary" @click="showImport = true">导入 TXT / EPUB</MiuixButton>
+      </div>
     </div>
 
     <!-- 排序：方式 + 方向（正序=旧的在前 / 倒序=新的在前） -->
@@ -297,10 +304,13 @@ function subText(it: ShelfEntry): string {
         <MiuixButton type="primary" @click="notice = ''">我知道了</MiuixButton>
       </div>
     </MiuixDialog>
+    <LocalBookImportDialog v-model="showImport" @imported="load" />
   </div>
 </template>
 
 <style scoped>
+.head-actions { display:flex; flex-wrap:wrap; gap:8px; }
+@media(max-width:600px) { .page-head { align-items:flex-start; flex-direction:column; gap:12px; } }
 .sort-row {
   display: flex;
   flex-wrap: wrap;

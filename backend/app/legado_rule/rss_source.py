@@ -12,6 +12,7 @@ re-exports these symbols so existing imports and tests are unaffected.
 """
 from __future__ import annotations
 
+import asyncio
 import json
 import re
 from typing import Any
@@ -72,9 +73,10 @@ def parse_item_extra(source: dict, item: dict) -> dict:
     """Normalize a raw RSS article dict into the app's canonical article shape.
 
     Keeps unknown keys so downstream (media) adapters can read additional data
-    returned by a source's JS rules.
+    returned by a source's JS rules. 文章级变量包（``variableMap``）与书源
+    JS 产出的扩展字段一并保留，正文/媒体适配可继续读取文章变量。
     """
-    return {
+    out = {
         "origin": str(source.get("sourceUrl") or ""),
         "sort": str(item.get("sort") or ""),
         "title": str(item.get("title") or ""),
@@ -84,6 +86,11 @@ def parse_item_extra(source: dict, item: dict) -> dict:
         "content": str(item.get("content") or ""),
         "image": str(item.get("image") or ""),
     }
+    known = set(out)
+    for key, value in item.items():
+        if key not in known and key != "_content_evaluated":
+            out[key] = value
+    return out
 
 
 async def fetch_articles(
@@ -92,7 +99,7 @@ async def fetch_articles(
 ) -> tuple[list[dict[str, Any]], str | None]:
     src = runtime_source(source)
     variables = {"searchKey": search_key or "", "key": search_key or ""}
-    analyze_url = AnalyzeUrl(
+    analyze_url = await asyncio.to_thread(AnalyzeUrl,
         sort_url,
         key=search_key,
         page=max(1, page),
@@ -111,9 +118,10 @@ async def fetch_articles(
             )
         return [], None
     if str(source.get("ruleArticles") or "").strip():
-        return _parse_by_rule(source, sort_name, sort_url, response.url, body), _next_page(
-            source, body, response.url, sort_url
-        )
+        def parse_page():
+            return _parse_by_rule(source, sort_name, sort_url, response.url, body), _next_page(
+                source, body, response.url, sort_url)
+        return await asyncio.to_thread(parse_page)
     return parse_default_feed(sort_name, body, str(source.get("sourceUrl") or ""), response.url), None
 
 
@@ -125,10 +133,18 @@ def _parse_by_rule(
     reverse = rule_articles.startswith("-")
     if reverse:
         rule_articles = rule_articles[1:]
-    ar = AnalyzeRule(rule_data={}, source=src, base_url=final_url)
+    ar = AnalyzeRule(source=src, base_url=final_url)
     ar.set_content(body, base_url=final_url)
     result: list[dict[str, Any]] = []
     for item in ar.get_elements(rule_articles):
+        # legado RssSource 把正在解析的文章实体绑成 ruleData/rssArticle，
+        # 规则可在文章级写变量（@put / chapter.putVariable）供正文规则读取。
+        article: dict[str, Any] = {
+            "origin": str(source.get("sourceUrl") or ""),
+            "sort": sort_name,
+        }
+        ar.rss_article = article
+        ar.rule_data = article
         try:
             ar.set_content(item, base_url=final_url)
             title = ar.get_string(str(source.get("ruleTitle") or "")).strip()
@@ -136,9 +152,7 @@ def _parse_by_rule(
                 continue
             raw_link = ar.get_string(str(source.get("ruleLink") or "")).strip()
             link = get_absolute_url(final_url or requested_url, raw_link) if raw_link else final_url
-            result.append({
-                "origin": str(source.get("sourceUrl") or ""),
-                "sort": sort_name,
+            article.update({
                 "title": title,
                 "link": link,
                 "pubDate": ar.get_string(str(source.get("rulePubDate") or "")).strip(),
@@ -146,6 +160,7 @@ def _parse_by_rule(
                 "content": "",
                 "image": ar.get_string(str(source.get("ruleImage") or ""), is_url=True).strip(),
             })
+            result.append(article)
         except Exception:  # noqa: BLE001 - one malformed item must not discard the page
             continue
     if reverse:
@@ -181,17 +196,20 @@ async def fetch_content_raw(source: dict, item: dict) -> str:
         return ""
     if not link:
         return ""
-    response = await fetch_str(AnalyzeUrl(
+    request = await asyncio.to_thread(AnalyzeUrl,
         link,
         base_url=str(source.get("sourceUrl") or ""),
         source=runtime_source(source),
         rule_data=item,
-    ))
+    )
+    response = await fetch_str(request)
     if response.error or not response.ok:
         raise FetchError(response.error or f"HTTP {response.status}", response.status)
-    ar = AnalyzeRule(rule_data=item, source=runtime_source(source), base_url=response.url)
-    ar.set_content(response.body, base_url=response.url)
-    return ar.get_string(rule, unescape=False)
+    def parse_content():
+        ar = AnalyzeRule(rule_data=item, source=runtime_source(source), base_url=response.url)
+        ar.set_content(response.body, base_url=response.url)
+        return ar.get_string(rule, unescape=False)
+    return await asyncio.to_thread(parse_content)
 
 
 # ---------------------------------------------------------------------------

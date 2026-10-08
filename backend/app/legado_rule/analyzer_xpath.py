@@ -31,14 +31,27 @@ class AnalyzeByXPath:
 
     def _select(self, xpath: str) -> list[Any]:
         try:
-            return list(self.tree.xpath(xpath))
+            res = self.tree.xpath(xpath)
         except Exception:  # noqa: BLE001
             return []
+        # 标量结果（string()/count()/比较式/normalize-space() 等）不是节点
+        # 列表：list() 会把字符串拆成单字符、对数值直接抛错。统一包一层。
+        if isinstance(res, list):
+            return res
+        return [res]
 
     @staticmethod
     def _node_string(node: Any) -> str:
         if isinstance(node, str):
             return node
+        if isinstance(node, bool):
+            # XPath/Java 布尔串化：true/false
+            return "true" if node else "false"
+        if isinstance(node, (int, float)):
+            # count() 等数值：整数省掉 .0（JsoupXpath 展示语义）
+            if isinstance(node, float) and node == int(node):
+                return str(int(node))
+            return str(node)
         if hasattr(node, "text") and node.text is not None:
             return node.text
         try:

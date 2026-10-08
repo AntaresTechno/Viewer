@@ -1,5 +1,6 @@
 /** Typed API client for the Viewer backend. */
 import axios from "axios";
+import { readStorage, writeStorage } from "@/utils/storage";
 
 export interface UserPublic {
   id: number;
@@ -88,6 +89,35 @@ export interface ProtocolImportResult {
   warnings?: string[];
 }
 
+export type SourceImportKind = "books" | "subscriptions" | "comic" | "audio" | "video" | "unknown";
+export interface SourceImportEntry {
+  index: number;
+  name: string;
+  url: string;
+  group: string;
+  kind: SourceImportKind;
+  selectable: boolean;
+  reason: string;
+  warnings: string[];
+  source: Record<string, unknown>;
+}
+export interface SourceImportPreview {
+  items: SourceImportEntry[];
+  classified: NonNullable<ProtocolImportResult["classified"]>;
+  skipped: number;
+  warnings: string[];
+}
+
+export interface LocalBookImportResult {
+  id: number;
+  name: string;
+  author: string;
+  sourceUrl: string;
+  bookUrl: string;
+  chapters: number;
+  existed: boolean;
+}
+
 export interface JsEngineItem {
   key: string;
   title: string;
@@ -136,12 +166,24 @@ export interface BookResult {
 }
 
 export interface SourceRow {
+  hasExplore: boolean;
   id: number;
   sourceUrl: string;
   sourceName: string;
   sourceGroup: string;
   enabled: boolean;
   engine: string;
+}
+
+export interface BrowserLoginSession {
+  id: string;
+  novncUrl: string;
+  targetUrl: string;
+  expiresAt: number;
+  mode: "native" | "webview" | "novnc";
+  warning?: string;
+  width: number;
+  height: number;
 }
 
 export interface RssSource {
@@ -506,7 +548,7 @@ export interface WebDavLegadoImportResult {
 
 const http = axios.create({ baseURL: "/api", timeout: 60_000 });
 http.interceptors.request.use((cfg) => {
-  const token = localStorage.getItem("viewer_token");
+  const token = readStorage("viewer_token");
   if (token) cfg.headers.Authorization = `Bearer ${token}`;
   return cfg;
 });
@@ -514,9 +556,11 @@ http.interceptors.request.use((cfg) => {
 http.interceptors.response.use(
   (r) => r,
   (err) => {
-    if (err?.response?.status === 401 && location.pathname !== "/login") {
-      localStorage.removeItem("viewer_token");
-      if (!location.pathname.startsWith("/login")) location.href = "/login";
+    if (err?.response?.status === 401 && !["/login", "/register"].includes(location.pathname)) {
+      writeStorage("viewer_token", null);
+      writeStorage("viewer_user", null);
+      const next = location.pathname + location.search + location.hash;
+      location.href = `/login?next=${encodeURIComponent(next)}`;
     }
     return Promise.reject(err);
   },
@@ -780,14 +824,31 @@ export const api = {
   /* ----------------------------------------------- custom protocol bridge */
   protocolResolve: async (uri: string) =>
     (await http.post<ProtocolAction>("/protocol-bridge/resolve", { uri })).data,
-  protocolExecute: async (action: ProtocolAction) => {
+  protocolSourcesPreview: async (src: string) =>
+    (await http.post<SourceImportPreview>("/protocol-legado/preview/sources", { src })).data,
+  protocolExecute: async (action: ProtocolAction, data?: string) => {
     if (!action.executePath.startsWith("/api/")) {
       throw new Error("协议插件返回了无效执行地址");
     }
     const path = action.executePath.slice(4);
-    return (await http.post<ProtocolImportResult>(path, action.payload)).data;
+    return (await http.post<ProtocolImportResult>(path, { ...action.payload, ...(data === undefined ? {} : { data }) })).data;
   },
   /* ------------------------------------------------- legado 书源登录 */
+  legadoBrowserStart: async (sourceUrl: string, targetUrl = "") =>
+    (await http.post<BrowserLoginSession>("/legado/login/browser/start", {
+      source_url: sourceUrl, target_url: targetUrl,
+    }, { timeout: 0 })).data,
+  legadoBrowserFrame: async (sessionId: string, signal?: AbortSignal) =>
+    (await http.get<Blob>("/legado/login/browser/frame", { params: { session_id: sessionId }, responseType: "blob", signal })).data,
+  legadoBrowserInput: async (sessionId: string, action: Record<string, unknown>) =>
+    (await http.post<{ ok: boolean; url: string }>("/legado/login/browser/input", { session_id: sessionId, action })).data,
+  legadoBrowserSync: async (sessionId: string) =>
+    (await http.post<{ ok: boolean; cookieDomains: number }>("/legado/login/browser/sync", {
+      session_id: sessionId,
+    })).data,
+  legadoBrowserClose: async (sessionId: string) => {
+    await http.post("/legado/login/browser/close", { session_id: sessionId });
+  },
   legadoLoginForm: async (sourceUrl: string) => {
     const r = await http.get<LoginForm>(
       `/legado/login/form?source_url=${encodeURIComponent(sourceUrl)}`,
@@ -901,6 +962,8 @@ export const api = {
     }>("/books/sources/import", body);
     return r.data;
   },
+  sourcesPreview: async (body: { data?: string; url?: string; engine?: string }) =>
+    (await http.post<SourceImportPreview>("/books/sources/preview", body)).data,
   sourcesDelete: async (ids: number[]) => {
     await http.post("/books/sources/delete", { ids });
   },
@@ -949,6 +1012,17 @@ export const api = {
     return r.data;
   },
   /** 本地书库概览。 */
+  localBookImport: async (file: File, onProgress?: (percent: number) => void) => {
+    const data = new FormData();
+    data.append("file", file);
+    const result = await http.post<LocalBookImportResult>("/books/library/import", data, {
+      timeout: 0,
+      onUploadProgress: event => {
+        if (event.total) onProgress?.(Math.round(event.loaded / event.total * 100));
+      },
+    });
+    return result.data;
+  },
   library: async () => {
     const r = await http.get<{
       chapters: number;
@@ -1072,8 +1146,12 @@ export const api = {
       // 缓存键的一部分：与预取接口传的 isVolume 保持一致，否则命中不了
       is_volume: String(isVolume),
     });
-    const r = await http.get(`/books/content?${params.toString()}`);
-    return r.data as { content: string };
+    const r = await http.get<{
+      content: string;
+      imageStyle?: string;
+      cached?: boolean;
+    }>(`/books/content?${params.toString()}`);
+    return r.data;
   },
   shelf: async (sort: ShelfSort = "added", order: ShelfOrder = "desc") => {
     const r = await http.get("/books/shelf", { params: { sort, order } });
@@ -1099,6 +1177,8 @@ export const api = {
         chapterTitle: string;
         offset: number;
         updatedAt: string | null;
+        mode?: "" | "scroll" | "paged";
+        ratio?: number | null;
       } | null;
     };
   },
@@ -1107,12 +1187,14 @@ export const api = {
     chapterIndex: number,
     chapterTitle: string,
     offset = 0,
+    location?: { mode: "scroll" | "paged"; ratio: number },
   ) => {
     await http.post("/books/progress", {
       bookUrl,
       chapterIndex,
       chapterTitle,
       offset,
+      ...location,
     });
   },
 
@@ -1452,7 +1534,7 @@ export const api = {
     return r.data.items;
   },
   mediaImportSources: async (body: {
-    data: string;
+    data?: string;
     mediaKind?: string;
     url?: string;
   }) => {

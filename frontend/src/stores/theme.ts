@@ -1,6 +1,7 @@
 import { defineStore } from "pinia";
 import { nextTick } from "vue";
 import { setTheme, setThemeMode, useTheme } from "miuix-vue";
+import { readStorage, writeStorage } from "@/utils/storage";
 
 /**
  * 双设计系统主题 store。
@@ -24,14 +25,14 @@ const DESIGN_KEY = "viewer_design";
 const MODE_KEY = "viewer_theme_mode"; // 沿用历史 key，旧值 light/dark 直接兼容
 
 function loadDesign(): DesignId {
-  const v = localStorage.getItem(DESIGN_KEY);
+  const v = readStorage(DESIGN_KEY);
   // 历史值 "md3"（Material You）自动迁移为 "md3e"。
   if (v === "md3") return "md3e";
   return v === "miuix" || v === "md3e" ? v : "md3e";
 }
 
 function loadMode(): ModeId {
-  const v = localStorage.getItem(MODE_KEY);
+  const v = readStorage(MODE_KEY);
   return v === "light" || v === "dark" || v === "system" ? v : "light";
 }
 
@@ -123,13 +124,13 @@ export const useThemeStore = defineStore("theme", {
     },
     setDesign(d: DesignId) {
       this.design = d;
-      localStorage.setItem(DESIGN_KEY, d);
+      writeStorage(DESIGN_KEY, d);
       this.apply();
     },
     /** e 传入点击事件时，明暗切换带「从点击处扩散」的过渡动画。 */
     setMode(m: ModeId, e?: MouseEvent) {
       this.mode = m;
-      localStorage.setItem(MODE_KEY, m);
+      writeStorage(MODE_KEY, m);
       runWithThemeTransition(async () => {
         this.apply();
         await nextTick(); // 确保 miuix 的 class watcher 先落地再截取新画面

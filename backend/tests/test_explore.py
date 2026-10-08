@@ -174,7 +174,7 @@ class TestStaleLoginAutoClean:
         finally:
             state_file.unlink(missing_ok=True)
 
-    def test_explore_js_crash_cleans_then_retries(self, monkeypatch):
+    def test_explore_js_crash_does_not_erase_login_or_replay_by_domain(self, monkeypatch):
         from app.legado_rule import source_state, web_book
         from app.legado_rule.js_bridge import RuleJSError
         import json as _json
@@ -200,11 +200,12 @@ class TestStaleLoginAutoClean:
                 True,
             )[2],
         )
-        kinds = web_book.explore_kinds(src)
-        # 第一次崩溃 -> 清洗 sessionid -> 第二次成功
-        assert calls["n"] == 2
-        assert calls["dropped"] == ["https://snssdk.com", "sessionid"]
-        assert kinds == [{"title": "恢复", "url": "/y", "type": "url"}]
+        with pytest.raises(RuleJSError):
+            web_book.explore_kinds(src)
+        # A JS failure alone must not trigger source-specific cookie deletion
+        # or replay scripts that may already have performed network requests.
+        assert calls["n"] == 1
+        assert calls["dropped"] == []
 
     def test_explore_js_crash_without_clean_reraises(self, monkeypatch):
         from app.legado_rule import web_book
