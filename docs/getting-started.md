@@ -69,6 +69,28 @@ npm run dev
 
 访问 `http://127.0.0.1:5173`。
 
+## WebView 可选运行环境
+
+普通 HTTP 书源无需浏览器。需要网页登录、人机验证或 `webView` 书源时，在仓库根目录安装可选依赖和 Chromium：
+
+```powershell
+uv pip install --python backend/.venv/Scripts/python.exe -r backend/requirements-webview.txt
+$env:PLAYWRIGHT_BROWSERS_PATH = "$PWD/.cache/ms-playwright"
+& backend/.venv/Scripts/python.exe -m playwright install chromium
+```
+
+后端会自动使用存在的项目内 `.cache/ms-playwright` 目录；也可以通过 `PLAYWRIGHT_BROWSERS_PATH` 指定其他位置。Playwright 升级后应再次执行浏览器安装命令。
+
+macOS / Linux 使用已激活的后端 Python 环境：
+
+```bash
+python -m pip install -r backend/requirements-webview.txt
+python -m playwright install chromium
+# Linux 如缺少系统库：python -m playwright install --with-deps chromium
+```
+
+安装后重启后端，在管理 → 插件 → WebView 打开插件界面并检查 Chromium。缺少可选依赖或浏览器时，普通 HTTP 来源仍可使用，WebView 操作会返回安装提示。
+
 ## 首次启动
 
 数据库初始化会自动创建表、系统权限组和第一个管理员。代码中的默认值为：

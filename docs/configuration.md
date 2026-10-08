@@ -47,6 +47,17 @@ VIEWER_JS_AJAX_TIMEOUT=45
 
 并发值过高会提高远端站点压力，也可能触发限流；优先逐项调整并观察日志。
 
+## WebView
+
+| 环境变量 | 默认值 | 说明 |
+| --- | --- | --- |
+| `VIEWER_WEBVIEW_TIMEOUT` | `45` | 单次渲染或打开页面的总超时，单位秒，至少 1 |
+| `VIEWER_WEBVIEW_CONCURRENCY` | `3` | 同时进行的无头渲染数，至少 1 |
+| `VIEWER_WEBVIEW_MAX_SESSIONS` | `4` | 同时打开的登录 / 验证会话数，至少 1 |
+| `VIEWER_WEBVIEW_SESSION_TTL` | `600` | 会话无操作过期时间，单位秒，至少 30 |
+| `VIEWER_WEBVIEW_RENDER_WAIT_MS` | `500` | DOM 就绪后等待页面脚本的时间，单位毫秒 |
+| `PLAYWRIGHT_BROWSERS_PATH` | Playwright 默认目录或已存在的项目 `.cache/ms-playwright` | 浏览器安装位置（由 Playwright 读取，无 `VIEWER_` 前缀） |
+
 ## 定时刷新
 
 | 环境变量 | 默认值 | 说明 |

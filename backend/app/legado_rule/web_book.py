@@ -70,17 +70,22 @@ def _settings():
 
 async def fetch_str(analyze_url: AnalyzeUrl) -> StrResponse:
     spec = analyze_url.spec()
-    resp = await fetch(
-        spec.url,
-        method=spec.method,
-        headers=spec.headers,
-        body=spec.body,
-        charset=spec.charset,
-        retries=spec.retry,
-        cookie_jar=spec.cookie_jar,
-    )
     if spec.web_view:
-        resp.error = resp.error or "该 URL 需要 webView 渲染，服务端暂不支持"
+        from ..plugins.registry import plugin_enabled
+        if not plugin_enabled("webview"):
+            return StrResponse(spec.url, "", status=0, error="该 URL 需要启用 WebView 插件")
+        from ..plugins.webview.service import service
+        resp = await service.render(spec)
+    else:
+        resp = await fetch(
+            spec.url,
+            method=spec.method,
+            headers=spec.headers,
+            body=spec.body,
+            charset=spec.charset,
+            retries=spec.retry,
+            cookie_jar=spec.cookie_jar,
+        )
     if spec.body_js and resp.error is None:
         from .js_bridge import eval_js
 

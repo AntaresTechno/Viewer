@@ -5,7 +5,7 @@
  * 对齐 legado 的 SourceLogin 流程：
  * - form 模式：按 loginUi 渲染表单（text/password/select/toggle/button），
  *   「登录」= 保存 loginInfo 并执行书源 login() JS，展示 JS 日志；
- * - web 模式：服务端无 WebView，给出登录网址 + 手工粘贴 Cookie；
+ * - web 模式：WebView 登录/验证，自动保存 Cookie，也支持手工粘贴；
  * - 登录头 / Cookie 状态展示与清除。
  */
 import { computed, reactive, ref, watch } from "vue";
@@ -17,6 +17,8 @@ import {
 import { api, errMsg } from "@/api/client";
 import type { LoginForm, LoginRow } from "@/api/client";
 import PasswordField from "@/components/PasswordField.vue";
+import WebViewDialog from "@/components/WebViewDialog.vue";
+import { useAuth } from "@/stores/auth";
 
 const props = defineProps<{
   modelValue: boolean;
@@ -35,6 +37,11 @@ const cookieInput = ref("");
 const cookieUrl = ref("");
 const showHeader = ref(false);
 const showCookie = ref(false);
+const auth = useAuth();
+const webviewOpen = ref(false);
+const webviewUrl = ref("");
+const webviewTarget = ref("");
+const webviewAvailable = computed(() => !!form.value?.webView && auth.can("webview.use"));
 
 /** Cookie 默认归属域名：去掉 #fragment（如 reading.snssdk.com#mgz0326 → reading.snssdk.com）。 */
 const defaultCookieUrl = computed(() => {
@@ -57,9 +64,11 @@ watch(
     if (open) void load();
     else closeInner();
   },
+  { immediate: true },
 );
 
 function closeInner() {
+  webviewOpen.value = false;
   form.value = null;
   error.value = "";
   log.value = [];
@@ -75,6 +84,7 @@ async function load() {
   try {
     const f = await api.legadoLoginForm(props.sourceUrl);
     form.value = f;
+    webviewTarget.value = f.webUrl || defaultCookieUrl.value;
     for (const k of Object.keys(values)) delete values[k];
     Object.assign(values, f.values);
     cookieInput.value = f.cookie || "";
@@ -109,7 +119,7 @@ function applyResult(res: {
     for (const k of Object.keys(values)) delete values[k];
     Object.assign(values, res.values);
   }
-  if (res.openUrl) window.open(res.openUrl, "_blank");
+  if (res.openUrl) openWebUrl(res.openUrl);
   void refreshStatus();
 }
 
@@ -164,8 +174,17 @@ function toggleValue(row: LoginRow) {
   values[row.name] = values[row.name] === on ? off : on;
 }
 
-function openWebUrl() {
-  if (form.value?.webUrl) window.open(form.value.webUrl, "_blank");
+function openWebUrl(url?: string) {
+  const target = url || webviewTarget.value || form.value?.webUrl || defaultCookieUrl.value;
+  if (webviewAvailable.value) {
+    webviewUrl.value = target;
+    webviewOpen.value = true;
+  } else if (target) window.open(target, "_blank", "noopener");
+}
+
+async function webviewSaved() {
+  await refreshStatus();
+  cookieInput.value = form.value?.cookie || "";
 }
 </script>
 
@@ -178,6 +197,10 @@ function openWebUrl() {
     <div class="dlg">
       <div v-if="loading" class="empty">加载中…</div>
       <template v-else-if="form">
+        <MiuixInput v-if="webviewAvailable" v-model="webviewTarget" label="登录 / 验证网址" single-line />
+        <div v-if="webviewAvailable" class="btn-row">
+          <MiuixButton :disabled="busy" @click="openWebUrl()">WebView 登录 / 人机验证</MiuixButton>
+        </div>
         <div v-if="form.mode === 'none'" class="empty">
           该书源未配置登录（无 loginUrl / loginUi）。
         </div>
@@ -254,15 +277,13 @@ function openWebUrl() {
           </template>
         </template>
 
-        <!-- Web 模式：登录网址 + 手工 Cookie -->
+        <!-- Web 模式：交互 WebView + 手工 Cookie -->
         <template v-else-if="form.mode === 'web'">
           <p class="hint">
-            该书源需要网页登录。服务端无法渲染网页，请打开
-            <a :href="form.webUrl || '#'" target="_blank" rel="noopener">登录网址</a>
-            完成登录后，从浏览器复制 Cookie 粘贴保存。
+            该书源需要网页登录。{{ webviewAvailable ? "使用 WebView 完成登录或验证后，点击「完成并保存」即可同步 Cookie。" : "打开登录网址完成登录后，复制 Cookie 粘贴保存；启用 WebView 插件后可直接在应用内登录。" }}
           </p>
           <div v-if="form.webUrl" class="btn-row">
-            <MiuixButton type="secondary" @click="openWebUrl">
+            <MiuixButton v-if="!webviewAvailable" type="secondary" @click="openWebUrl()">
               打开登录页
             </MiuixButton>
           </div>
@@ -319,6 +340,7 @@ function openWebUrl() {
       <MiuixButton @click="emit('update:modelValue', false)">关闭</MiuixButton>
     </div>
   </MiuixDialog>
+  <WebViewDialog v-model="webviewOpen" :source-url="sourceUrl" :url="webviewUrl" @saved="webviewSaved" />
 </template>
 
 <style scoped>

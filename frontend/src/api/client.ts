@@ -198,6 +198,7 @@ export interface LoginForm {
   /** none=源未配置登录；form=loginUi 表单；web=仅登录网址 */
   mode: "none" | "form" | "web";
   webUrl?: string | null;
+  webView?: boolean;
   rows: LoginRow[];
   values: Record<string, string>;
   hasInfo: boolean;
@@ -213,6 +214,23 @@ export interface LoginRunResult {
   values: Record<string, string>;
   openUrl?: string | null;
   rebuild?: boolean;
+}
+
+export interface WebViewSession {
+  id: string;
+  url: string;
+  width: number;
+  height: number;
+}
+
+export interface WebViewInput {
+  type: "down" | "up" | "move" | "text" | "key" | "scroll" | "reload";
+  x?: number;
+  y?: number;
+  dx?: number;
+  dy?: number;
+  text?: string;
+  key?: string;
 }
 
 /** 单个书源的完整信息 + 规则快照（详情页展示"源规则/书源"用）。 */
@@ -788,6 +806,16 @@ export const api = {
     return (await http.post<ProtocolImportResult>(path, action.payload)).data;
   },
   /* ------------------------------------------------- legado 书源登录 */
+  webviewOpen: async (sourceUrl: string, url?: string) =>
+    (await http.post<WebViewSession>("/webview/sessions", { source_url: sourceUrl, url })).data,
+  webviewFrame: async (id: string) =>
+    (await http.get<{ image: string; url: string; title: string }>(`/webview/sessions/${id}/frame`)).data,
+  webviewInput: async (id: string, event: WebViewInput) => {
+    await http.post(`/webview/sessions/${id}/input`, event);
+  },
+  webviewClose: async (id: string) => {
+    await http.delete(`/webview/sessions/${id}`);
+  },
   legadoLoginForm: async (sourceUrl: string) => {
     const r = await http.get<LoginForm>(
       `/legado/login/form?source_url=${encodeURIComponent(sourceUrl)}`,

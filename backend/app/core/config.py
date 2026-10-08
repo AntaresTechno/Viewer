@@ -5,6 +5,7 @@ import secrets
 from pathlib import Path
 
 from pydantic_settings import BaseSettings
+from pydantic import Field
 
 BACKEND_DIR = Path(__file__).resolve().parent.parent.parent
 
@@ -24,6 +25,11 @@ class Settings(BaseSettings):
         "http://127.0.0.1:3080",
     ]
     request_timeout: float = 15.0
+    webview_timeout: float = Field(default=45.0, ge=1, allow_inf_nan=False)
+    webview_concurrency: int = Field(default=3, ge=1)
+    webview_max_sessions: int = Field(default=4, ge=1)
+    webview_session_ttl: float = Field(default=600.0, ge=30, allow_inf_nan=False)
+    webview_render_wait_ms: int = Field(default=500, ge=0)
     # JS 层 java.ajax / java.connect 的请求超时（秒）。legado 的 ajax 没有
     # 超时（阻塞直到响应），书源的登录/签名/预热端点往往很慢（番茄书源发现页
     # 的 sg.91loli.cc/api/sign 在默认 15s 请求超时内读不到响应而报

@@ -197,11 +197,13 @@ def create_router(ctx: "PluginContext") -> APIRouter:
             else source_login.default_login_info(src)
         rows = source_login.login_rows(src, info)
         login_header = source_state.get_login_header(key)
+        from ..registry import plugin_enabled
         return {
             "sourceUrl": key,
             "sourceName": str(src.get("bookSourceName") or ""),
             "mode": mode,
             "webUrl": source_login.web_login_url(src),
+            "webView": plugin_enabled("webview"),
             "rows": [
                 {
                     "name": r["name"],
@@ -271,6 +273,8 @@ def create_router(ctx: "PluginContext") -> APIRouter:
     ):
         src = await _load_source(db, body.source_url)
         target = body.url.strip() or source_login.source_key(src)
+        from ..webview.service import service as webview_service
+        await webview_service.reset(source_login.source_key(src))
         if not body.cookie.strip():
             source_state.remove_cookie(target)
         else:
@@ -291,6 +295,8 @@ def create_router(ctx: "PluginContext") -> APIRouter:
         db: AsyncSession = Depends(get_db),
     ):
         src = await _load_source(db, body.source_url)
+        from ..webview.service import service as webview_service
+        await webview_service.reset(source_login.source_key(src))
         source_state.remove_login_header(source_login.source_key(src))
         return {"ok": True}
 

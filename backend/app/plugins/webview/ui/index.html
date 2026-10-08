@@ -1,0 +1,14 @@
+<!doctype html>
+<html lang="zh-CN"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>WebView 运行环境</title>
+<style>body{font:14px system-ui;line-height:1.7;padding:20px;color:#242424;background:#fafafa}pre{background:#eee;padding:12px;border-radius:8px;white-space:pre-wrap}button{padding:8px 16px;border:1px solid #999;border-radius:8px;cursor:pointer}#status{white-space:pre-wrap}</style>
+<h2>WebView</h2>
+<p>在书源登录页打开 WebView，完成网页登录或人机验证后点击「完成并保存」。书源的 webView 请求会自动使用无头 Chromium。</p>
+<p>首次使用需在后端 Python 环境安装可选依赖和浏览器：</p>
+<pre>python -m pip install -r requirements-webview.txt
+python -m playwright install chromium
+# Linux 可改用：python -m playwright install --with-deps chromium</pre>
+<p>安装后重启后端。网页画面显示在 Viewer 内，无需服务器桌面；验证码由用户手动完成。浏览器 Cookie 和本地存储按书源保存，沿用书源登录的共享会话。</p>
+<button id="check">检查 Chromium</button><p id="status" role="status"></p>
+<script>document.querySelector('#check').onclick=async()=>{const el=document.querySelector('#status');el.textContent='检查中…';try{const r=await window.viewerPlugin.request('GET','/status');el.textContent=r.message}catch(e){el.textContent=String(e)}};</script>
+</html>

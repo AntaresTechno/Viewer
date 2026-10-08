@@ -341,6 +341,13 @@ class JavaBridge:
         spec = aurl.spec()
         timeout = (float(call_timeout) if call_timeout
                    else _default_ajax_timeout())
+        if spec.web_view:
+            from ..plugins.registry import plugin_enabled
+            from .net import StrResponse
+            if not plugin_enabled("webview"):
+                return StrResponse(spec.url, "", status=0, error="该 URL 需要启用 WebView 插件")
+            from ..plugins.webview.service import service
+            return service.render_sync(spec, timeout)
         return fetch_sync_ex(
             spec.url,
             method=spec.method,
@@ -763,9 +770,23 @@ class JavaBridge:
         self.log("[open]", name, url, title, origin)
 
     def webView(self, html: Any = "", url: Any = "", js: Any = "") -> str:
-        """Headless host fallback for rules that optionally probe a WebView."""
-        self.log("[webView unavailable]", url)
-        return ""
+        """Render supplied HTML or a URL in the optional headless WebView."""
+        from ..plugins.registry import plugin_enabled
+        if not plugin_enabled("webview"):
+            self.log("[webView] 请启用 WebView 插件")
+            return ""
+        from dataclasses import replace
+        from .analyze_url import AnalyzeUrl
+        from ..plugins.webview.service import service
+        target = str(url or self.base_url or "")
+        spec = AnalyzeUrl(target, source=self._owner_source()).spec()
+        spec = replace(spec, web_view=True, web_js=str(js) if js else None)
+        response = service.render_sync(spec, _default_ajax_timeout(),
+                                       html=str(html) if html else None)
+        if response.error:
+            self.log("[webView]", response.error)
+            return ""
+        return response.body
 
     def refreshExplore(self) -> None:
         """legado: BaseSource.refreshExplore / SourceLoginJsExtensions。"""
