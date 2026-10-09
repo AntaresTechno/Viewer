@@ -38,10 +38,10 @@ def test_ticket_expired():
     payload = tickets.verify_ticket(t)
     assert payload is not None
     # 狂快过期场景：直接构造一个过去的票据
-    import json
     import base64
-    import hmac
     import hashlib
+    import hmac
+    import json
     raw = json.dumps({"v": 1, "u": 7, "li": 3, "uKey": "u", "i": 0,
                       "exp": int(time.time()) - 10, "nonce": "abc"})
     body = base64.urlsafe_b64encode(raw.encode()).decode().rstrip("=")

@@ -30,7 +30,7 @@ from fastapi import HTTPException
 from sqlalchemy import select
 
 if TYPE_CHECKING:
-    from ...models import WebDavConfig
+    pass
 
 # 一次同步最多收发多少个进度文件，防止超大书架拖垮请求
 _MAX_FILES = 600

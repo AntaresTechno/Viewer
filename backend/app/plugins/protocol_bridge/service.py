@@ -7,7 +7,6 @@ from dataclasses import asdict, dataclass
 from typing import Callable
 from urllib.parse import SplitResult, quote, urlsplit
 
-
 MAX_PROTOCOL_URI = 8192
 _SCHEME_RE = re.compile(r"^[a-z][a-z0-9+.-]{0,31}$", re.I)
 

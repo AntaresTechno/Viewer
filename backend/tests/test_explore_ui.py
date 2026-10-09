@@ -29,6 +29,17 @@ needs_js = pytest.mark.skipif(
 )
 
 
+@needs_js
+def test_action_does_not_implicitly_execute_login_rule(monkeypatch, tmp_path):
+    from app.legado_rule import source_state
+    monkeypatch.setattr(source_state, "_STATE_PATH", tmp_path / "state.json")
+    source = {"bookSourceUrl": "https://actions.example", "loginUrl": "@js:throw new Error('must not run');"}
+    out = run_kind_action(source, {"title": "Search", "action": "java.searchBook('Book','Name::https://other.example');"})
+    assert out["error"] is None
+    assert out["searchKey"] == "Book"
+    assert out["searchScope"] == "Name::https://other.example"
+
+
 # ------------------------------------------------------------ style 归一化
 class TestNormalizeStyle:
     def test_defaults_when_missing(self):
@@ -216,7 +227,7 @@ class TestRunKindAction:
         from app.legado_rule.js_bridge import JsEvaluator
         from app.legado_rule.source_bridge import InfoMapBridge, bridges_for
 
-        key = MINI["bookSourceUrl"]
+        MINI["bookSourceUrl"]
         InfoMapBridge(MINI).put("关键词：", "斗破苍穹")
         ns = bridges_for(MINI)
         ns["infoMap"] = InfoMapBridge(MINI)

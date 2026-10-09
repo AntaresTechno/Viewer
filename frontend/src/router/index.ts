@@ -15,8 +15,8 @@ const router = createRouter({
         { path: "home", component: () => import("@/pages/HomePage.vue") },
         { path: "shelf", component: () => import("@/pages/ShelfPage.vue") },
         { path: "rss", component: () => import("@/pages/RssPage.vue") },
-        { path: "search", component: () => import("@/pages/SearchPage.vue") },
-        { path: "explore", component: () => import("@/pages/ExplorePage.vue") },
+        { path: "search", component: () => import("@/pages/SearchPage.vue"), meta: { title: "搜索" } },
+        { path: "explore", component: () => import("@/pages/ExplorePage.vue"), meta: { title: "发现" } },
         { path: "library", component: () => import("@/pages/LocalLibraryPage.vue") },
         {
           path: "/protocol",
@@ -132,6 +132,10 @@ router.beforeEach((to) => {
     return { path: "/login", query: to.fullPath !== "/" ? { next: to.fullPath } : {} };
   }
   if (auth.isLoggedIn && openPaths.includes(to.path)) return "/";
+});
+
+router.afterEach((to, _from, failure) => {
+  if (!failure) document.title = `${to.meta.title || "阅读"} · Viewer`;
 });
 
 export default router;

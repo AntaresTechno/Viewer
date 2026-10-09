@@ -2,6 +2,8 @@
 
 基准是本仓库 `legado-with-MD3-main` 中的 AnalyzeRule、AnalyzeUrl、WebBook、JsExtensions 和 BackstageWebView 源码。Viewer 采用 Python、QuickJS、lxml/jsonpath-ng 与 Chromium，实现对应规则契约；没有运行原版 Android 引擎，也没有取得全量等价认证。
 
+2026-10-09 更新：已移除站点降级适配和跨域会话复制，补齐 Java 原语、缓存、列表与 URL 对象契约，拆出显式浏览器宿主接口。当前实测结果、规范检查及未实现能力见 [最新审查报告](Legado兼容层审查与书源实测-2026-10-09.md)。下面保留 2026-10-07 的历史验证范围。
+
 ## 本次补齐
 
 | 能力 | 对齐行为 | 验证 |

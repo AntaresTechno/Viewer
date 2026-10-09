@@ -38,8 +38,8 @@ async def refresh_all_shelves() -> dict:
     """把书架上所有不重复的书排队抓一次最新目录。"""
     from sqlalchemy import select
 
-    from ..models import ShelfItem
     from ..core.db import get_session_factory
+    from ..models import ShelfItem
     from .toc_queue import toc_queue
 
     factory = get_session_factory()

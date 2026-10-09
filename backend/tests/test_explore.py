@@ -135,49 +135,24 @@ class TestEngineExploreInterface:
 
 
 # --------------------------------------------------- stale-login auto-clean
-class TestStaleLoginAutoClean:
-    """发现页 JS 崩溃时，引擎按书源域名清掉残留 sessionid 并重试一次。"""
+class TestRuleFailureIsolation:
+    """A script failure must preserve state and must not replay side effects."""
 
-    def test_source_domains_extracts_url_hosts(self):
-        from app.legado_rule import web_book
-
-        src = {
-            "bookSourceUrl": "https://reading.snssdk.com#mgz0326",
-            "loginUrl": "token：/@js:",
-            "searchUrl": "@js: xGod('https://fanqienovel.com/api/...')",
-            "exploreUrl": "https://www.fanqienovel.com/x\n@js:",
-        }
-        assert web_book._source_domains(src) == {"snssdk.com", "fanqienovel.com"}
-
-    def test_remove_cookie_key_drops_single_key(self, monkeypatch):
-        from pathlib import Path
-
+    def test_remove_cookie_key_is_case_sensitive(self, monkeypatch, tmp_path):
         from app.legado_rule import source_state
 
-        state_file = (
-            Path(__file__).resolve().parents[1] / ".tmp_autoclean_test.json"
-        )
-        monkeypatch.setattr(source_state, "_STATE_PATH", state_file)
-        monkeypatch.setattr(source_state, "_EMPTY", {
-            k: dict(v) for k, v in source_state._EMPTY.items()
-        })
-        try:
-            source_state.set_cookie("https://fanqienovel.com",
-                                    "sessionid=abc; &x=1", groups=[])
-            # case-insensitive key lookup
-            assert source_state.remove_cookie_key(
-                "https://fanqienovel.com", "SessionID") is True
-            assert source_state.get_cookie("https://fanqienovel.com") == "&x=1"
-            # already gone -> False
-            assert source_state.remove_cookie_key(
-                "https://fanqienovel.com", "sessionid") is False
-        finally:
-            state_file.unlink(missing_ok=True)
+        monkeypatch.setattr(source_state, "_STATE_PATH", tmp_path / "cookies.json")
+        url = "https://reader.example.org"
+        source_state.set_cookie(url, "sessionid=abc; SessionID=other; x=1")
+        assert source_state.remove_cookie_key(url, "sessionid") is True
+        assert source_state.get_cookie(url) == "SessionID=other; x=1"
+        assert source_state.remove_cookie_key(url, "sessionid") is False
 
     def test_explore_js_crash_does_not_erase_login_or_replay_by_domain(self, monkeypatch):
+        import json as _json
+
         from app.legado_rule import source_state, web_book
         from app.legado_rule.js_bridge import RuleJSError
-        import json as _json
 
         calls = {"n": 0, "dropped": []}
 

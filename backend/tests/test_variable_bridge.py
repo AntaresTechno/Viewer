@@ -12,8 +12,6 @@
 """
 import json
 
-import pytest
-
 from app.legado_rule.analyze_rule import AnalyzeRule
 
 SRC = {"bookSourceUrl": "https://vb.example", "bookSourceName": "VB", "jsLib": ""}

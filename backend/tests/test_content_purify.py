@@ -232,7 +232,10 @@ def db_env(monkeypatch):
         async with core_db.get_engine().begin() as conn:
             await conn.run_sync(models.Base.metadata.create_all)
 
-    return {"factory": factory, "make_tables": make_tables}
+    try:
+        yield {"factory": factory, "make_tables": make_tables}
+    finally:
+        asyncio.run(engine.dispose())
 
 
 def test_process_chapter_pipeline(db_env):

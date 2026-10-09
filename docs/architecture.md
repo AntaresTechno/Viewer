@@ -39,6 +39,8 @@ Viewer 由四个主要层次组成：
 
 组件启停状态会立即影响注册器判断，但 HTTP 路由只在应用创建时装配，因此启停带 API 的组件后应重启后端。
 
+Legado 浏览器能力使用 `legado_rule/browser_host.py` 的显式协议。应用启动通过 `services/legado_browser_host.configure_legado_host()` 装配 Viewer 实现；独立 worker 也需要装配。规则层不再直接导入浏览器服务或 WebView 插件。Java 原语模块不依赖网站和数据库；网络、状态、文件仍依赖应用配置，这些剩余耦合见 [兼容层审查](Legado兼容层审查与书源实测-2026-10-09.md)。
+
 ## 前端结构
 
 Vue Router 提供书架、首页、搜索、发现、订阅、本地库、媒体、阅读器和管理页面。Pinia 保存认证与主题等跨页面状态；Axios 客户端统一使用 `/api` 并添加 Bearer Token。

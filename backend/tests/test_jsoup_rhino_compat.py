@@ -5,8 +5,8 @@ import json
 
 import pytest
 
-from app.legado_rule.analyze_rule import AnalyzeRule
 from app.legado_rule import js_bridge as jb
+from app.legado_rule.analyze_rule import AnalyzeRule
 from app.legado_rule.web_book import _parse_book_list
 
 if jb.detect_engine() is None:

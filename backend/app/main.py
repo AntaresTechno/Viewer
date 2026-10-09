@@ -6,7 +6,6 @@ from pathlib import Path
 
 from fastapi import FastAPI, Request
 from fastapi.middleware.cors import CORSMiddleware
-from fastapi.responses import FileResponse
 from fastapi.staticfiles import StaticFiles
 
 from .core.config import settings
@@ -36,6 +35,8 @@ FRONTEND_DIST = Path(__file__).resolve().parents[2] / "frontend" / "dist"
 
 
 def create_app() -> FastAPI:
+    from .services.legado_browser_host import configure_legado_host
+    configure_legado_host()
     app = FastAPI(title=settings.app_name, lifespan=lifespan)
     app.add_middleware(
         CORSMiddleware,
@@ -63,7 +64,7 @@ def create_app() -> FastAPI:
             response.headers.setdefault("Cache-Control", "no-cache")
         return response
 
-    api_root = f"/api"
+    api_root = "/api"
     mounted: list[str] = []
 
     for info in all_plugins():

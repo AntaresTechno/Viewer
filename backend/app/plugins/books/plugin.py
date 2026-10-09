@@ -59,9 +59,8 @@ _TOC_TTL = 1800
 
 def create_router(ctx: "PluginContext") -> APIRouter:
     from ...core.config import settings
-    from ...core.deps import get_current_user, require_perm
     from ...core.db import get_db, get_session_factory
-    from ...core.deps import resolve_user
+    from ...core.deps import get_current_user, require_perm, resolve_user
     from ...legado_rule.net import fetch as net_fetch
     from ...models import (
         BookAsset,
@@ -72,18 +71,21 @@ def create_router(ctx: "PluginContext") -> APIRouter:
         ReadProgress,
         ReplaceRule,
         ShelfItem,
-        TocJob,
     )
     from ...plugins.registry import engine_keys, get_engine, plugin_enabled
     from ...services import content_cache
     from ...services.book_source_import import (
         BookSourceImportError,
+        has_explore,
         import_book_sources,
         parse_book_source_json,
-        has_explore,
     )
     from ...services.local_book_import import (
-        MAX_FILE_SIZE, LocalBookError, check_local_access, import_local_book, is_local,
+        MAX_FILE_SIZE,
+        LocalBookError,
+        check_local_access,
+        import_local_book,
+        is_local,
     )
 
     async def local_access_guard(request: Request, current=Depends(get_current_user)):
@@ -1359,6 +1361,7 @@ def create_router(ctx: "PluginContext") -> APIRouter:
         import hashlib
 
         from fastapi.responses import Response
+
         from ...core.config import DATA_DIR
 
         factory = get_session_factory()

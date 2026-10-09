@@ -1,0 +1,47 @@
+"""Viewer implementation of the rule engine's browser port."""
+from dataclasses import replace
+
+from ..legado_rule.net import StrResponse
+
+
+class ViewerBrowserHost:
+    def enabled(self) -> bool:
+        from ..plugins.registry import plugin_enabled
+        return plugin_enabled("webview")
+
+    def render_request(self, spec, timeout=None, *, html=None,
+                       content_web_js="", source_regex=""):
+        if not self.enabled():
+            return StrResponse(spec.url, "", status=0, error="该 URL 需要启用 WebView 插件")
+        if source_regex or content_web_js or spec.web_view_delay_time:
+            from .source_browser import render_webview
+            return render_webview(spec.url, method=spec.method, headers=spec.headers,
+                body=spec.body, html=html or "", js=spec.web_js or content_web_js,
+                source_regex=source_regex, delay_time=spec.web_view_delay_time,
+                cookie_jar=spec.cookie_jar, timeout=timeout * 1000 if timeout else None)
+        from ..plugins.webview.service import service
+        return service.render_sync(spec, timeout, html=html)
+
+    def render_inline(self, url, **options):
+        source_key = options.pop("source_key", url)
+        if not self.enabled():
+            return StrResponse(url, "", status=0, error="该规则需要启用 WebView 插件")
+        # DOM rule callbacks/sniffing require the BackstageWebView object bridge.
+        extended = any(options.get(key) for key in (
+            "rule_bridge", "source_regex", "override_url_regex", "delay_time", "cache_first"))
+        if extended:
+            from .source_browser import render_webview
+            return render_webview(url, **options)
+        from ..legado_rule.analyze_url import AnalyzeUrl
+        spec = replace(AnalyzeUrl(url or "https://legado.invalid/").spec(),
+            web_view=True, web_js=options.get("js") or "",
+            headers=options.get("headers") or {}, cookie_jar=options.get("cookie_jar", True),
+            source_key=source_key)
+        timeout = options.get("timeout")
+        return self.render_request(spec, timeout / 1000 if timeout else None,
+                                   html=options.get("html") or None)
+
+
+def configure_legado_host():
+    from ..legado_rule.browser_host import configure_browser_host
+    configure_browser_host(ViewerBrowserHost())

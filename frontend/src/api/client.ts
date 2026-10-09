@@ -365,6 +365,8 @@ export interface ExploreActionResult {
   openLogin: boolean;
   /** 书源请求以该关键词搜索（java.searchBook） */
   searchKey: string | null;
+  /** Legado BookSearchScope：JSON 或逗号分隔的书源/分组 */
+  searchScope?: string | null;
   /** 书源 JS 打印的日志（java.toast / java.log） */
   log: string[];
   /** 控件当前值（infoMap），用于回显 */

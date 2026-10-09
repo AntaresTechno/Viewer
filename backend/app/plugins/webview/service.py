@@ -20,6 +20,13 @@ from urllib.parse import urlsplit
 from ...core.config import DATA_DIR, settings
 from ...legado_rule import source_state
 from ...legado_rule.net import StrResponse
+from ...legado_rule.webview_contract import (
+    INITIAL_WAIT_MS,
+    MAX_EVALUATIONS,
+    RETRY_WAIT_MS,
+    evaluation_request,
+    evaluation_result,
+)
 
 
 class WebViewError(RuntimeError):
@@ -226,8 +233,10 @@ class WebViewService:
 
     async def _render(self, spec, timeout: float | None = None,
                       html: str | None = None) -> StrResponse:
+        budget = timeout or settings.webview_timeout
+        deadline = time.monotonic() + budget
         try:
-            async with asyncio.timeout(timeout or settings.webview_timeout):
+            async with asyncio.timeout(budget):
                 async with self._slots, self._profile_lock(spec.source_key or spec.url):
                     source = spec.source_key or spec.url
                     if any(s.source == source for s in self._sessions.values()):
@@ -247,16 +256,25 @@ class WebViewService:
                                     await route.fulfill(status=200, content_type="text/html", body=html)
                                 await page.route(spec.url, supplied_document)
                             response = await self._navigate(page, spec)
-                            # Let load-time JS settle; sites with long polling needn't be idle.
-                            await page.wait_for_timeout(settings.webview_render_wait_ms)
+                            await page.wait_for_load_state("load")
+                            await page.wait_for_timeout(INITIAL_WAIT_MS + max(0, spec.web_view_delay_time))
                             if spec.web_js:
-                                # eval preserves Legado's script-completion value (statements
-                                # as well as expressions). Promise results are awaited.
-                                value = await page.evaluate("code => (0, eval)(code)", spec.web_js)
-                                body = (value if isinstance(value, str) else
-                                        json.dumps(value, ensure_ascii=False)) if value is not None else await page.content()
+                                client = await context.new_cdp_session(page)
+                                try:
+                                    for evaluation in range(MAX_EVALUATIONS):
+                                        response_value = await client.send("Runtime.evaluate",
+                                            evaluation_request(spec.web_js, (deadline - time.monotonic()) * 1000))
+                                        value = evaluation_result(response_value)
+                                        if value is not None:
+                                            break
+                                        if evaluation == MAX_EVALUATIONS - 1:
+                                            raise WebViewError("WebView JS 执行超时，结果为 null", 504)
+                                        await page.wait_for_timeout(RETRY_WAIT_MS)
+                                    body = value if isinstance(value, str) else json.dumps(value, ensure_ascii=False, separators=(",", ":"))
+                                finally:
+                                    await client.detach()
                             else:
-                                body = await page.content()
+                                body = await page.evaluate("document.documentElement.outerHTML")
                             if spec.cookie_jar:
                                 await self._save(source, context)
                             return StrResponse(page.url, body,

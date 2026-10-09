@@ -7,15 +7,14 @@ import re
 import threading
 from typing import Any
 
+from .analyze_url import get_absolute_url
 from .analyzer_css import AnalyzeByJSoup, HtmlElements
 from .analyzer_json import AnalyzeByJSonPath, json_loads_lenient
 from .analyzer_regex import get_element as regex_get_element
 from .analyzer_regex import get_elements as regex_get_elements
 from .analyzer_xpath import AnalyzeByXPath
-from .analyze_url import get_absolute_url
 from .exceptions import RuleError
-from .js_bridge import JavaBridge, JsEvaluator, detect_engine, _to_jsonable
-from .rule_analyzer import RuleAnalyzer
+from .js_bridge import JavaBridge, JsEvaluator, _to_jsonable, detect_engine
 
 JS_PATTERN = re.compile(r"<js>([\w\W]*?)</js>|@js:([\w\W]*)", re.IGNORECASE)
 WEBJS_PATTERN = re.compile(r"@webjs:([\w\W]{5,})", re.IGNORECASE)
@@ -771,17 +770,19 @@ class AnalyzeRule:
         The four result APIs have different JSON restoration contracts. A
         string is returned verbatim; element APIs require maps/map arrays.
         """
-        from ..services.source_browser import render_webview
         from .analyze_url import AnalyzeUrl
+        from .browser_host import browser_host
 
         url = self.base_url or str(self.source.get("bookSourceUrl") or "")
         headers = AnalyzeUrl(url, source=self.source).spec().headers if url else {}
-        response = render_webview(
+        response = browser_host().render_inline(
             url, html=_to_str(self.content), js=code, headers=headers,
             cookie_jar=self.source.get("enabledCookieJar") is not False,
             result=json.dumps(_to_jsonable(result), ensure_ascii=False),
             rule_bridge=self.bridge, timeout=10000, cache_first=True,
         )
+        if response.error:
+            raise RuleError(response.error)
         raw = response.body
         if want == "string":
             return raw

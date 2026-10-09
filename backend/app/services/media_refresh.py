@@ -19,7 +19,6 @@ log = logging.getLogger("viewer.media_refresh")
 async def refresh_all_media() -> dict:
     """刷新所有被收藏媒体条目的 units / 更新指纹。"""
     from ..core.db import get_session_factory
-    from ..plugins.media import service as svc
 
     factory = get_session_factory()
     async with factory() as db:

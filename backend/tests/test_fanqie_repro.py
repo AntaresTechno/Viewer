@@ -20,7 +20,6 @@ sys.path.insert(0, str(ROOT / "backend"))
 from app.legado_rule import js_bridge  # noqa: E402
 from app.legado_rule.source_bridge import InfoMapBridge, bridges_for  # noqa: E402
 
-
 ENGINES = ["quickjs"]
 all_engines = pytest.mark.parametrize("engine", ENGINES, ids=ENGINES)
 
@@ -292,9 +291,10 @@ def test_cache_put_without_ttl(engine):
 def test_cache_expired_entry_is_dropped():
     ev = evaluator()
     ev.eval("cache.put('t_exp', 'v', 1);")
+    ev.eval("cache.deleteMemory('t_exp');")
     import time as _t
     _t.sleep(1.1)
-    assert ev.eval("cache.get('t_exp');") in ("", None)
+    assert ev.eval("cache.get('t_exp', true);") is None
 
 
 # -------------------------------------------------------------- 7. book
@@ -320,7 +320,6 @@ def test_book_properties_are_readable(engine):
 
 @all_engines
 def test_book_write_propagates_to_python(engine):
-    ev = evaluator(engine)
     holder = {"book": {"name": ""}}
     ev2 = evaluator(engine, book=holder["book"])
     ev2.eval("book.putName('from-js');")
@@ -442,202 +441,3 @@ def test_rule_book_info_init_can_replace_content():
     out = wb._apply_book_info_rules(
         src2, {"name": ""}, "{}", "https://example.invalid/x")
     assert out.get("name") == "REPLACED"
-
-
-def test_fq_guest_fallback_helpers():
-    """访客降级辅助函数：域名判定 / book_id 抽取 / XHTML->正文纯函数可离线测试。
-
-    这些辅助已随来源去耦迁入 source_degradation.fanqie（web_book 不再持有）。
-    """
-    from app.legado_rule.source_degradation import fanqie as fq
-
-    assert fq._fq_domain("https://reading.snssdk.com/reading/bookapi/x")
-    assert fq._fq_domain("https://fanqienovel.com/book/1")
-    assert not fq._fq_domain("https://www.example.com/a")
-
-    assert fq._fq_book_id(
-        "https://reading.snssdk.com?a=1&book_id=7276384138653862966&genre=4"
-    ) == "7276384138653862966"
-    assert fq._fq_book_id("https://x.com/book/123") is None
-
-    xhtml = ('<?xml version="1.0"?><!DOCTYPE html><html><head></head><body>'
-             '<p>第一段文本</p><p>Second line.</p></body></html>')
-    out = fq._fq_xhtml_to_paragraphs(xhtml)
-    assert "第一段文本" in out and "Second line." in out
-    assert out.index("第一段文本") < out.index("Second line.")
-    assert "\u3000\u3000" in out  # 全角缩进与源站论文对齐
-
-    # 有 <p> 时剔除 <em> 等内联标签并还原实体
-    out2 = fq._fq_xhtml_to_paragraphs("<p>ab &amp; <em>cd</em> ef</p>")
-    assert "ab & cd ef" in out2
-
-
-def test_rule_network_ignores_process_proxy_environment(monkeypatch):
-    """启动器继承的系统代理不能泄漏给番茄等书源的 httpx 客户端。"""
-    from app.legado_rule import net
-
-    monkeypatch.setenv("HTTP_PROXY", "http://127.0.0.1:1")
-    monkeypatch.setenv("HTTPS_PROXY", "http://127.0.0.1:1")
-    assert net._base_client_kwargs()["trust_env"] is False
-
-
-def test_fq_replace_cover_origin():
-    """"replaceCover 语义：缩略/带签名参数 的封面 -> 无签名原图，避免 `&` 截断 403/400。"""
-    from app.legado_rule.source_degradation import fanqie as fq
-
-    assert fq._fq_replace_cover("").__class__ is str
-    assert fq._fq_replace_cover("") == ""
-    # 常见的 protocol-relative 缩略图 + ~resize + ?签名
-    src = ("//p6-novel-sign.byteimg.com/novel-pic/"
-           "d1ffe7fa1ae9d423e23dbd21779b006e~tplv-resize:225:300.image"
-           "?lk3s=x&x-expires=1&x-signature=YQ%3D%3D")
-    out = fq._fq_replace_cover(src)
-    assert out == ("https://p6-novel.byteimg.com/origin/"
-                   "novel-pic/d1ffe7fa1ae9d423e23dbd21779b006e")
-    # 已是 origin/https 直接透传
-    direct = "https://p6-novel.byteimg.com/origin/novel-pic/abc"
-    assert fq._fq_replace_cover(direct) == direct
-
-
-def test_fq_unsigned_search_payload_mapping():
-    """远端签名服务不可用时，免签接口仍能映射成统一搜索结果。"""
-    from app.legado_rule.source_degradation import fanqie as fq
-
-    payload = json.dumps({
-        "code": 0,
-        "data": {"ret_data": [{
-            "book_id": "7658604195917859902",
-            "title": "<em>庆余年</em>同人",
-            "author": "测试作者",
-            "category": "男频衍生",
-            "creation_status": "1",
-            "thumb_url": (
-                "https://p6-tt.bytecdn.cn/novel-pic/"
-                "d1ffe7fa1ae9d423e23dbd21779b006e"
-                "~tplv-shrink:640:0.image"
-            ),
-            "abstract": "简介",
-        }]},
-    }, ensure_ascii=False)
-    out = fq._fq_search_books(payload, SOURCE)
-    assert out is not None and len(out) == 1
-    assert out[0]["name"] == "庆余年同人"
-    assert out[0]["kind"] == "男频衍生, 连载"
-    assert out[0]["author"] == "测试作者"
-    assert out[0]["coverUrl"] == (
-        "https://p6-novel.byteimg.com/origin/novel-pic/"
-        "d1ffe7fa1ae9d423e23dbd21779b006e"
-    )
-    assert out[0]["bookUrl"].endswith("book_id=7658604195917859902")
-    assert out[0]["origin"] == SOURCE["bookSourceUrl"]
-
-
-@pytest.mark.asyncio
-async def test_fq_search_uses_unsigned_paginated_endpoint(monkeypatch):
-    from app.legado_rule.source_degradation import fanqie as fq
-
-    seen: list[str] = []
-
-    async def fake_fetch(url: str):
-        seen.append(url)
-        return '{"code":0,"data":{"ret_data":[]}}'
-
-    monkeypatch.setattr(fq, "_fq_guest_fetch", fake_fetch)
-    assert await fq._fq_search(SOURCE, "s:庆余年", 3) == []
-    assert len(seen) == 1
-    assert "offset=20" in seen[0]
-    assert "%E5%BA%86%E4%BD%99%E5%B9%B4" in seen[0]
-    assert "sg.91loli.cc" not in seen[0]
-
-
-@pytest.mark.asyncio
-async def test_search_adapter_isolated_from_generic_engine(monkeypatch):
-    """匹配适配器时不执行原签名规则；普通来源仍保持通用行为。"""
-    from app.legado_rule import web_book as wb
-
-    class FakeSearch:
-        async def search(self, source, key, page):
-            return [{"name": key, "page": page}]
-
-    async def must_not_fetch(*args, **kwargs):
-        raise AssertionError("generic signed search must not run")
-
-    monkeypatch.setattr(wb, "searcher_for", lambda source: FakeSearch())
-    monkeypatch.setattr(wb, "_fetch_book_list", must_not_fetch)
-    assert await wb.search_book(SOURCE, "庆余年", 2) == [
-        {"name": "庆余年", "page": 2}
-    ]
-
-
-def test_fq_search_adapter_can_be_disabled():
-    from app.legado_rule.source_degradation import searcher_for
-
-    source = dict(SOURCE)
-    source["extra"] = {"adapters": {"search": False}}
-    assert searcher_for(source) is None
-
-
-def test_fq_explore_fast_parser_maps_cell_view_books():
-    from app.legado_rule.source_degradation import fanqie as fq
-
-    payload = json.dumps({
-        "code": 0,
-        "data": {"cell_view": {"book_data": [{
-            "book_id": "7512268698271370302",
-            "book_name": "测试发现书",
-            "author": "测试作者",
-            "category_schema": json.dumps([
-                {"name": "玄幻脑洞"}, {"name": "系统"}
-            ], ensure_ascii=False),
-            "creation_status": "1",
-            "word_number": "1490638",
-            "thumb_url": (
-                "https://p3-reading-sign.fqnovelpic.com/novel-pic-r/abc"
-                "~tplv-shrink:240:0.heic?x-signature=x"
-            ),
-        }]}},
-    }, ensure_ascii=False)
-    out = fq._fq_parse_explore_books(payload, SOURCE)
-    assert out is not None and len(out) == 1
-    assert out[0]["name"] == "测试发现书"
-    assert out[0]["kind"] == "玄幻脑洞, 系统, 连载"
-    assert out[0]["wordCount"] == "1490638"
-    # 与书源 replaceCover 一致：reading-sign 本身可用，直接保留。
-    assert out[0]["coverUrl"].startswith("https://p3-reading-sign.")
-
-
-def test_fq_explore_fast_parser_unknown_shape_falls_back():
-    from app.legado_rule.source_degradation import fanqie as fq
-
-    assert fq._fq_parse_explore_books(
-        '{"code":0,"data":{"new_shape":{"items":[]}}}', SOURCE
-    ) is None
-
-
-def test_fq_explore_fast_parser_is_used_before_rules(monkeypatch):
-    from app.legado_rule import web_book as wb
-
-    expected = [{"name": "快速结果"}]
-
-    class FakeParser:
-        def parse_explore(self, source, payload, base_url):
-            return expected
-
-    class MustNotConstruct:
-        def __init__(self, *args, **kwargs):
-            raise AssertionError("recognized response must skip JS rule parsing")
-
-    monkeypatch.setattr(wb, "explore_parser_for", lambda source: FakeParser())
-    monkeypatch.setattr(wb, "AnalyzeRule", MustNotConstruct)
-    assert wb._parse_book_list(
-        SOURCE, SOURCE["ruleExplore"], "https://example.invalid", "{}",
-        is_search=False,
-    ) == expected
-
-
-def test_fq_explore_fast_parser_can_be_disabled():
-    from app.legado_rule.source_degradation import explore_parser_for
-
-    source = dict(SOURCE)
-    source["extra"] = {"adapters": {"exploreParser": False}}
-    assert explore_parser_for(source) is None

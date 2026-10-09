@@ -15,8 +15,7 @@ from sqlalchemy import delete, func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from ..core.db import get_session_factory
-from ..models import BookChapter, BookRef, BookSourceRow, ShelfItem, TocJob
-from ..models import utcnow
+from ..models import BookChapter, BookRef, BookSourceRow, ShelfItem, TocJob, utcnow
 from ..plugins.registry import PluginContext, get_engine
 
 # keep this many finished job rows around for status display

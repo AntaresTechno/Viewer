@@ -50,7 +50,7 @@ def _is_blocked_target(url: str) -> str | None:
     try:
         parsed = urlparse(url)
         host = parsed.hostname
-        parsed.port  # reject malformed ports before opening a connection
+        _ = parsed.port  # reject malformed ports before opening a connection
     except ValueError:
         return "无效的媒体地址"
     if parsed.scheme.lower() not in _ALLOWED_SCHEMES:

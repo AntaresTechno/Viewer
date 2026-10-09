@@ -5,7 +5,6 @@ import pytest
 from app.legado_rule.exceptions import FetchError
 from app.plugins.media.adapters import rss as rss_adapter
 
-
 SOURCE = {
     "sourceUrl": "short-drama",
     "sourceName": "短剧源",

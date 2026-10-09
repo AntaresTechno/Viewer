@@ -47,6 +47,37 @@
     return Array.isArray(arr) ? arr : [arr];
   }
 
+  // Rhino exposes Java List methods alongside indexed access and iteration.
+  function javaList(raw) {
+    var items = toArray(raw);
+    function check(index, allowEnd) {
+      if (!Number.isInteger(index) || index < 0 || index >= items.length + (allowEnd ? 1 : 0))
+        throw new RangeError("List index out of bounds");
+    }
+    var methods = {
+      size:function(){return items.length;}, isEmpty:function(){return !items.length;},
+      get:function(index){check(index,false);return items[index];},
+      set:function(index,value){check(index,false);var old=items[index];items[index]=value;return old;},
+      add:function(index,value){if(arguments.length===1){items.push(index);return true;}check(index,true);items.splice(index,0,value);},
+      clear:function(){items.length=0;}, contains:function(value){return items.indexOf(value)>=0;},
+      toArray:function(){return items.slice();},
+      iterator:function(){var index=0;return {hasNext:function(){return index<items.length;},
+        next:function(){if(index>=items.length)throw new Error("No such element");return items[index++];}};}
+    };
+    for(var key in methods) Object.defineProperty(items,key,{value:methods[key],configurable:true});
+    return items;
+  }
+  G.__vJavaList = javaList;
+
+  if (typeof java.toURL === "function") {
+    var toURL = java.toURL;
+    java.toURL = function() {
+      var value = JSON.parse(toURL.apply(java, arguments));
+      if (value.searchParams !== null) value.searchParams = mkMap(value.searchParams);
+      return value;
+    };
+  }
+
   // Mirrors io.legado.app.help.http.StrResponse: body()/url()/code()/raw()
   // plus the `.raw().request().url()` chain sources use to read a final
   // (post-redirect) URL.
@@ -282,7 +313,7 @@
     var _getStringList = java.getStringList;
     java.getStringList = function (rule) {
       if (!_getStringList) return [];
-      try { return toArray(_getStringList.apply(java, arguments)); }
+      try { return javaList(_getStringList.apply(java, arguments)); }
       catch (e) { return []; }
     };
 

@@ -7,9 +7,9 @@ from fastapi import Depends, HTTPException, Request, WebSocket, status
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from ..models import Role, User
 from .db import get_db
 from .security import decode_token
-from ..models import Role, User
 
 
 def _extract_token(request: Request) -> str | None:

@@ -22,7 +22,12 @@ from app.legado_rule.js_bridge import JavaBridge
 from app.legado_rule.net import StrResponse
 from app.plugins import registry
 from app.plugins.webview import service as service_module
-from app.plugins.webview.service import Session, WebViewError, WebViewService, validate_url
+from app.plugins.webview.service import (
+    Session,
+    WebViewError,
+    WebViewService,
+    validate_url,
+)
 
 
 @pytest.fixture(autouse=True)
@@ -101,6 +106,7 @@ def test_session_ownership(tmp_path):
 
 def test_disabling_plugin_closes_browser(monkeypatch):
     from fastapi import FastAPI
+
     from app.core.deps import get_current_user
     from app.plugins.plugins_admin.plugin import create_router
 
@@ -135,7 +141,9 @@ def api_env(monkeypatch):
     from fastapi import FastAPI
     from sqlalchemy.ext.asyncio import async_sessionmaker, create_async_engine
     from sqlalchemy.pool import StaticPool
-    from app.core import db as core_db, deps
+
+    from app.core import db as core_db
+    from app.core import deps
     from app.models import Base, BookSourceRow
     from app.plugins.webview.plugin import create_router
 
@@ -253,9 +261,13 @@ def test_real_browser_login_render_post_and_cookie_isolation(tmp_path):
             await service.call(service._input(sid, 7, event))
         await service.call(service._close(sid, 7))
         assert "session=local-test" in source_state.get_cookie(url)
-        js = "Promise.resolve(document.cookie + '|' + localStorage.getItem('login'))"
+        js = "document.cookie + '|' + localStorage.getItem('login')"
         response = await service.render(replace(spec, web_js=js))
         assert response.body == "session=local-test|saved", response.error
+        response = await service.render(replace(spec, web_js="Promise.resolve('awaited')"))
+        assert response.body == "{}"  # Android evaluateJavascript does not await Promises.
+        response = await service.render(replace(spec, web_js="window.attempts=(window.attempts||0)+1;window.attempts===1?null:window.attempts"))
+        assert response.body == "2", response.error  # retry without document reload/HTML fallback
         response = await service.render(replace(spec, cookie_jar=False, web_js="document.cookie"))
         assert response.body == ""
         response = await service.render(replace(spec, method="POST", body="posted=yes",

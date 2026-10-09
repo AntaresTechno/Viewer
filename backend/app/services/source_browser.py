@@ -18,6 +18,7 @@ from urllib.parse import urlsplit, urlunsplit
 from ..core.config import settings
 from ..legado_rule import source_state
 from ..legado_rule.net import StrResponse
+from ..legado_rule.webview_contract import evaluation_request, evaluation_result
 from .chromium_runtime import chromium_path, normal_user_agent
 
 
@@ -315,7 +316,7 @@ def _install_rule_bridge(page, bridge, result: str | None) -> None:
     there is no listening HTTP service or shared browser credential. Installing
     after page load keeps the bridge scoped to the explicit @webjs evaluation.
     """
-    from ..legado_rule.js_bridge import JsEvaluator, _LEGADO_OBJECTS, _to_jsonable
+    from ..legado_rule.js_bridge import _LEGADO_OBJECTS, JsEvaluator, _to_jsonable
     from ..legado_rule.source_bridge import bridges_for
 
     namespaces = {"java": bridge, **bridges_for(bridge._owner_source())}
@@ -374,16 +375,8 @@ def _evaluate_webview_script(page, code: str, deadline: float):
         raise BrowserError("WebView JS 执行超时", 504)
     client = page.context.new_cdp_session(page)
     try:
-        response = client.send("Runtime.evaluate", {
-            "expression": code, "returnByValue": True, "awaitPromise": False,
-            "timeout": remaining,
-        })
-        if response.get("exceptionDetails"):
-            detail = response["exceptionDetails"]
-            message = detail.get("exception", {}).get("description") or detail.get("text", "JS 执行失败")
-            raise BrowserError(f"WebView JS 执行失败: {message}", 502)
-        value = response.get("result", {})
-        return value.get("value")
+        response = client.send("Runtime.evaluate", evaluation_request(code, remaining))
+        return evaluation_result(response)
     except BrowserError:
         raise
     except Exception as exc:

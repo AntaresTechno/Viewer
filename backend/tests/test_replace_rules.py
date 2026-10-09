@@ -2,7 +2,6 @@
 from __future__ import annotations
 
 import asyncio
-import json
 
 from app.models import ReplaceRule
 from app.services.replace_rules import (

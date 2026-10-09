@@ -4,8 +4,8 @@ from __future__ import annotations
 import asyncio
 import json
 import threading
-from pathlib import Path
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from pathlib import Path
 from urllib.parse import urlsplit
 
 import pytest
@@ -236,8 +236,8 @@ def test_search_detail_toc_two_chapters_preserve_context_without_source_switches
 
 
 def test_url_webview_and_body_js_execute_outside_the_event_loop(monkeypatch):
-    from app.services import source_browser
     from app.plugins.webview.service import service
+    from app.services import source_browser
     calls = []
     def render(url, **kwargs):
         with pytest.raises(RuntimeError):
@@ -258,12 +258,13 @@ def test_url_webview_and_body_js_execute_outside_the_event_loop(monkeypatch):
 
 
 def test_real_headless_webview_can_run_in_async_search(monkeypatch, tmp_path):
-    from app.core.config import settings
-    from app.services import source_browser
-    from app.services.chromium_runtime import snapshot_platform
     from playwright.async_api import BrowserType
+
+    from app.core.config import settings
     from app.plugins.webview import service as service_module
     from app.plugins.webview.service import WebViewService
+    from app.services import source_browser
+    from app.services.chromium_runtime import snapshot_platform
 
     service = WebViewService(tmp_path / 'webview')
     monkeypatch.setattr(service_module, 'service', service)

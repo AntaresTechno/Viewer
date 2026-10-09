@@ -34,7 +34,6 @@ from app.models import (
     WebDavConfig,
 )
 
-
 NS = "{DAV:}"
 USER = "tester"
 SECRET = "s3cret-dav-pass"
@@ -97,7 +96,10 @@ def env(monkeypatch):
         app.include_router(create_root_router(None), prefix="/dav")
         return app
 
-    return {"factory": factory, "build_app": build_app}
+    try:
+        yield {"factory": factory, "build_app": build_app}
+    finally:
+        asyncio.run(engine.dispose())
 
 
 class types_user:
@@ -296,7 +298,7 @@ def test_stale_upload_does_not_downgrade_local(env):
 def test_rebase_and_write_protection(env):
     async def scenario():
         app = await env["build_app"]()
-        factory = await _seed(env)
+        await _seed(env)
         h = auth_headers()
 
         # 不带 legado 前缀（用户直接配 /dav/）也落到同一份存储

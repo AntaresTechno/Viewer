@@ -249,9 +249,9 @@ def test_async_rss_url_list_and_content_webjs_use_rule_workers(monkeypatch):
 
 
 def test_async_media_structured_rules_use_browser_workers(monkeypatch):
-    from app.plugins.media.adapters.rss import RssMediaAdapter
-    from app.plugins.media.adapters.book import BookMediaAdapter
     from app.legado_rule import web_book
+    from app.plugins.media.adapters.book import BookMediaAdapter
+    from app.plugins.media.adapters.rss import RssMediaAdapter
     def render(url, **kwargs):
         with pytest.raises(RuntimeError):
             asyncio.get_running_loop()

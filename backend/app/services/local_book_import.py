@@ -167,13 +167,14 @@ def _epub(data: bytes, filename: str) -> ParsedBook:
             paragraph = []
             blocks = {"p", "div", "section", "article", "h1", "h2", "h3", "h4", "h5", "h6", "li", "blockquote", "pre", "tr"}
 
-            def flush():
+            def flush(paragraph=paragraph, output=output):
                 value = "".join(paragraph).strip()
                 if value:
                     output.append(value)
                 paragraph.clear()
 
-            def visit(node):
+            def visit(node, paragraph=paragraph, output=output, path=path,
+                      blocks=blocks, flush=flush):
                 if isinstance(node, NavigableString):
                     paragraph.append(html.escape(re.sub(r"\s+", " ", str(node))))
                     return

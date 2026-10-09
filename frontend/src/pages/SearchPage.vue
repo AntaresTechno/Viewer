@@ -8,8 +8,9 @@ import { FALLBACK_COVER_SVG, onCoverError } from "@/utils/cover";
 import LoadingImage from "@/components/LoadingImage.vue";
 import { collectGroups, splitGroups } from "@/utils/sourceGroups";
 import { openDetail } from "@/utils/reader";
-import { showAlert } from "@/services/appDialog";
 import { useRequestGate } from "@/composables/useRequestGate";
+import { groupSearchResults } from "@/utils/searchResults";
+import { resolveSearchScope } from "@/utils/searchScope";
 
 const router = useRouter();
 const route = useRoute();
@@ -20,42 +21,73 @@ const selected = ref<number[]>([]);
 /** 当前浏览的分组；空串 = 全部分组。 */
 const activeGroup = ref("");
 const results = ref<BookResult[]>([]);
+const resultGroups = computed(() => groupSearchResults(results.value));
 const errors = ref<{ message: string; originName?: string }[]>([]);
 const searching = ref(false);
 const searchedKey = ref("");
 const searchError = ref("");
 const sourcesReady = ref(false);
+const sourceError = ref("");
+const scopeUnavailable = ref(false);
 const request = useRequestGate();
 const sourceRequest = useRequestGate();
 let pendingSearch = "";
+let submittedRoute = "";
 
 /** 发现页控件的「搜索」按钮会 push /search?q=关键词，这里接住并自动搜。 */
-onMounted(async () => {
+onMounted(loadSources);
+
+async function loadSources() {
   const isCurrent = sourceRequest.start();
-  const q = route.query.q;
-  if (typeof q === "string" && q.trim()) key.value = q.trim();
+  sourcesReady.value = false;
+  sourceError.value = "";
   try {
     const r = await api.sourcesList();
     if (!isCurrent()) return;
     sources.value = r.items.filter((s) => s.enabled);
-    selected.value = []; // empty = all
   } catch (e) {
-    if (isCurrent()) void showAlert(errMsg(e));
+    if (isCurrent()) sourceError.value = errMsg(e);
+    return;
   }
   if (!isCurrent()) return;
   sourcesReady.value = true;
-  // 书源列表就绪后再发起（doSearch 依赖它算范围；空列表=搜全部，也能搜）
-  if (key.value.trim()) await doSearch();
-});
+  await searchFromRoute();
+}
+
+async function searchFromRoute() {
+  const q = route.query.q;
+  key.value = typeof q === "string" ? q.trim() : "";
+  activeGroup.value = "";
+  scopeUnavailable.value = false;
+  const ids = typeof route.query.sources === "string"
+    ? route.query.sources.split(",").map(Number).filter(Number.isSafeInteger)
+    : typeof route.query.scope === "string" ? resolveSearchScope(route.query.scope, sources.value) : undefined;
+  selected.value = ids?.filter((id) => sources.value.some((source) => source.id === id)) ?? [];
+  if (!key.value) {
+    request.invalidate();
+    searching.value = false;
+    searchedKey.value = "";
+    results.value = [];
+    errors.value = [];
+    searchError.value = "";
+    return;
+  }
+  if (ids && !selected.value.length) {
+    scopeUnavailable.value = true;
+    request.invalidate();
+    searching.value = false;
+    results.value = [];
+    searchError.value = "指定范围内没有启用的书源，请重新选择书源后搜索。";
+    return;
+  }
+  if (key.value) await doSearch();
+}
 
 // 已在本页时再次收到 ?q=（发现页又点了一次搜索按钮）
 watch(
-  () => route.query.q,
-  (q) => {
-    if (typeof q === "string" && q.trim() && q.trim() !== searchedKey.value) {
-      key.value = q.trim();
-      if (sourcesReady.value) void doSearch();
-    }
+  () => route.fullPath,
+  (path) => {
+    if (route.path === "/search" && path !== submittedRoute && sourcesReady.value) void searchFromRoute();
   },
 );
 
@@ -71,6 +103,7 @@ const visibleSources = computed(() =>
 
 function pickGroup(g: string) {
   if (activeGroup.value === g) return;
+  allowScope();
   activeGroup.value = g;
   selected.value = []; // 切换分组后回到「本组全部」语义
 }
@@ -88,9 +121,20 @@ function scopeIds(): number[] | undefined {
 }
 
 function toggleSource(id: number) {
+  allowScope();
   const i = selected.value.indexOf(id);
   if (i >= 0) selected.value.splice(i, 1);
   else selected.value.push(id);
+}
+
+function allowScope() {
+  if (scopeUnavailable.value) searchError.value = "";
+  scopeUnavailable.value = false;
+}
+
+function selectAll() {
+  allowScope();
+  selected.value = [];
 }
 
 /** 打开详情页：统一入口（解析成书籍档案后跳短链 /book/ref/:id）。 */
@@ -109,7 +153,7 @@ function openBook(it: BookResult) {
 
 async function doSearch() {
   const keyword = key.value.trim();
-  if (!keyword) return;
+  if (!keyword || !sourcesReady.value || !sources.value.length || scopeUnavailable.value) return;
   const scope = scopeIds()?.slice();
   const signature = JSON.stringify([keyword, scope]);
   if (searching.value && pendingSearch === signature) return;
@@ -121,16 +165,16 @@ async function doSearch() {
   errors.value = [];
   searchError.value = "";
   try {
+    // Keep the submitted scope in history so returning from details restores it.
+    const location = { path: "/search", query: {
+      q: keyword, ...(scope?.length ? { sources: scope.join(",") } : {}),
+    } };
+    submittedRoute = router.resolve(location).fullPath;
+    await router.replace(location);
+    if (!isCurrent()) return;
     const r = await api.searchBooks(keyword, 1, scope);
     if (!isCurrent()) return;
-    // dedupe by name+author across sources
-    const seen = new Set<string>();
-    results.value = r.items.filter((it) => {
-      const k2 = `${it.name}|${it.author}`;
-      if (seen.has(k2)) return false;
-      seen.add(k2);
-      return true;
-    });
+    results.value = r.items;
     errors.value = r.errors;
   } catch (e) {
     if (isCurrent()) searchError.value = errMsg(e);
@@ -151,7 +195,7 @@ function onSearchEnter(event: KeyboardEvent) {
     <div class="page-head">
       <div>
         <h2 class="page-title">搜索</h2>
-        <p class="page-sub">跨书源聚合搜索，同名书目自动去重</p>
+        <p class="page-sub">跨书源聚合搜索，同名书目保留可切换的来源</p>
       </div>
     </div>
 
@@ -163,7 +207,7 @@ function onSearchEnter(event: KeyboardEvent) {
         aria-label="书名或作者关键词"
         @keydown.enter="onSearchEnter"
       />
-      <MiuixButton type="primary" :disabled="searching || !key.trim()" @click="doSearch">
+      <MiuixButton type="primary" :disabled="searching || !sourcesReady || !sources.length || scopeUnavailable || !key.trim()" @click="doSearch">
         {{ searching ? "搜索中…" : "搜 索" }}
       </MiuixButton>
     </form>
@@ -186,8 +230,9 @@ function onSearchEnter(event: KeyboardEvent) {
     <div class="src-row source-list" role="group" aria-label="选择搜索书源">
       <button
         class="chip"
-        :class="{ selected: !selected.length }"
-        @click="selected = []"
+        :class="{ selected: !selected.length && !scopeUnavailable }"
+        :aria-pressed="!selected.length && !scopeUnavailable"
+        @click="selectAll"
       >{{ activeGroup ? `本组全部（${visibleSources.length}）` : "全部来源" }}</button>
       <button
         v-for="s in visibleSources"
@@ -197,15 +242,21 @@ function onSearchEnter(event: KeyboardEvent) {
         :aria-pressed="selected.includes(s.id)"
         @click="toggleSource(s.id)"
       >{{ s.sourceName || s.sourceUrl }}</button>
-      <span v-if="!sources.length" class="none-src">
+      <span v-if="!sourcesReady && !sourceError" class="none-src">正在加载书源…</span>
+      <span v-else-if="sourcesReady && !sources.length" class="none-src">
         没有启用的书源，请到 管理 → 书源管理 导入。
       </span>
+    </div>
+
+    <div v-if="sourceError" class="src-errors" role="alert">
+      <p>加载书源失败：{{ sourceError }}</p>
+      <MiuixButton @click="loadSources">重新加载书源</MiuixButton>
     </div>
 
     <div v-if="searching" class="center"><MiuixProgressIndicator /></div>
     <div v-else-if="searchError" class="src-errors" role="alert">
       <p>{{ searchError }}</p>
-      <MiuixButton @click="doSearch">重试</MiuixButton>
+      <MiuixButton v-if="!scopeUnavailable" @click="doSearch">重试</MiuixButton>
     </div>
 
     <div v-if="errors.length && !searching" class="src-errors">
@@ -214,23 +265,28 @@ function onSearchEnter(event: KeyboardEvent) {
     </div>
 
     <div class="cover-grid">
+      <article v-for="group in resultGroups" :key="JSON.stringify([group[0].name, group[0].author || ''])" class="result-group">
       <button
-        v-for="(it, i) in results"
-        :key="i"
         type="button"
         class="ctile"
-        @click="openBook(it)"
+        @click="openBook(group[0])"
       >
         <span class="ctile-cover">
           <LoadingImage
-            :src="it.coverUrl ? coverProxyUrl(it.coverUrl) : FALLBACK_COVER_SVG"
-            @error="onCoverError($event, it.coverUrl)"
+            :src="group[0].coverUrl ? coverProxyUrl(group[0].coverUrl) : FALLBACK_COVER_SVG"
+            @error="onCoverError($event, group[0].coverUrl)"
           />
         </span>
-        <span class="ctile-name">{{ it.name }}</span>
-        <span class="ctile-meta">{{ it.author || "佚名" }}</span>
-        <span v-if="it.kind" class="ctile-sub">{{ it.kind }}</span>
+        <span class="ctile-name">{{ group[0].name }}</span>
+        <span class="ctile-meta">{{ group[0].author || "佚名" }}</span>
+        <span v-if="group[0].kind" class="ctile-sub">{{ group[0].kind }}</span>
       </button>
+      <div class="result-origins" :aria-label="`${group[0].name}的可用来源`">
+        <button v-for="item in group" :key="JSON.stringify([item.origin, item.bookUrl])" type="button"
+          class="chip" :aria-label="`从${item.originName || item.origin}打开${item.name}`"
+          @click="openBook(item)">{{ item.originName || item.origin }}</button>
+      </div>
+      </article>
     </div>
 
     <div
@@ -250,6 +306,10 @@ function onSearchEnter(event: KeyboardEvent) {
 </template>
 
 <style scoped>
+.result-group { min-width: 0; }
+.result-group > .ctile { width: 100%; }
+.result-origins { display: flex; flex-wrap: wrap; gap: 4px; margin-top: 6px; }
+.result-origins .chip { max-width: 100%; font-size: 11px; padding: 4px 7px; overflow-wrap: anywhere; }
 .search-row {
   display: flex;
   gap: 12px;

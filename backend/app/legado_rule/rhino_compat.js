@@ -266,8 +266,14 @@
     },
     encodeToString: function (value) { return _java()._bytesBase64Encode(value); }
   };
-  G.Packages.java.lang.String = function (value, charset) {
-    this.value = Array.isArray(value) ? _java().bytesToStr(value, charset || 'UTF-8') : String(value);
+  G.Packages.java.lang.String = function (value, offset, length, charset) {
+    if (Array.isArray(value)) {
+      if (typeof offset === 'number') {
+        if (offset < 0 || length < 0 || offset + length > value.length) throw new RangeError('String byte array bounds');
+        value = value.slice(offset, offset + length);
+      } else charset = offset;
+      this.value = _java().bytesToStr(value, charset || 'UTF-8');
+    } else this.value = String(value);
   };
   G.Packages.java.lang.String.prototype.toString = function () { return this.value; };
   G.Packages.java.lang.String.prototype.getBytes = function (charset) {

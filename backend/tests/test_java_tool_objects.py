@@ -9,8 +9,8 @@ import pytest
 from app.legado_rule import file_tools, source_state
 from app.legado_rule.analyze_rule import AnalyzeRule
 from app.legado_rule.analyze_url import AnalyzeUrl
-from app.legado_rule.net import StrResponse
 from app.legado_rule.js_bridge import RuleJSError
+from app.legado_rule.net import StrResponse
 
 
 @pytest.fixture(autouse=True)

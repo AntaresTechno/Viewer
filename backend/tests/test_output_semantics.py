@@ -10,7 +10,6 @@
 - coverDecodeJs/imageDecode：原始字节阶段 JS 解码，产物字节级格式识别，
   缓存键含来源与解码规则版本。
 """
-import base64
 import json
 import threading
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
@@ -306,6 +305,7 @@ def test_download_urls_parsed_from_book_info(server_url):
     src = _src(
         _url=server_url,
         ruleBookInfo={"downloadUrls": "a@href"},
+        bookSourceType=3,
         ruleToc={"chapterList": "#list li", "chapterName": "a@text",
                  "chapterUrl": "a@href"},
     )

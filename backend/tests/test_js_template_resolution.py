@@ -63,7 +63,6 @@ def test_fanqie_name_rule_shape_smoke(monkeypatch):
     """番茄真实 bookName 规则的骨架不再产生 SyntaxError。"""
     import json
 
-    from app.legado_rule import web_book
 
     p = __import__("pathlib").Path(r"D:\Project\antares\viewer\fq0826_e50d60ac.json")
     if not p.exists():

@@ -28,8 +28,8 @@ PLUGIN = {
 
 
 def create_router(ctx: "PluginContext") -> APIRouter:
-    from ...core.deps import get_current_user
     from ...core.db import get_db
+    from ...core.deps import get_current_user
     from ...core.security import create_access_token, hash_password, verify_password
     from ...models import Role, ShelfItem, User
 

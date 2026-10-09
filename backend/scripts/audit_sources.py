@@ -31,6 +31,18 @@ if hasattr(sys.stdout, "reconfigure"):
     sys.stdout.reconfigure(encoding="utf-8")
 
 
+def code_fingerprint() -> str:
+    """Include engine, host adapters, configuration and the audit runner itself."""
+    digest = hashlib.sha256()
+    paths = [path for path in (ROOT / "app").rglob("*") if path.suffix in (".py", ".js")]
+    paths += [ROOT / "requirements.txt", Path(__file__).resolve()]
+    for path in sorted(paths):
+        data = path.read_bytes()
+        digest.update(path.relative_to(ROOT).as_posix().encode("utf-8") + b"\0")
+        digest.update(str(len(data)).encode("ascii") + b"\0" + data)
+    return digest.hexdigest()
+
+
 def save(path, value):
     with _WRITE_LOCK:
         tmp = path.with_suffix(".tmp")
@@ -73,8 +85,25 @@ def failure(exc):
             "error": re.sub(r'https?://[^\s]+', '[URL]', str(exc))[:500]}
 
 
-def snapshot(out):
+def snapshot(out, source_json=None):
     tasks = []
+    if source_json is not None:
+        sources = json.loads(source_json.read_text(encoding="utf-8-sig"))
+        if isinstance(sources, dict):
+            sources = [sources]
+        if not isinstance(sources, list) or not all(isinstance(source, dict) for source in sources):
+            raise ValueError("Source corpus must be a JSON object or array of objects")
+        for index, source in enumerate(sources, 1):
+            from app.plugins.media.schemas import detect_media_kind
+            kind = detect_media_kind(source)[0]
+            family = "media" if kind else "book"
+            tasks.append({"key": f"{family}-{index}", "family": family, "id": index,
+                          "source_name": source.get("bookSourceName") or source.get("bookSourceUrl") or str(index),
+                          "enabled": source.get("enabled") is not False,
+                          "media_kind": kind, "source_format": "booksource",
+                          "raw_json": json.dumps(source, ensure_ascii=False)})
+        save(out / "snapshot.json", tasks)
+        return tasks
     with sqlite3.connect(f"file:{ROOT.as_posix()}/data/viewer.db?mode=ro", uri=True) as db:
         for table, family in (("book_sources", "book"), ("media_sources", "media")):
             db.row_factory = sqlite3.Row
@@ -86,14 +115,20 @@ def snapshot(out):
 
 
 def worker(out, key):
+    from app.services.legado_browser_host import configure_legado_host
+    configure_legado_host()
+    from playwright.async_api import BrowserType as AsyncBrowserType
+    from playwright.sync_api import BrowserType
+
     from app.core.config import settings
     from app.legado_rule import file_tools, source_state, web_book
+    from app.plugins.webview.service import service as webview_service
     from app.services import source_browser
-    from playwright.sync_api import BrowserType
 
     task = next(t for t in json.loads((out / "snapshot.json").read_text(encoding="utf-8")) if t["key"] == key)
     source_state._STATE_PATH = out / f"guest-{key}.json"
     file_tools.FILES_ROOT = out / f"files-{key}"
+    webview_service.state_dir = out / f"webview-{key}"
     settings.browser_cdp_url = settings.browser_headless_cdp_url = ""
     settings.browser_login_headless = True
     settings.toc_page_limit = settings.content_page_limit = 2
@@ -103,10 +138,10 @@ def worker(out, key):
     started = time.monotonic()
     result = {"key": key, "id": task["id"], "family": task["family"],
               "name": task["source_name"], "enabled": bool(task["enabled"]),
-              "kind": task.get("media_kind", "text"), "phase": "config", "status": "running",
+              "kind": task.get("media_kind") or "text", "phase": "config", "status": "running",
               "stages": {}, "headlessLaunches": 0, "httpRequests": 0}
     result["startedAt"] = time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime())
-    result["codeSha256"] = hashlib.sha256(b"".join(path.read_bytes() for path in sorted((ROOT / "app/legado_rule").glob("*.*")) if path.suffix in (".py", ".js")) + (ROOT / "app/plugins/media/adapters/book.py").read_bytes()).hexdigest()
+    result["codeSha256"] = code_fingerprint()
 
     def emit(phase=None):
         if phase:
@@ -133,6 +168,18 @@ def worker(out, key):
 
     BrowserType.launch = launch
     BrowserType.launch_persistent_context = BrowserType.connect_over_cdp = forbid
+    launch_async_real = AsyncBrowserType.launch
+
+    async def launch_async(self, *args, **kwargs):
+        if kwargs.get("headless") is not True:
+            raise AssertionError("Audit forbids headed browsers")
+        browser = await launch_async_real(self, *args, **kwargs)
+        result["headlessLaunches"] += 1
+        emit()
+        return browser
+
+    AsyncBrowserType.launch = launch_async
+    AsyncBrowserType.launch_persistent_context = AsyncBrowserType.connect_over_cdp = forbid
     source_browser.SourceBrowser.start = forbid
     real_fetch = web_book.fetch_str
 
@@ -151,7 +198,10 @@ def worker(out, key):
     async def books(source):
         emit("catalog")
         attempts, candidates = [], []
-        query = "刀剑神域" if re.search('轻小说|轻之国度', result["name"]) else "西游记" if '名著' in result["name"] else "斗破苍穹"
+        rules = source.get("ruleSearch") or {}
+        if isinstance(rules, str):
+            rules = json.loads(rules)
+        query = rules.get("checkKeyWord") or "三国演义"
         if source.get("searchUrl"):
             try:
                 rows = await web_book.search_book(source, query, 1)
@@ -211,8 +261,9 @@ def worker(out, key):
             result["status"] = "partially_readable" if verified else next((a["failure"] for a in attempts if a.get("failure")), "short_or_gated_content")
 
     async def resource_sample(resource, kind):
-        from app.plugins.media import proxy
         from PIL import Image
+
+        from app.plugins.media import proxy
         current = resource["url"]
         requests = []
         for depth in range(5):
@@ -306,6 +357,7 @@ def worker(out, key):
         stage(result["phase"], **failure(exc))
         result["status"] = classify(exc)
     finally:
+        asyncio.run(webview_service.shutdown())
         emit("done")
 
 
@@ -316,6 +368,7 @@ def main():
     parser.add_argument("--budget", type=int, default=120)
     parser.add_argument("--keys", nargs="*")
     parser.add_argument("--worker")
+    parser.add_argument("--sources", type=Path, help="Public BookSource JSON corpus; bypasses the production database")
     args = parser.parse_args()
     out = args.out.resolve()
     out.mkdir(exist_ok=True, parents=True)
@@ -323,7 +376,7 @@ def main():
     if args.worker:
         worker(out, args.worker)
         return
-    tasks = snapshot(out)
+    tasks = snapshot(out, args.sources)
     if args.keys:
         tasks = [t for t in tasks if t["key"] in args.keys]
 

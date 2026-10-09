@@ -54,6 +54,7 @@ const books = ref<BookResult[]>([]);
 const page = ref(1);
 const loading = ref(false);
 const loadingKinds = ref(false);
+const loadingSources = ref(true);
 const error = ref("");
 const done = ref(false);
 const logs = ref<string[]>([]);
@@ -86,6 +87,8 @@ onMounted(async () => {
     sources.value = r.items.filter((s) => s.enabled && s.hasExplore);
   } catch (e) {
     error.value = errMsg(e);
+  } finally {
+    loadingSources.value = false;
   }
 });
 
@@ -110,13 +113,17 @@ async function selectSource(url: string) {
 async function loadKinds(url: string) {
   const isCurrent = kindsRequest.start();
   loadingKinds.value = true;
+  error.value = "";
   try {
     const r = await api.exploreKinds(url);
     if (!isCurrent()) return;
     kinds.value = r.items;
     values.value = r.values ?? {};
+    for (const kind of r.items) {
+      if (!(kind.title in values.value)) values.value[kind.title] = kind.default ?? kind.chars?.[0] ?? "";
+    }
     if (!kinds.value.length) {
-      error.value = "该书源的发现规则未返回分类，可到书源管理认证后重试。";
+      error.value = "该书源的发现规则没有返回分类，可重试或选择其它书源。";
       return;
     }
     // 之前的分类可能已被 refreshExplore 换掉，重拉后要重新挑一个
@@ -170,7 +177,7 @@ async function fetchBooks() {
 
 function valueOf(kind: ExploreKind): string {
   const cur = values.value[kind.title];
-  if (cur) return cur;
+  if (cur !== undefined) return cur;
   return kind.default ?? kind.chars?.[0] ?? "";
 }
 
@@ -206,12 +213,21 @@ async function runAction(kind: ExploreKind, value?: string | null) {
           "该书源请求打开登录页。请到 管理 → 书源管理 登录此书源（需要 legado.login 权限）。";
     }
     if (res.searchKey) {
-      await $router.push({ path: "/search", query: { q: res.searchKey } });
+      await $router.push({ path: "/search", query: {
+        q: res.searchKey, ...(res.searchScope ? { scope: res.searchScope } : {}),
+      } });
     }
   } catch (e) {
     if (isCurrent()) error.value = errMsg(e);
   } finally {
     if (isCurrent()) acting.value = false;
+  }
+}
+
+function onTextEnter(event: KeyboardEvent, kind: ExploreKind) {
+  event.preventDefault();
+  if (!event.isComposing && event.keyCode !== 229) {
+    void runAction(kind, values.value[kind.title]);
   }
 }
 
@@ -247,20 +263,22 @@ async function openBook(b: BookResult) {
 <template>
   <div>
 
-    <div class="src-row">
+    <div class="src-row" role="group" aria-label="发现书源">
       <button
         v-for="s in sources"
         :key="s.sourceUrl"
         class="chip"
         :class="{ selected: s.sourceUrl === activeSource }"
+        :aria-pressed="s.sourceUrl === activeSource"
         @click="selectSource(s.sourceUrl)"
       >
         {{ s.sourceName || s.sourceUrl }}
       </button>
-      <span v-if="!sources.length" class="none-src">
+      <span v-if="!sources.length && !loadingSources" class="none-src">
         没有启用且配置了发现的书源，请到 管理 → 书源管理 导入。
       </span>
     </div>
+    <div v-if="loadingSources" class="center" role="status" aria-label="正在加载书源"><MiuixProgressIndicator /></div>
 
     <div
       v-if="sources.length && !activeSource && !loadingKinds"
@@ -278,6 +296,7 @@ async function openBook(b: BookResult) {
             v-if="cell.item.type === 'url'"
             class="ktile"
             :class="{ selected: cell.item.url === activeKindUrl }"
+            :aria-pressed="cell.item.url === activeKindUrl"
             :style="{ flex: `${cell.span} 1 0` }"
             :disabled="!cell.item.url"
             @click="pickKind(cell.item.url ?? '')"
@@ -303,7 +322,9 @@ async function openBook(b: BookResult) {
             class="kinput"
             :style="{ flex: `${cell.span} 1 0` }"
             :placeholder="cell.item.title"
-            @keyup.enter="runAction(cell.item, values[cell.item.title])"
+            :aria-label="cell.item.title"
+            :disabled="acting"
+            @keydown.enter="onTextEnter($event, cell.item)"
             @change="runAction(cell.item, values[cell.item.title])"
           />
 
@@ -317,6 +338,7 @@ async function openBook(b: BookResult) {
               <select
                 class="ksel"
                 :value="valueOf(cell.item)"
+                :aria-label="cell.item.title"
                 :disabled="acting"
                 @change="
                   onSelectChange(

@@ -22,19 +22,21 @@ from __future__ import annotations
 import json
 import threading
 import time
+from typing import Any
 from urllib.parse import urlsplit
+
+import tldextract
 
 from ..core.config import DATA_DIR
 
 _STATE_PATH = DATA_DIR / "source_state.json"
 _LOCK = threading.RLock()
 
-# eTLD+1 近似：这些后缀前需保留两段标签（co.uk / com.cn 一类）。
-# legado 用 PublicSuffixDatabase；这里用常见列表近似即可，Cookie 归属
-# 只影响「存哪个键」，不影响请求语义。
-_SECOND_LEVEL_TLD = {
-    "com", "net", "org", "gov", "edu", "co", "ac", "int",
-}
+# Use the bundled Public Suffix List, including tenant suffixes such as
+# github.io. Domain lookup must not contact the network or create cache files.
+_PUBLIC_SUFFIX = tldextract.TLDExtract(
+    suffix_list_urls=(), cache_dir=None, include_psl_private_domains=True,
+)
 
 _EMPTY: dict = {
     "login_info": {},
@@ -43,48 +45,8 @@ _EMPTY: dict = {
     "source_data": {},
     "cookies": {},
     "cache": {},
+    "file_cache": {},
 }
-
-
-# 跨域单点登录：某些账号体系把同一个 `sessionid` 同时下发到一组兄弟域名（例如
-# 番茄/头条系的 fanqienovel.com 与 snssdk.com）。书源可能从 A 域名拼 ck、又要求
-# java.ajax 在 B 域名挂上同样的会话 Cookie；若只存到其中一个 eTLD+1，登录态就
-# 「局部生存」。这里按配置声明的「域名分组」把 sessionid 镜像到组内兄弟域名。
-# 分组默认由 settings.session_sso_groups 提供，书源可用 extra.sessionSsoGroup 覆盖/关闭。
-
-def _config_groups() -> list[frozenset[str]]:
-    """SSO domain groups declared in settings (empty -> mirroring disabled)."""
-    try:
-        from ..core.config import settings
-
-        raw = getattr(settings, "session_sso_groups", None) or []
-    except Exception:  # noqa: BLE001
-        return []
-    groups: list[frozenset[str]] = []
-    for grp in raw:
-        if isinstance(grp, list):
-            doms = {str(d).strip() for d in grp if str(d).strip()}
-            if doms:
-                groups.append(frozenset(doms))
-    return groups
-
-
-def groups_for_source(source: dict | None) -> list[frozenset[str]] | None:
-    """SSO groups to apply for a source: per-source override > config default.
-
-    ``None`` means mirroring is disabled for this source (when
-    ``extra.sessionSsoGroup`` is None/False/[]).
-    """
-    if isinstance(source, dict):
-        extra = source.get("extra")
-        if isinstance(extra, dict) and "sessionSsoGroup" in extra:
-            val = extra["sessionSsoGroup"]
-            if val in (None, False, []):
-                return None
-            if isinstance(val, list):
-                doms = {str(d).strip() for d in val if str(d).strip()}
-                return [frozenset(doms)] if doms else None
-    return _config_groups()
 
 
 # --------------------------------------------------------------------- io
@@ -134,7 +96,7 @@ def _mutate(fn) -> None:
 
 # ---------------------------------------------------------------- cookies
 def subdomain(url: str) -> str:
-    """域名归一（NetworkUtils.getSubDomain 的近似实现）。
+    """Registrable domain, matching NetworkUtils/PublicSuffixDatabase.
 
     http://1.2.3.4 -> 1.2.3.4；https://www.example.com -> example.com；
     无法解析时返回原串（与 legado 行为一致）。
@@ -151,13 +113,7 @@ def subdomain(url: str) -> str:
         return host
     if ":" in host:  # IPv6 字面量
         return host
-    labels = host.split(".")
-    if len(labels) <= 2:
-        return host
-    tail = ".".join(labels[-2:])
-    if labels[-2] in _SECOND_LEVEL_TLD and len(labels) >= 3:
-        return ".".join(labels[-3:])
-    return tail
+    return _PUBLIC_SUFFIX(host).top_domain_under_public_suffix or host
 
 
 def get_cookie(url: str) -> str:
@@ -169,106 +125,34 @@ def get_cookie(url: str) -> str:
         return str(_load()["cookies"].get(domain, ""))
 
 
-def _session_targets(domain: str, cmap: dict, groups: list[frozenset[str]]) -> set[str]:
-    """写入目标域名集合：本域名 + （含 sessionid 时）同组 SSO 兄弟域名。
-
-    只有写入的 cookie 里带 ``sessionid`` 且域名落在某个 SSO 分组里，才会扩散
-    到该组兄弟域名；其它情况只写本域名，行为不变。
-    """
-    targets: set[str] = {domain}
-    if "sessionid" in cmap and groups:
-        for g in groups:
-            if domain in g:
-                targets.update(g)
-                break
-    return targets
 
 
-def set_cookie(url: str, cookie: str, *, groups: list[frozenset[str]] | None = None) -> None:
-    """整体覆盖该域名的 Cookie（CookieStore.setCookie 语义）。
-
-    带 ``sessionid`` 时会按 SSO 分组镜像到兄弟域名，保证一份登录态全局可用。
-    ``groups`` 缺省用配置默认值；传入空列表即关闭镜像。
-    """
+def set_cookie(url: str, cookie: str | None) -> None:
+    """CookieStore.setCookie: replace only this registrable domain's value."""
     domain = subdomain(url)
     if not domain:
         return
-    groups = _config_groups() if groups is None else groups
-    cmap = cookie_to_map(cookie) if str(cookie or "").strip() else {}
-    targets = _session_targets(domain, cmap, groups)
-
     def _set(data: dict) -> None:
-        if not cmap:
-            data["cookies"].pop(domain, None)
-            return
-        for dom in targets:
-            if dom == domain:
-                # 本域名整体覆盖
-                data["cookies"][dom] = map_to_cookie(cmap)
-            else:
-                # 兄弟域名仅同步 sessionid，保留其原有其它字段
-                oldm = cookie_to_map(str(data["cookies"].get(dom, "")))
-                oldm["sessionid"] = cmap["sessionid"]
-                data["cookies"][dom] = map_to_cookie(oldm)
+        data["cookies"][domain] = str(cookie or "")
 
     _mutate(_set)
 
 
-def replace_cookie(
-    url: str, cookie: str, *, groups: list[frozenset[str]] | None = None
-) -> None:
-    """合并写入：新旧 Cookie 逐项 merge，新值覆盖旧值。
-
-    带 ``sessionid`` 时会按 SSO 分组镜像到兄弟域名。``groups`` 缺省用配置
-    默认值；传入空列表即关闭镜像。
-    """
+def replace_cookie(url: str, cookie: str) -> None:
+    """CookieStore.replaceCookie: merge new keys into this domain only."""
     if not str(cookie or "").strip():
         return
     domain = subdomain(url)
     if not domain:
         return
-    groups = _config_groups() if groups is None else groups
     cmap = cookie_to_map(cookie)
-    targets = _session_targets(domain, cmap, groups)
     with _LOCK:
         data = _load()
-        for dom in targets:
-            old = str(data["cookies"].get(dom, ""))
-            # 本域名合入全部新字段；兄弟域名仅同步 sessionid
-            to_write = {**cmap} if dom == domain else {"sessionid": cmap["sessionid"]}
-            merged = map_to_cookie({**cookie_to_map(old), **to_write})
-            data["cookies"][dom] = merged or ""
+        old = str(data["cookies"].get(domain, ""))
+        data["cookies"][domain] = map_to_cookie({**cookie_to_map(old), **cmap})
         _save(data)
 
 
-def ensure_session_global(
-    tok: str = "", groups: list[frozenset[str]] | None = None
-) -> None:
-    """把账号 session 镜像到全部 SSO 分组域名。
-
-    主要给登录流用：书源 ``[账号登录]``（login()）用 ``token：`` 表单值或已有
-    cookie 拼出 ``sessionid=…``。此后走不同域名（Cookie vs URL ck）的目录/正文、
-    搜索/详情都能拿到同一份登录态。``groups`` 缺省用配置默认值；传入空列表关闭。
-    """
-    groups = _config_groups() if groups is None else groups
-    if not groups:
-        return
-    val = str(tok or "").strip()
-    if not val:
-        with _LOCK:
-            data = _load()
-            for g in groups:
-                for dom in g:
-                    m = cookie_to_map(str(data["cookies"].get(dom, "")))
-                    if m.get("sessionid"):
-                        val = m["sessionid"]
-                        break
-                if val:
-                    break
-    if not val:
-        return
-    anchor = next(iter(sorted(groups[0])))
-    replace_cookie(f"https://{anchor}", f"sessionid={val}", groups=groups)
 
 
 def remove_cookie(url: str) -> None:
@@ -283,25 +167,19 @@ def remove_cookie(url: str) -> None:
 
 
 def remove_cookie_key(url: str, key: str) -> bool:
-    """从某域名的 Cookie 里删掉单个键（如失效的 ``sessionid``）。
-
-    CookieStore.removeCookie 只整体删除；这里按 key 修剪，用于「源规则执行
-    崩溃时作为最后手段丢弃本地残留登录态」的通用降级。返回是否真的有该键
-    被删除。``key`` 不区分大小写（Cookie 键通常大小写不敏感）。
-    """
+    """Remove an expired Cookie by its case-sensitive name."""
     domain = subdomain(url)
     if not domain or not str(key or "").strip():
         return False
-    lowered = str(key).strip().lower()
+    name = str(key).strip()
     dropped: bool = False
 
     def _trim(data: dict) -> None:
         nonlocal dropped
         cmap = cookie_to_map(str(data["cookies"].get(domain, "")))
-        hit = next((k for k in cmap if k.lower() == lowered), None)
-        if hit is None:
+        if name not in cmap:
             return
-        del cmap[hit]
+        del cmap[name]
         data["cookies"][domain] = map_to_cookie(cmap) if cmap else ""
         dropped = True
 
@@ -318,7 +196,7 @@ def cookie_to_map(cookie: str) -> dict[str, str]:
         k, v = pair.split("=", 1)
         k = k.strip()
         v = v.strip()
-        if k and (v or v == ""):
+        if k and v:
             out[k] = v
     return out
 
@@ -505,20 +383,20 @@ def _cache_unpack(entry: Any) -> tuple[str, float]:
     return ("" if entry is None else str(entry)), 0.0
 
 
-def cache_get(key: str) -> str:
+def cache_get(key: str, *, bucket: str = "cache") -> str | None:
     with _LOCK:
-        entry = _load()["cache"].get(str(key))
+        entry = _load()[bucket].get(str(key))
     if entry is None:
-        return ""
+        return None
     value, exp = _cache_unpack(entry)
     if exp and time.time() > exp:
         # 过期：惰性删除，避免每次读都要落盘
-        cache_delete(key)
-        return ""
+        cache_delete(key, bucket=bucket)
+        return None
     return value
 
 
-def cache_put(key: str, value: str, save_time: int = 0) -> str:
+def cache_put(key: str, value: str, save_time: int = 0, *, bucket: str = "cache") -> str:
     """写入 cache；``save_time`` > 0 表示 TTL 秒数（CacheManager.put 语义）。"""
     value = "" if value is None else str(value)
     try:
@@ -526,18 +404,18 @@ def cache_put(key: str, value: str, save_time: int = 0) -> str:
     except (TypeError, ValueError):
         ttl = 0
     entry: Any = value
-    if ttl > 0:
+    if ttl != 0:
         entry = {"v": value, "exp": time.time() + ttl}
 
     def _put(data: dict) -> None:
-        data["cache"][str(key)] = entry
+        data[bucket][str(key)] = entry
 
     _mutate(_put)
     return value
 
 
-def cache_delete(key: str) -> None:
+def cache_delete(key: str, *, bucket: str = "cache") -> None:
     def _rm(data: dict) -> None:
-        data["cache"].pop(str(key), None)
+        data[bucket].pop(str(key), None)
 
     _mutate(_rm)

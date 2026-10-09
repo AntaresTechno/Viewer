@@ -39,8 +39,8 @@ def _iso(dt) -> str | None:
 
 
 def create_router(ctx: "PluginContext") -> APIRouter:
-    from ...core.deps import require_perm
     from ...core.db import get_db
+    from ...core.deps import require_perm
     from ...models import BookRef, ReadingStat, ReadProgress, ShelfItem
 
     router = APIRouter(tags=["home"])

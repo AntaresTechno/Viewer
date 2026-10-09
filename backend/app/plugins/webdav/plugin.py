@@ -389,8 +389,8 @@ def create_root_router(ctx: "PluginContext") -> APIRouter:
 def create_router(ctx: "PluginContext") -> APIRouter:
     from sqlalchemy import select
 
-    from ...core.deps import get_current_user, require_perm
     from ...core.db import get_db
+    from ...core.deps import get_current_user, require_perm
     from ...models import (
         DavResource,
         ReadingStat,
@@ -674,7 +674,6 @@ def create_router(ctx: "PluginContext") -> APIRouter:
             media_by_item: dict[tuple[int, str], MediaLibraryItem] = {
                 (m.source_id, m.item_key): m for m in existing_media
             }
-            media_id_to_item = {m.id: m for m in existing_media}
 
             for item in data.get("mediaLibrary", []) or []:
                 fmt = str(item.get("sourceFormat") or "rss")

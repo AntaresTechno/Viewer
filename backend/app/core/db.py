@@ -9,10 +9,9 @@ from sqlalchemy.ext.asyncio import (
     async_sessionmaker,
     create_async_engine,
 )
-from sqlalchemy.orm import DeclarativeBase
 
-from .config import settings
 from ..models import Base  # noqa: F401  (ensures tables registered)
+from .config import settings
 
 
 class _Db:
@@ -168,9 +167,8 @@ async def init_db() -> None:
     """Create tables and seed defaults (roles, admin user)."""
     from sqlalchemy import select
 
-    from .security import hash_password
     from ..models import AppKV, Role, User
-    from ..plugins.registry import all_permission_keys
+    from .security import hash_password
 
     factory = get_session_factory()
     engine = get_engine()
@@ -239,6 +237,8 @@ async def init_db() -> None:
 
 async def permission_catalog() -> list[dict]:
     """Aggregate permission declarations from all plugins."""
+    from ..plugins.registry import all_permission_keys
+
     return [
         {"key": k, "title": t}
         for k, t in all_permission_keys()

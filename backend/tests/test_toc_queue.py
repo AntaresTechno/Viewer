@@ -81,7 +81,10 @@ def db_env(monkeypatch):
             await s.commit()
             return shelf.id
 
-    return {"factory": factory, "make_tables": make_tables, "seed": seed}
+    try:
+        yield {"factory": factory, "make_tables": make_tables, "seed": seed}
+    finally:
+        asyncio.run(engine.dispose())
 
 
 def test_process_job_success(db_env, monkeypatch):

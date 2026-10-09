@@ -29,8 +29,8 @@ PLUGIN = {
 
 
 def create_router(ctx: "PluginContext") -> APIRouter:
-    from ...core.deps import require_perm
     from ...core.db import get_db
+    from ...core.deps import require_perm
     from ...core.security import hash_password
     from ...models import User
 

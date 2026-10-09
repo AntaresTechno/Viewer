@@ -3,7 +3,7 @@ from __future__ import annotations
 
 import json
 import time
-from typing import TYPE_CHECKING, Any
+from typing import TYPE_CHECKING
 
 import httpx
 from fastapi import APIRouter, Depends, HTTPException, Query, Request
@@ -81,7 +81,6 @@ def create_router(ctx: "PluginContext") -> APIRouter:
     from ...legado_rule.net import fetch
     from ...models import MediaLibraryItem, MediaSourceRow
     from . import service as svc
-    from .adapters import MediaNotResolvable
     from .legacy_document import build_srcdoc
     from .source_service import import_sources, set_kind, source_dict, source_json
     from .tickets import make_ticket, verify_ticket

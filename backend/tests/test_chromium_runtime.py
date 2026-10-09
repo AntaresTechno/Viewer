@@ -2,12 +2,13 @@
 import io
 import zipfile
 from concurrent.futures import ThreadPoolExecutor
+from pathlib import Path
 
 import httpx
 import pytest
 
-from app.services import chromium_runtime as runtime
 from app.core.config import settings
+from app.services import chromium_runtime as runtime
 
 
 def archive_bytes(files):
@@ -47,6 +48,36 @@ def test_first_launch_downloads_once_and_reuses_complete_cache(downloads):
     assert (root / "chromium/Win_x64/1234567/chrome-win/resources.pak").read_bytes() == b"resources"
     assert runtime.chromium_path() == paths[0]
     assert len(state["requests"]) == 2
+
+
+def test_transient_cache_publish_lock_does_not_redownload(downloads, monkeypatch):
+    state, _root = downloads
+    original = Path.rename
+    attempts = []
+    def locked_once(path, target):
+        if path.name == "unpacked":
+            attempts.append(target)
+            if len(attempts) < 3:
+                raise PermissionError("temporary directory lock")
+        return original(path, target)
+    monkeypatch.setattr(Path, "rename", locked_once)
+    assert Path(runtime.chromium_path()).is_file()
+    assert len(attempts) >= 3
+    assert len(state["requests"]) == 2
+
+
+def test_permanent_publish_lock_still_fails_and_cleans_staging(downloads, monkeypatch):
+    _state, root = downloads
+    original = Path.rename
+    def locked(path, target):
+        if path.name == "unpacked":
+            raise PermissionError("permanent directory lock")
+        return original(path, target)
+    monkeypatch.setattr(Path, "rename", locked)
+    with pytest.raises(runtime.ChromiumInstallError, match="permanent directory lock"):
+        runtime.chromium_path()
+    assert not list(root.rglob(".complete"))
+    assert not list(root.rglob(".install-*"))
 
 
 @pytest.mark.parametrize("failure", ["network", "corrupt", "missing", "traversal"])

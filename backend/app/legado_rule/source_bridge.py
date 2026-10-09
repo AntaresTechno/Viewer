@@ -10,6 +10,8 @@ getLoginHeader/putLoginHeader/getVariable/put… 等可调方法），把 ``cook
 from __future__ import annotations
 
 import json
+import re
+import struct
 from typing import Any, Callable
 
 from . import source_state
@@ -570,24 +572,89 @@ class CacheBridge:
     ``TypeError``。TTL 与取值一起存，读取时判过期。
     """
 
-    def put(self, key: str, value: str, save_time: Any = 0) -> str:
+    def put(self, key: str, value: str, save_time: Any = 0) -> None:
         try:
             ttl = int(float(save_time or 0))
         except (TypeError, ValueError):
             ttl = 0
-        return source_state.cache_put(key, value, ttl)
+        text = str(value).lower() if isinstance(value, bool) else str(value)
+        self.putMemory(key, text)
+        source_state.cache_put(key, text, ttl)
 
-    def get(self, key: str) -> str:
-        return source_state.cache_get(key)
+    def putMemory(self, key: str, value: Any) -> None:
+        from .memory_cache import put
+        put(key, value)
+
+    def getFromMemory(self, key: str):
+        from .memory_cache import get
+        return get(key)
+
+    def deleteMemory(self, key: str) -> None:
+        from .memory_cache import delete
+        delete(key)
+
+    def get(self, key: str, only_disk: bool = False) -> str | None:
+        if not only_disk:
+            value = self.getFromMemory(key)
+            if isinstance(value, str):
+                return value
+        value = source_state.cache_get(key)
+        if value is not None and not only_disk:
+            self.putMemory(key, value)
+        return value
 
     def delete(self, key: str) -> None:
+        self.deleteMemory(key)
         source_state.cache_delete(key)
+        source_state.cache_delete(key, bucket="file_cache")
 
-    def putString(self, key: str, value: str, save_time: Any = 0) -> str:
+    def putString(self, key: str, value: str, save_time: Any = 0) -> None:
         return self.put(key, value, save_time)
 
-    def getString(self, key: str) -> str:
+    def getString(self, key: str) -> str | None:
         return self.get(key)
+
+    def _integer(self, key: str, bits: int) -> int | None:
+        value = self.getFromMemory(key)
+        if not isinstance(value, int) or isinstance(value, bool):
+            text = self.get(key, True)
+            if text is None or not re.fullmatch(r"[+-]?[0-9]+", text):
+                return None
+            value = int(text)
+        return value if -(1 << (bits - 1)) <= value < 1 << (bits - 1) else None
+
+    def getInt(self, key: str) -> int | None:
+        return self._integer(key, 32)
+
+    def getLong(self, key: str) -> int | None:
+        return self._integer(key, 64)
+
+    def getDouble(self, key: str) -> float | None:
+        value = self.getFromMemory(key)
+        if isinstance(value, float):
+            return value
+        text = self.get(key, True)
+        if text is None:
+            return None
+        try:
+            return float(text)
+        except ValueError:
+            return None
+
+    def getFloat(self, key: str) -> float | None:
+        value = self.getDouble(key)
+        if value is None:
+            return None
+        try:
+            return struct.unpack("!f", struct.pack("!f", value))[0]
+        except OverflowError:
+            return float("-inf") if value < 0 else float("inf")
+
+    def putFile(self, key: str, value: str, save_time: Any = 0) -> None:
+        source_state.cache_put(key, value, int(save_time or 0), bucket="file_cache")
+
+    def getFile(self, key: str) -> str | None:
+        return source_state.cache_get(key, bucket="file_cache")
 
 
 def bridges_for(

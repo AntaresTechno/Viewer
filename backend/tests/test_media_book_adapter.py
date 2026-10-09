@@ -7,9 +7,10 @@ from app.plugins.media.adapters import book as book_adapter
 
 @pytest.mark.asyncio
 async def test_custom_comic_rules_keep_distinct_book_and_chapter_variables(monkeypatch):
+    import json
+
     from app.legado_rule import web_book
     from app.legado_rule.net import StrResponse
-    import json
 
     async def fetch(request):
         assert request.spec().headers['X-Token'] == 'chapter-token'

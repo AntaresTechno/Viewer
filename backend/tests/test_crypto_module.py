@@ -19,13 +19,13 @@ from app.legado_rule.js_bridge import JavaBridge, eval_js
 from app.legado_rule.symmetric_crypto import (
     SymmetricCrypto,
     _key_algorithm_of,
+    asym_decrypt,
+    asym_encrypt,
+    asym_set_key,
     base64_to_bytes,
     coerce_bytes,
     create_asymmetric,
     create_sign,
-    asym_encrypt,
-    asym_decrypt,
-    asym_set_key,
     digest_base64,
     digest_hex,
     hmac_base64,
@@ -203,8 +203,8 @@ def test_key_algorithm_extraction():
 
 
 def test_rsa_sign_verify_cross_checked():
-    from Crypto.PublicKey import RSA
     from Crypto.Hash import SHA256
+    from Crypto.PublicKey import RSA
     from Crypto.Signature import pkcs1_15
 
     private_b64, public_b64 = _rsa_keypair_b64()
@@ -220,7 +220,6 @@ def test_rsa_sign_verify_cross_checked():
 
 
 def test_rsa_asymmetric_roundtrip_cross_checked():
-    from Crypto.PublicKey import RSA
     from Crypto.Cipher import PKCS1_v1_5
     from Crypto.PublicKey import RSA
 
