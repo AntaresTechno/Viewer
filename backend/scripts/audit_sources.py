@@ -12,12 +12,14 @@ import asyncio
 import hashlib
 import json
 import logging
+import os
 import re
 import sqlite3
 import subprocess
 import sys
 import threading
 import time
+import traceback
 from collections import Counter
 from concurrent.futures import ThreadPoolExecutor, as_completed
 from io import BytesIO
@@ -82,7 +84,54 @@ def classify(message):
 
 def failure(exc):
     return {"status": "fail", "failure": classify(exc), "exception": type(exc).__name__,
-            "error": re.sub(r'https?://[^\s]+', '[URL]', str(exc))[:500]}
+            "error": re.sub(r'https?://[^\s]+', '[URL]', str(exc))[:500],
+            "trace": [{"file": Path(frame.filename).name, "line": frame.lineno,
+                       "function": frame.name} for frame in traceback.extract_tb(exc.__traceback__)[-8:]]}
+
+
+def direct_browser_options(options, evidence):
+    """Disable Chromium's system, explicit, and command-line proxy settings."""
+    options = dict(options)
+    if options.pop("proxy", None):
+        evidence["browserProxyOptionsSuppressed"] += 1
+    args = list(options.get("args") or [])
+    args = [arg for arg in args if not str(arg).startswith(("--proxy-", "--no-proxy-server"))]
+    options["args"] = [*args, "--no-proxy-server"]
+    return options
+
+
+def install_direct_http():
+    """Process-local audit policy, including source-specified proxies.
+
+    Raw source JSON stays unchanged. All HTTPX clients in this isolated worker
+    receive the policy, including requests from ajax, jsLib, and file tools.
+    """
+    import httpx
+
+    evidence = {"mode": "direct", "environmentProxyVariablesRemoved": [],
+                "httpClientProxyOptionsSuppressed": 0, "browserProxyOptionsSuppressed": 0,
+                "httpTrustEnv": False, "chromiumNoProxyServer": True}
+    for name in list(os.environ):
+        if name.lower() in ("http_proxy", "https_proxy", "all_proxy", "no_proxy"):
+            evidence["environmentProxyVariablesRemoved"].append(name)
+            del os.environ[name]
+    for client in (httpx.Client, httpx.AsyncClient):
+        original = client.__init__
+
+        def direct_init(self, *args, _original=original, **kwargs):
+            proxy = kwargs.pop("proxy", None)
+            proxies = kwargs.pop("proxies", None)
+            if proxy or proxies:
+                evidence["httpClientProxyOptionsSuppressed"] += 1
+            # A custom mount/transport can hide a proxy. Fail visibly instead
+            # of claiming a direct audit when that route cannot be inspected.
+            if kwargs.get("mounts") or kwargs.get("transport") is not None:
+                raise RuntimeError("Direct audit forbids custom HTTP mounts/transports")
+            kwargs.update(trust_env=False, proxy=None)
+            _original(self, *args, **kwargs)
+
+        client.__init__ = direct_init
+    return evidence
 
 
 def snapshot(out, source_json=None):
@@ -114,11 +163,12 @@ def snapshot(out, source_json=None):
     return tasks
 
 
-def worker(out, key):
+def worker(out, key, no_proxy=False):
+    network = install_direct_http() if no_proxy else {"mode": "source-configured"}
     from app.services.legado_browser_host import configure_legado_host
     configure_legado_host()
-    from playwright.async_api import BrowserType as AsyncBrowserType
-    from playwright.sync_api import BrowserType
+    from playwright.async_api import Browser as AsyncBrowser, BrowserType as AsyncBrowserType
+    from playwright.sync_api import Browser, BrowserType
 
     from app.core.config import settings
     from app.legado_rule import file_tools, source_state, web_book
@@ -162,6 +212,7 @@ def worker(out, key):
               "name": task["source_name"], "enabled": bool(task["enabled"]),
               "kind": task.get("media_kind") or "text", "phase": "config", "status": "running",
               "stages": {}, "headlessLaunches": 0, "httpRequests": 0}
+    result["network"] = network
     result["startedAt"] = time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime())
     result["codeSha256"] = code_fingerprint()
 
@@ -180,6 +231,8 @@ def worker(out, key):
     def launch(self, *args, **kwargs):
         if kwargs.get("headless") is not True:
             raise AssertionError("Audit forbids headed browsers")
+        if no_proxy:
+            kwargs = direct_browser_options(kwargs, network)
         browser = launch_real(self, *args, **kwargs)
         result["headlessLaunches"] += 1
         emit()
@@ -195,6 +248,8 @@ def worker(out, key):
     async def launch_async(self, *args, **kwargs):
         if kwargs.get("headless") is not True:
             raise AssertionError("Audit forbids headed browsers")
+        if no_proxy:
+            kwargs = direct_browser_options(kwargs, network)
         browser = await launch_async_real(self, *args, **kwargs)
         result["headlessLaunches"] += 1
         emit()
@@ -202,6 +257,22 @@ def worker(out, key):
 
     AsyncBrowserType.launch = launch_async
     AsyncBrowserType.launch_persistent_context = AsyncBrowserType.connect_over_cdp = forbid
+    if no_proxy:
+        context_real = Browser.new_context
+        context_async_real = AsyncBrowser.new_context
+
+        def context(self, *args, **kwargs):
+            if kwargs.pop("proxy", None):
+                network["browserProxyOptionsSuppressed"] += 1
+            return context_real(self, *args, **kwargs)
+
+        async def context_async(self, *args, **kwargs):
+            if kwargs.pop("proxy", None):
+                network["browserProxyOptionsSuppressed"] += 1
+            return await context_async_real(self, *args, **kwargs)
+
+        Browser.new_context = context
+        AsyncBrowser.new_context = context_async
     source_browser.SourceBrowser.start = forbid
     real_fetch = web_book.fetch_str
 
@@ -393,12 +464,13 @@ def main():
     parser.add_argument("--keys", nargs="*")
     parser.add_argument("--worker")
     parser.add_argument("--sources", type=Path, help="Public BookSource JSON corpus; bypasses the production database")
+    parser.add_argument("--no-proxy", action="store_true", help="Force HTTP and Chromium direct connections, including source proxy options")
     args = parser.parse_args()
     out = args.out.resolve()
     out.mkdir(exist_ok=True, parents=True)
     logging.disable(logging.CRITICAL)
     if args.worker:
-        worker(out, args.worker)
+        worker(out, args.worker, args.no_proxy)
         return
     tasks = snapshot(out, args.sources)
     if args.keys:
@@ -410,7 +482,10 @@ def main():
         if path.exists():
             path.unlink()
         with (out / f"stderr-{key}.log").open("w", encoding="utf-8") as log:
-            proc = subprocess.Popen([sys.executable, str(Path(__file__).resolve()), "--out", str(out), "--worker", key], cwd=ROOT, stdout=log, stderr=log)
+            command = [sys.executable, str(Path(__file__).resolve()), "--out", str(out), "--worker", key]
+            if args.no_proxy:
+                command.append("--no-proxy")
+            proc = subprocess.Popen(command, cwd=ROOT, stdout=log, stderr=log)
             try:
                 proc.wait(timeout=args.budget)
             except subprocess.TimeoutExpired:
@@ -430,6 +505,7 @@ def main():
             results.append(result)
             print(json.dumps({"completed": len(results), "total": len(tasks), "key": result["key"], "status": result["status"]}), flush=True)
     summary = {"sourceCount": len(tasks), "workers": args.workers, "budgetSeconds": args.budget,
+               "networkMode": "direct" if args.no_proxy else "source-configured",
                "tocPageLimit": 2, "contentPageLimit": 2, "counts": dict(Counter(r["status"] for r in results)),
                "results": sorted(results, key=lambda r: (r["family"], r["id"]))}
     save(out / "summary.json", summary)
