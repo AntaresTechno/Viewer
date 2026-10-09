@@ -126,6 +126,28 @@ def worker(out, key):
     from app.services import source_browser
 
     task = next(t for t in json.loads((out / "snapshot.json").read_text(encoding="utf-8")) if t["key"] == key)
+    # Observe actual host bridge requests, rather than inferring coverage from
+    # class names mentioned in a source's jsLib. Audits run in their own process.
+    from app.legado_rule.java_runtime import JavaRuntime
+
+    bridge_calls = Counter()
+    bridge_errors = Counter()
+    original_dispatch = JavaRuntime.dispatch
+
+    def observed_dispatch(runtime, payload):
+        response = original_dispatch(runtime, payload)
+        request = json.loads(payload)
+        label = str(request.get("class")) + "." + (
+            "<init>" if request.get("action") == "construct" else str(request.get("method")))
+        with _WRITE_LOCK:
+            bridge_calls[label] += 1
+        failure = json.loads(response).get("error")
+        if failure:
+            with _WRITE_LOCK:
+                bridge_errors[label + ":" + failure["className"]] += 1
+        return response
+
+    JavaRuntime.dispatch = observed_dispatch
     source_state._STATE_PATH = out / f"guest-{key}.json"
     file_tools.FILES_ROOT = out / f"files-{key}"
     webview_service.state_dir = out / f"webview-{key}"
@@ -358,6 +380,8 @@ def worker(out, key):
         result["status"] = classify(exc)
     finally:
         asyncio.run(webview_service.shutdown())
+        result["javaBridge"] = {"backend": "python-quickjs", "jvm": False,
+                                "calls": dict(bridge_calls), "errors": dict(bridge_errors)}
         emit("done")
 
 

@@ -179,8 +179,10 @@ def test_real_sniffer_redirect_url_is_captured_before_navigation(real_browser, b
 
 def test_real_webview_retries_null_without_reloading(real_browser, browser_site):
     response = source_browser.render_webview(browser_site,
-        html='<html><body><script>window.calls=0;setTimeout(()=>window.ready="late",1300)</script></body></html>',
-        js='window.calls++; window.ready ? window.ready+":"+window.calls : null', cookie_jar=False)
+        html='<html><body><script>window.calls=0</script></body></html>',
+        # Force the first evaluation to return null, independent of browser startup
+        # time. Reloading the page would reset calls and never produce late:2.
+        js='window.calls++; window.calls === 1 ? null : "late:"+window.calls', cookie_jar=False)
     assert response.body == 'late:2'
 
 

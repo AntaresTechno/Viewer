@@ -1,5 +1,7 @@
 # Legado 引擎兼容性（2026-10-07）
 
+dev3 更新：Java 类调用已迁移到显式注册的 Python/QuickJS 桥，包含构造器和方法重载、会话对象句柄、数组引用及 Java 异常。无需 JVM，也不能加载任意 Java 类；已注册成员及实测边界见 [无 JVM 桥接报告](dev3无JVM桥接与书源实测-2026-10-09.md)。
+
 基准是本仓库 `legado-with-MD3-main` 中的 AnalyzeRule、AnalyzeUrl、WebBook、JsExtensions 和 BackstageWebView 源码。Viewer 采用 Python、QuickJS、lxml/jsonpath-ng 与 Chromium，实现对应规则契约；没有运行原版 Android 引擎，也没有取得全量等价认证。
 
 2026-10-09 更新：已移除站点降级适配和跨域会话复制，补齐 Java 原语、缓存、列表与 URL 对象契约，拆出显式浏览器宿主接口。当前实测结果、规范检查及未实现能力见 [最新审查报告](Legado兼容层审查与书源实测-2026-10-09.md)。下面保留 2026-10-07 的历史验证范围。

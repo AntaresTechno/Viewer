@@ -21,6 +21,7 @@
     (typeof globalThis !== "undefined" && globalThis) ||
     (typeof self !== "undefined" && self) ||
     this;
+  var String = G.String, Array = G.Array, Object = G.Object, JSON = G.JSON, Number = G.Number;
 
   function toObject(raw) {
     var o = raw;

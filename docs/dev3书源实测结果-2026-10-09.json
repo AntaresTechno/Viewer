@@ -1,0 +1,1014 @@
+{
+  "date": "2026-10-09",
+  "timezone": "Asia/Shanghai",
+  "branch": "dev3",
+  "baselineCommit": "56f4dfb",
+  "collection": {
+    "entry": "https://yckceo.vip/",
+    "site": "https://www.yckceo.com/",
+    "originalJsonObjectsUnmodified": true,
+    "provenance": [
+      {
+        "id": 7932,
+        "detail": "https://www.yckceo.com/yuedu/shuyuan/content/id/7932.html",
+        "download": "https://www.yckceo.com/yuedu/shuyuan/json/id/7932.json",
+        "sha256": "17f82b9ffdb21565d22dc047ae37433b9b239124e30937d0c6a897b0a2cece7b",
+        "auditKey": "book-1",
+        "name": "🌙 七猫聚合 · 小说·听书·短剧·漫剧  MD3版专用",
+        "sourceUrl": "https://api-bc.wtzw.com/#qimao-aggregate-md3",
+        "localSnapshotSha256": "f3a489140d5e592fe80488c64c3ea66dec38922753e15732668106dfa6bb9893",
+        "downloadBytesRetained": false,
+        "originalJsonObjectMatchesCorpus": true
+      },
+      {
+        "id": 7931,
+        "detail": "https://www.yckceo.com/yuedu/shuyuan/content/id/7931.html",
+        "download": "https://www.yckceo.com/yuedu/shuyuan/json/id/7931.json",
+        "sha256": "335fce04e1165a0f959dafb5bc3f1d6d67a8ac524949e078682471cbad8e459d",
+        "auditKey": "book-2",
+        "name": "纸间",
+        "sourceUrl": "https://www.zjread.cc",
+        "localSnapshotSha256": "fe4d8117e605b6898dbfb6969c8a9f4cd2680734ede3a3a918d3fbcf046d0502",
+        "downloadBytesRetained": false,
+        "originalJsonObjectMatchesCorpus": true
+      },
+      {
+        "id": 7929,
+        "detail": "https://www.yckceo.com/yuedu/shuyuan/content/id/7929.html",
+        "download": "https://www.yckceo.com/yuedu/shuyuan/json/id/7929.json",
+        "sha256": "fa4ed4ef5c77184c070ac85a5752bba4ca363194f2cdde16295cd94198ccffb4",
+        "auditKey": "book-3",
+        "name": "🌙 得奇小说",
+        "sourceUrl": "https://www.deqixss.com/",
+        "localSnapshotSha256": "14402572cdc015ee8debf8a0c49993a8411d04143a5a639074eb32a093329194",
+        "downloadBytesRetained": false,
+        "originalJsonObjectMatchesCorpus": true
+      },
+      {
+        "id": 7921,
+        "detail": "https://www.yckceo.com/yuedu/shuyuan/content/id/7921.html",
+        "download": "https://www.yckceo.com/yuedu/shuyuan/json/id/7921.json",
+        "sha256": "0bda6c084d4418a1f5cb8f7daeff896a6c787a7e9c81cbd53b5835b6a3b24883",
+        "auditKey": "book-4",
+        "name": "速读谷",
+        "sourceUrl": "https://www.suduguu.com/",
+        "localSnapshotSha256": "16cc6c581f5ece45c7136251c4f640ade703d3a53e74c37cb9f9718a1ce0348f",
+        "downloadBytesRetained": false,
+        "originalJsonObjectMatchesCorpus": true
+      },
+      {
+        "id": 7916,
+        "detail": "https://www.yckceo.com/yuedu/shuyuan/content/id/7916.html",
+        "download": "https://www.yckceo.com/yuedu/shuyuan/json/id/7916.json",
+        "sha256": "36b34ddb36cc7bfb1c4be0025760890d0270ff216b81508b4e2bb7034e8d312b",
+        "auditKey": "book-5",
+        "name": "小原文学网(搜索修复)",
+        "sourceUrl": "https://www.min-yuan.com",
+        "localSnapshotSha256": "ed483336617d7c4b73a1577734f5b335765086490bf74907882272c0185a0144",
+        "downloadBytesRetained": false,
+        "originalJsonObjectMatchesCorpus": true
+      },
+      {
+        "id": 7914,
+        "detail": "https://www.yckceo.com/yuedu/shuyuan/content/id/7914.html",
+        "download": "https://www.yckceo.com/yuedu/shuyuan/json/id/7914.json",
+        "sha256": "696ba084a817d2aa8f46a4ff46833df939bb8a83fcda2289a41a5d5154c9993d",
+        "auditKey": "book-6",
+        "name": "🄼黄金屋 -",
+        "sourceUrl": "https://www.huangjinwu.org/",
+        "localSnapshotSha256": "5aa185e29357c7d1da7540dfa1e6be6916d8d102fab52db374f1c97d7da1e3a5",
+        "downloadBytesRetained": false,
+        "originalJsonObjectMatchesCorpus": true
+      },
+      {
+        "id": 7895,
+        "detail": "https://www.yckceo.com/yuedu/shuyuan/content/id/7895.html",
+        "download": "https://www.yckceo.com/yuedu/shuyuan/json/id/7895.json",
+        "sha256": "67733aaa191f0d3394aa93fdf505e99296a359c841a19a9e0767ffb85b485144",
+        "auditKey": "book-7",
+        "name": "🌙 七猫小说 · API",
+        "sourceUrl": "https://api-bc.wtzw.com",
+        "localSnapshotSha256": "6b4cd018f467189cbc1e8d6c8cb6f96b915be78267d019308e62349285847b14",
+        "downloadBytesRetained": false,
+        "originalJsonObjectMatchesCorpus": true
+      },
+      {
+        "id": 7893,
+        "detail": "https://www.yckceo.com/yuedu/shuyuan/content/id/7893.html",
+        "download": "https://www.yckceo.com/yuedu/shuyuan/json/id/7893.json",
+        "sha256": "8a9d9e6b651fbecbd1f1cfa62da4c3e5dc76dcb606be100d8bb2e33e652ec351",
+        "auditKey": "book-8",
+        "name": "全本小说网",
+        "sourceUrl": "https://quanben.io",
+        "localSnapshotSha256": "1c641b5d3dab6fe96e8d803b6dbc4a10d03525d8dcaf59a9dd438bb4342dff0a",
+        "downloadBytesRetained": false,
+        "originalJsonObjectMatchesCorpus": true
+      },
+      {
+        "id": 7574,
+        "detail": "https://www.yckceo.com/yuedu/shuyuan/content/id/7574.html",
+        "download": "https://www.yckceo.com/yuedu/shuyuan/json/id/7574.json",
+        "sha256": "78e5b5a465d854749fe39bf6a599fac333faa74f70b45c77f31fe29d12b62c75",
+        "auditKey": "book-9",
+        "name": "🗨️ 轻之国度",
+        "sourceUrl": "https://api.lightnovel.fun",
+        "localSnapshotSha256": "a8bd2b71d1b3a98be098b2a54f12683577d1942fa700521acbf3a705fe9cffdd",
+        "downloadBytesRetained": false,
+        "originalJsonObjectMatchesCorpus": true
+      },
+      {
+        "id": 7877,
+        "detail": "https://www.yckceo.com/yuedu/shuyuan/content/id/7877.html",
+        "download": "https://www.yckceo.com/yuedu/shuyuan/json/id/7877.json",
+        "transport": "Codex in-app browser download link",
+        "sha256": "64d87ae3155d5ae233c702a289069a0c2cc88e399240f6a3da116ce2d1c47cb6",
+        "auditKey": "book-10",
+        "name": "可乐小说（使用webView环境）",
+        "sourceUrl": "https://www.kelexs.com/",
+        "localSnapshotSha256": "64d87ae3155d5ae233c702a289069a0c2cc88e399240f6a3da116ce2d1c47cb6",
+        "downloadBytesRetained": true,
+        "originalJsonObjectMatchesCorpus": true
+      }
+    ],
+    "notDownloaded": [
+      {
+        "id": 4925,
+        "reason": "Page/JSON transport failure; not counted as an engine failure"
+      },
+      {
+        "id": 7850,
+        "reason": "Page/JSON transport failure; not counted as an engine failure"
+      },
+      {
+        "id": 7860,
+        "reason": "Page/JSON transport failure; not counted as an engine failure"
+      }
+    ]
+  },
+  "codeFingerprint": {
+    "sha256": "982e9cdf1267c1bd00bc8bce206bc61cf58ffbc8fa6deeaa9c06adae1b443af5",
+    "scope": "backend/app/**/*.py and **/*.js, backend/requirements.txt, backend/scripts/audit_sources.py; ordered relative path, byte length and file bytes"
+  },
+  "validation": {
+    "backend": {
+      "name": "pytest",
+      "errors": "0",
+      "failures": "0",
+      "skipped": "1",
+      "tests": "621",
+      "time": "71.163",
+      "timestamp": "2026-10-09T09:07:34.967142+08:00",
+      "hostname": "Raku-Repo",
+      "passed": 620
+    },
+    "frontend": {
+      "unitPassed": 53,
+      "unitFailed": 0,
+      "typecheck": "pass",
+      "build": "pass"
+    },
+    "lint": {
+      "tool": "ruff",
+      "status": "pass",
+      "scope": "backend/app, backend/tests, backend/scripts"
+    },
+    "bridgeContractTests": 21,
+    "realChromiumTestsEnabled": true
+  },
+  "javaBridge": {
+    "backend": "python-quickjs",
+    "jvm": false,
+    "registeredEntries": 51,
+    "implementations": {
+      "python": 40,
+      "javascript": 11
+    },
+    "actualCalls": {
+      "java.security.MessageDigest.getInstance": 5584,
+      "java.lang.String.<init>": 537,
+      "java.lang.String.getBytes": 525,
+      "java.security.MessageDigest.digest": 5584,
+      "java.util.Base64.getEncoder": 240,
+      "java.util.Base64.Encoder.encodeToString": 240,
+      "java.util.Base64.getDecoder": 4,
+      "java.util.Base64.Decoder.decode": 4,
+      "javax.crypto.spec.SecretKeySpec.<init>": 98,
+      "java.util.Arrays.copyOfRange": 8,
+      "javax.crypto.spec.IvParameterSpec.<init>": 4,
+      "javax.crypto.Cipher.getInstance": 20,
+      "javax.crypto.Cipher.init": 20,
+      "javax.crypto.Cipher.doFinal": 20,
+      "java.lang.String.toString": 12,
+      "java.security.SecureRandom.<init>": 6,
+      "android.util.Base64.decode": 36,
+      "javax.crypto.Mac.getInstance": 76,
+      "javax.crypto.Mac.init": 76,
+      "javax.crypto.Mac.doFinal": 76,
+      "java.io.ByteArrayOutputStream.<init>": 172,
+      "java.io.ByteArrayOutputStream.write": 344,
+      "java.io.ByteArrayOutputStream.toByteArray": 172,
+      "java.security.SecureRandom.nextInt": 288,
+      "javax.crypto.spec.GCMParameterSpec.<init>": 16,
+      "android.util.Base64.encodeToString": 33,
+      "java.util.HashMap.<init>": 7,
+      "java.util.HashMap.put": 63,
+      "java.util.HashMap.toJSON": 7,
+      "java.nio.ByteBuffer.allocate": 68,
+      "java.nio.ByteBuffer.putInt": 68,
+      "java.nio.ByteBuffer.array": 68,
+      "org.jsoup.Jsoup.parse": 5,
+      "org.jsoup.nodes.Element.select": 5,
+      "org.jsoup.select.Elements.size": 115,
+      "org.jsoup.select.Elements.get": 111,
+      "org.jsoup.nodes.Element.text": 80,
+      "org.jsoup.nodes.Element.attr": 31,
+      "org.jsoup.select.Elements.forEach": 1
+    },
+    "errors": {}
+  },
+  "previousAttempt": {
+    "note": "Previous run on earlier code had a transient network failure; latest complete run retained separately.",
+    "result": {
+      "key": "book-3",
+      "id": 3,
+      "family": "book",
+      "name": "🌙 得奇小说",
+      "enabled": true,
+      "kind": "text",
+      "phase": "done",
+      "status": "network_error",
+      "stages": {
+        "catalog": {
+          "status": "unconfirmed",
+          "attempts": [
+            {
+              "method": "search",
+              "status": "fail",
+              "failure": "network_error",
+              "exception": "FetchError",
+              "error": "上游无法连接"
+            },
+            {
+              "method": "explore",
+              "status": "fail",
+              "failure": "network_error",
+              "exception": "FetchError",
+              "error": "上游无法连接"
+            }
+          ]
+        }
+      },
+      "headlessLaunches": 0,
+      "httpRequests": 2,
+      "startedAt": "2026-10-09T01:01:32Z",
+      "codeSha256": "f51a261e84c6175e98f27040cf79d4020c336f5be494c53a128b10ec4ef9327e",
+      "seconds": 30.7,
+      "lastHttpStatus": 0,
+      "javaBridge": {
+        "backend": "python-quickjs",
+        "jvm": false,
+        "calls": {},
+        "errors": {}
+      }
+    }
+  },
+  "sourceCount": 10,
+  "workers": 4,
+  "budgetSeconds": 120,
+  "tocPageLimit": 2,
+  "contentPageLimit": 2,
+  "counts": {
+    "readable": 7,
+    "upstream_rejected": 1,
+    "catalog_empty": 1,
+    "partially_readable": 1
+  },
+  "results": [
+    {
+      "key": "book-1",
+      "id": 1,
+      "family": "book",
+      "name": "🌙 七猫聚合 · 小说·听书·短剧·漫剧  MD3版专用",
+      "enabled": true,
+      "kind": "text",
+      "phase": "done",
+      "status": "readable",
+      "stages": {
+        "catalog": {
+          "status": "pass",
+          "attempts": [
+            {
+              "method": "search",
+              "keyword": "三国演义",
+              "count": 10
+            }
+          ]
+        },
+        "detail": {
+          "status": "pass"
+        },
+        "toc": {
+          "status": "pass",
+          "count": 120,
+          "unlocked": 120
+        },
+        "content": {
+          "status": "pass",
+          "verified": [
+            {
+              "index": 0,
+              "characters": 31374,
+              "sha256": "2f730c8731e0dccaa6f3755cac6366b49a4d573196cfedf4bfb7595f4a299379"
+            },
+            {
+              "index": 1,
+              "characters": 37778,
+              "sha256": "600b04f67457ef0114d288d81cb739da55f834b7de494e4c54ba489279481bcd"
+            }
+          ],
+          "attempts": [
+            {
+              "index": 0,
+              "characters": 31374,
+              "gate": false
+            },
+            {
+              "index": 1,
+              "characters": 37778,
+              "gate": false
+            }
+          ]
+        }
+      },
+      "headlessLaunches": 0,
+      "httpRequests": 5,
+      "startedAt": "2026-10-09T01:07:22Z",
+      "codeSha256": "982e9cdf1267c1bd00bc8bce206bc61cf58ffbc8fa6deeaa9c06adae1b443af5",
+      "seconds": 1.7,
+      "lastHttpStatus": 200,
+      "sample": "三国演义",
+      "javaBridge": {
+        "backend": "python-quickjs",
+        "jvm": false,
+        "calls": {
+          "java.security.MessageDigest.getInstance": 116,
+          "java.lang.String.<init>": 240,
+          "java.lang.String.getBytes": 238,
+          "java.security.MessageDigest.digest": 116,
+          "java.util.Base64.getEncoder": 120,
+          "java.util.Base64.Encoder.encodeToString": 120,
+          "java.util.Base64.getDecoder": 2,
+          "java.util.Base64.Decoder.decode": 2,
+          "javax.crypto.spec.SecretKeySpec.<init>": 2,
+          "java.util.Arrays.copyOfRange": 4,
+          "javax.crypto.spec.IvParameterSpec.<init>": 2,
+          "javax.crypto.Cipher.getInstance": 2,
+          "javax.crypto.Cipher.init": 2,
+          "javax.crypto.Cipher.doFinal": 2,
+          "java.lang.String.toString": 2
+        },
+        "errors": {}
+      }
+    },
+    {
+      "key": "book-2",
+      "id": 2,
+      "family": "book",
+      "name": "纸间",
+      "enabled": true,
+      "kind": "text",
+      "phase": "done",
+      "status": "readable",
+      "stages": {
+        "catalog": {
+          "status": "pass",
+          "attempts": [
+            {
+              "method": "search",
+              "keyword": "斗破",
+              "count": 22
+            }
+          ]
+        },
+        "detail": {
+          "status": "pass"
+        },
+        "toc": {
+          "status": "pass",
+          "count": 1681,
+          "unlocked": 1681
+        },
+        "content": {
+          "status": "pass",
+          "verified": [
+            {
+              "index": 0,
+              "characters": 508,
+              "sha256": "382f83dcdadaa00539ac844f745d9fb7efbbaf5f21d38bcec51581b7845e9081"
+            },
+            {
+              "index": 1,
+              "characters": 739,
+              "sha256": "cbb63e6419166e326aee46d7be5c87b5bc07ea25265c69a00794e37ad3a69842"
+            }
+          ],
+          "attempts": [
+            {
+              "index": 0,
+              "characters": 508,
+              "gate": false
+            },
+            {
+              "index": 1,
+              "characters": 739,
+              "gate": false
+            }
+          ]
+        }
+      },
+      "headlessLaunches": 0,
+      "httpRequests": 5,
+      "startedAt": "2026-10-09T01:07:22Z",
+      "codeSha256": "982e9cdf1267c1bd00bc8bce206bc61cf58ffbc8fa6deeaa9c06adae1b443af5",
+      "seconds": 6.3,
+      "lastHttpStatus": 200,
+      "sample": "斗破苍穹",
+      "javaBridge": {
+        "backend": "python-quickjs",
+        "jvm": false,
+        "calls": {
+          "java.security.SecureRandom.<init>": 6,
+          "android.util.Base64.decode": 36,
+          "java.lang.String.<init>": 153,
+          "java.lang.String.getBytes": 145,
+          "javax.crypto.Mac.getInstance": 76,
+          "javax.crypto.spec.SecretKeySpec.<init>": 94,
+          "javax.crypto.Mac.init": 76,
+          "javax.crypto.Mac.doFinal": 76,
+          "java.io.ByteArrayOutputStream.<init>": 172,
+          "java.io.ByteArrayOutputStream.write": 344,
+          "java.io.ByteArrayOutputStream.toByteArray": 172,
+          "java.security.SecureRandom.nextInt": 288,
+          "javax.crypto.Cipher.getInstance": 16,
+          "javax.crypto.spec.GCMParameterSpec.<init>": 16,
+          "javax.crypto.Cipher.init": 16,
+          "javax.crypto.Cipher.doFinal": 16,
+          "android.util.Base64.encodeToString": 33,
+          "java.security.MessageDigest.getInstance": 5448,
+          "java.security.MessageDigest.digest": 5448,
+          "java.lang.String.toString": 8,
+          "java.util.HashMap.<init>": 7,
+          "java.util.HashMap.put": 63,
+          "java.util.HashMap.toJSON": 7,
+          "java.nio.ByteBuffer.allocate": 68,
+          "java.nio.ByteBuffer.putInt": 68,
+          "java.nio.ByteBuffer.array": 68
+        },
+        "errors": {}
+      }
+    },
+    {
+      "key": "book-3",
+      "id": 3,
+      "family": "book",
+      "name": "🌙 得奇小说",
+      "enabled": true,
+      "kind": "text",
+      "phase": "done",
+      "status": "readable",
+      "stages": {
+        "catalog": {
+          "status": "pass",
+          "attempts": [
+            {
+              "method": "search",
+              "keyword": "三国演义",
+              "count": 0
+            },
+            {
+              "method": "explore",
+              "count": 30
+            }
+          ]
+        },
+        "detail": {
+          "status": "pass"
+        },
+        "toc": {
+          "status": "pass",
+          "count": 227,
+          "unlocked": 227
+        },
+        "content": {
+          "status": "pass",
+          "verified": [
+            {
+              "index": 0,
+              "characters": 2260,
+              "sha256": "197877045156b61587a03e98c4aa8457776263e84283983372a2a17d0dabe0e6"
+            },
+            {
+              "index": 1,
+              "characters": 2106,
+              "sha256": "2c4a01a02f3faf45211e35162dc2a9b7da06eb5e2a2ca4150a40b4c83518b37d"
+            }
+          ],
+          "attempts": [
+            {
+              "index": 0,
+              "characters": 2260,
+              "gate": false
+            },
+            {
+              "index": 1,
+              "characters": 2106,
+              "gate": false
+            }
+          ]
+        }
+      },
+      "headlessLaunches": 0,
+      "httpRequests": 6,
+      "startedAt": "2026-10-09T01:07:22Z",
+      "codeSha256": "982e9cdf1267c1bd00bc8bce206bc61cf58ffbc8fa6deeaa9c06adae1b443af5",
+      "seconds": 4.5,
+      "lastHttpStatus": 200,
+      "sample": "武道！",
+      "javaBridge": {
+        "backend": "python-quickjs",
+        "jvm": false,
+        "calls": {},
+        "errors": {}
+      }
+    },
+    {
+      "key": "book-4",
+      "id": 4,
+      "family": "book",
+      "name": "速读谷",
+      "enabled": true,
+      "kind": "text",
+      "phase": "done",
+      "status": "readable",
+      "stages": {
+        "catalog": {
+          "status": "pass",
+          "attempts": [
+            {
+              "method": "search",
+              "keyword": "没钱修什么仙",
+              "count": 1
+            }
+          ]
+        },
+        "detail": {
+          "status": "pass"
+        },
+        "toc": {
+          "status": "pass",
+          "count": 1064,
+          "unlocked": 1064
+        },
+        "content": {
+          "status": "pass",
+          "verified": [
+            {
+              "index": 0,
+              "characters": 6027,
+              "sha256": "b91afd415545cca521502f38710e17d50c2bfc622abc2da22a98c17fe6cc93aa"
+            },
+            {
+              "index": 1,
+              "characters": 4862,
+              "sha256": "343bed0fea746f425cca2434c1da04e04fc6b646e1e814f6a92774d2302322cf"
+            }
+          ],
+          "attempts": [
+            {
+              "index": 0,
+              "characters": 6027,
+              "gate": false
+            },
+            {
+              "index": 1,
+              "characters": 4862,
+              "gate": false
+            }
+          ]
+        }
+      },
+      "headlessLaunches": 0,
+      "httpRequests": 6,
+      "startedAt": "2026-10-09T01:07:22Z",
+      "codeSha256": "982e9cdf1267c1bd00bc8bce206bc61cf58ffbc8fa6deeaa9c06adae1b443af5",
+      "seconds": 6.2,
+      "lastHttpStatus": 200,
+      "sample": "没钱修什么仙？",
+      "javaBridge": {
+        "backend": "python-quickjs",
+        "jvm": false,
+        "calls": {
+          "org.jsoup.Jsoup.parse": 2,
+          "org.jsoup.nodes.Element.select": 2,
+          "org.jsoup.select.Elements.size": 82,
+          "org.jsoup.select.Elements.get": 80,
+          "org.jsoup.nodes.Element.text": 80
+        },
+        "errors": {}
+      }
+    },
+    {
+      "key": "book-5",
+      "id": 5,
+      "family": "book",
+      "name": "小原文学网(搜索修复)",
+      "enabled": true,
+      "kind": "text",
+      "phase": "done",
+      "status": "upstream_rejected",
+      "stages": {
+        "catalog": {
+          "status": "unconfirmed",
+          "attempts": [
+            {
+              "method": "search",
+              "status": "fail",
+              "failure": "upstream_rejected",
+              "exception": "FetchError",
+              "error": "上游 HTTP 403"
+            },
+            {
+              "method": "explore",
+              "status": "fail",
+              "failure": "upstream_rejected",
+              "exception": "FetchError",
+              "error": "上游 HTTP 403"
+            }
+          ]
+        }
+      },
+      "headlessLaunches": 0,
+      "httpRequests": 2,
+      "startedAt": "2026-10-09T01:07:25Z",
+      "codeSha256": "982e9cdf1267c1bd00bc8bce206bc61cf58ffbc8fa6deeaa9c06adae1b443af5",
+      "seconds": 1.8,
+      "lastHttpStatus": 403,
+      "javaBridge": {
+        "backend": "python-quickjs",
+        "jvm": false,
+        "calls": {},
+        "errors": {}
+      }
+    },
+    {
+      "key": "book-6",
+      "id": 6,
+      "family": "book",
+      "name": "🄼黄金屋 -",
+      "enabled": true,
+      "kind": "text",
+      "phase": "done",
+      "status": "catalog_empty",
+      "stages": {
+        "catalog": {
+          "status": "unconfirmed",
+          "attempts": [
+            {
+              "method": "search",
+              "keyword": "明克街",
+              "count": 0
+            },
+            {
+              "method": "explore",
+              "count": 0
+            }
+          ]
+        }
+      },
+      "headlessLaunches": 0,
+      "httpRequests": 2,
+      "startedAt": "2026-10-09T01:07:27Z",
+      "codeSha256": "982e9cdf1267c1bd00bc8bce206bc61cf58ffbc8fa6deeaa9c06adae1b443af5",
+      "seconds": 2.0,
+      "lastHttpStatus": 200,
+      "javaBridge": {
+        "backend": "python-quickjs",
+        "jvm": false,
+        "calls": {
+          "org.jsoup.Jsoup.parse": 2,
+          "org.jsoup.nodes.Element.select": 2,
+          "org.jsoup.select.Elements.size": 33,
+          "org.jsoup.select.Elements.get": 31,
+          "org.jsoup.nodes.Element.attr": 31
+        },
+        "errors": {}
+      }
+    },
+    {
+      "key": "book-7",
+      "id": 7,
+      "family": "book",
+      "name": "🌙 七猫小说 · API",
+      "enabled": true,
+      "kind": "text",
+      "phase": "done",
+      "status": "readable",
+      "stages": {
+        "catalog": {
+          "status": "pass",
+          "attempts": [
+            {
+              "method": "search",
+              "keyword": "三国演义",
+              "count": 10
+            }
+          ]
+        },
+        "detail": {
+          "status": "pass"
+        },
+        "toc": {
+          "status": "pass",
+          "count": 120,
+          "unlocked": 120
+        },
+        "content": {
+          "status": "pass",
+          "verified": [
+            {
+              "index": 0,
+              "characters": 5478,
+              "sha256": "99ecba28d0913cda941f86640219a8062fe2e97f1ab502ed3d468bc60a8db78f"
+            },
+            {
+              "index": 1,
+              "characters": 6411,
+              "sha256": "e33b9698bc5b4190facdb2514febaa886dffd75b524abfe707cd2c890b05c49b"
+            }
+          ],
+          "attempts": [
+            {
+              "index": 0,
+              "characters": 5478,
+              "gate": false
+            },
+            {
+              "index": 1,
+              "characters": 6411,
+              "gate": false
+            }
+          ]
+        }
+      },
+      "headlessLaunches": 0,
+      "httpRequests": 5,
+      "startedAt": "2026-10-09T01:07:28Z",
+      "codeSha256": "982e9cdf1267c1bd00bc8bce206bc61cf58ffbc8fa6deeaa9c06adae1b443af5",
+      "seconds": 1.3,
+      "lastHttpStatus": 200,
+      "sample": "三国演义",
+      "javaBridge": {
+        "backend": "python-quickjs",
+        "jvm": false,
+        "calls": {
+          "java.security.MessageDigest.getInstance": 20,
+          "java.lang.String.<init>": 144,
+          "java.lang.String.getBytes": 142,
+          "java.security.MessageDigest.digest": 20,
+          "java.util.Base64.getEncoder": 120,
+          "java.util.Base64.Encoder.encodeToString": 120,
+          "java.util.Base64.getDecoder": 2,
+          "java.util.Base64.Decoder.decode": 2,
+          "javax.crypto.spec.SecretKeySpec.<init>": 2,
+          "java.util.Arrays.copyOfRange": 4,
+          "javax.crypto.spec.IvParameterSpec.<init>": 2,
+          "javax.crypto.Cipher.getInstance": 2,
+          "javax.crypto.Cipher.init": 2,
+          "javax.crypto.Cipher.doFinal": 2,
+          "java.lang.String.toString": 2
+        },
+        "errors": {}
+      }
+    },
+    {
+      "key": "book-8",
+      "id": 8,
+      "family": "book",
+      "name": "全本小说网",
+      "enabled": true,
+      "kind": "text",
+      "phase": "done",
+      "status": "readable",
+      "stages": {
+        "catalog": {
+          "status": "pass",
+          "attempts": [
+            {
+              "method": "search",
+              "keyword": "三国演义",
+              "count": 22
+            }
+          ]
+        },
+        "detail": {
+          "status": "pass"
+        },
+        "toc": {
+          "status": "pass",
+          "count": 120,
+          "unlocked": 120
+        },
+        "content": {
+          "status": "pass",
+          "verified": [
+            {
+              "index": 0,
+              "characters": 4712,
+              "sha256": "e4945a29b64de0a24736ff034520a05dc1e5afe9226330c7773621e9529c4c91"
+            },
+            {
+              "index": 1,
+              "characters": 5753,
+              "sha256": "83e3eabf6ba085ae27abcd7d28766e6bd162c79d2e66c8236b7a399f8c7aba30"
+            }
+          ],
+          "attempts": [
+            {
+              "index": 0,
+              "characters": 4712,
+              "gate": false
+            },
+            {
+              "index": 1,
+              "characters": 5753,
+              "gate": false
+            }
+          ]
+        }
+      },
+      "headlessLaunches": 0,
+      "httpRequests": 5,
+      "startedAt": "2026-10-09T01:07:29Z",
+      "codeSha256": "982e9cdf1267c1bd00bc8bce206bc61cf58ffbc8fa6deeaa9c06adae1b443af5",
+      "seconds": 2.3,
+      "lastHttpStatus": 200,
+      "sample": "三国演义",
+      "javaBridge": {
+        "backend": "python-quickjs",
+        "jvm": false,
+        "calls": {},
+        "errors": {}
+      }
+    },
+    {
+      "key": "book-9",
+      "id": 9,
+      "family": "book",
+      "name": "🗨️ 轻之国度",
+      "enabled": true,
+      "kind": "text",
+      "phase": "done",
+      "status": "readable",
+      "stages": {
+        "catalog": {
+          "status": "pass",
+          "attempts": [
+            {
+              "method": "search",
+              "keyword": "三国演义",
+              "count": 0
+            },
+            {
+              "method": "explore",
+              "count": 20
+            }
+          ]
+        },
+        "detail": {
+          "status": "pass"
+        },
+        "toc": {
+          "status": "pass",
+          "count": 34,
+          "unlocked": 32
+        },
+        "content": {
+          "status": "pass",
+          "verified": [
+            {
+              "index": 1,
+              "characters": 727,
+              "sha256": "72c3f66695210006b3aaa7ed0d1d399eae8bc21ac8a8cd8d4a7b9a54f7f534fa"
+            },
+            {
+              "index": 2,
+              "characters": 858,
+              "sha256": "3e2bef3bea3fa39530a240913aa8ff3fd286bda7209039cb567a5268b6a92f3a"
+            }
+          ],
+          "attempts": [
+            {
+              "index": 1,
+              "characters": 727,
+              "gate": false
+            },
+            {
+              "index": 2,
+              "characters": 858,
+              "gate": false
+            }
+          ]
+        }
+      },
+      "headlessLaunches": 0,
+      "httpRequests": 6,
+      "startedAt": "2026-10-09T01:07:29Z",
+      "codeSha256": "982e9cdf1267c1bd00bc8bce206bc61cf58ffbc8fa6deeaa9c06adae1b443af5",
+      "seconds": 25.7,
+      "lastHttpStatus": 200,
+      "sample": "即使存在魔法或异能，能不能成为主人公也是另一回事（明明只是存在魔法与异能世界里的路人角色，暗地里却被当做黑幕的故事）",
+      "javaBridge": {
+        "backend": "python-quickjs",
+        "jvm": false,
+        "calls": {},
+        "errors": {}
+      }
+    },
+    {
+      "key": "book-10",
+      "id": 10,
+      "family": "book",
+      "name": "可乐小说（使用webView环境）",
+      "enabled": true,
+      "kind": "text",
+      "phase": "done",
+      "status": "partially_readable",
+      "stages": {
+        "catalog": {
+          "status": "pass",
+          "attempts": [
+            {
+              "method": "search",
+              "status": "fail",
+              "failure": "rule_or_execution_error",
+              "exception": "RuleJSError",
+              "error": "JS 执行出错: Error: 签名失败：WebView环境指纹校验不通过\n    at <eval> (<input>:142)\n    at <eval> (<input>)\n"
+            },
+            {
+              "method": "explore",
+              "count": 20
+            }
+          ]
+        },
+        "detail": {
+          "status": "pass"
+        },
+        "toc": {
+          "status": "pass",
+          "count": 201,
+          "unlocked": 201
+        },
+        "content": {
+          "status": "unconfirmed",
+          "verified": [
+            {
+              "index": 1,
+              "characters": 2791,
+              "sha256": "72aecc8f36e16d17e79ee9b6767c7a255185bf1eb22fe76597717d74b5eff1c8"
+            }
+          ],
+          "attempts": [
+            {
+              "status": "fail",
+              "failure": "empty_content",
+              "exception": "RuleError",
+              "error": "内容为空"
+            },
+            {
+              "index": 1,
+              "characters": 2791,
+              "gate": false
+            }
+          ]
+        }
+      },
+      "headlessLaunches": 1,
+      "httpRequests": 8,
+      "startedAt": "2026-10-09T01:07:29Z",
+      "codeSha256": "982e9cdf1267c1bd00bc8bce206bc61cf58ffbc8fa6deeaa9c06adae1b443af5",
+      "seconds": 8.4,
+      "lastHttpStatus": 200,
+      "sample": "星轨凌夜：裂隙行者",
+      "javaBridge": {
+        "backend": "python-quickjs",
+        "jvm": false,
+        "calls": {
+          "org.jsoup.Jsoup.parse": 1,
+          "org.jsoup.nodes.Element.select": 1,
+          "org.jsoup.select.Elements.forEach": 1
+        },
+        "errors": {}
+      }
+    }
+  ]
+}

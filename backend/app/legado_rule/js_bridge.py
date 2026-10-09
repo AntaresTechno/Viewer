@@ -1,10 +1,9 @@
 """QuickJS integration for legado rules.
 
-QuickJS is the single supported JavaScript runtime. The ``java`` object mirrors
-the commonly used subset of legado's JsExtensions that is available to rule
-scripts, and a Rhino compatibility prelude (``rhino_compat.js``) supplies
-``JavaImporter`` / ``Packages`` / ``importClass`` / ``importPackage`` so
-Android-style book sources (e.g. 番茄小说) can run without a second JS backend.
+QuickJS is the single JavaScript runtime. The ``java`` object exposes Legado
+tools; java_runtime registers supported Java classes through an explicit
+Python/JS calling convention. No JVM, Python reflection or class auto-loading
+is exposed to source scripts. Third-party facades use registered JS adapters.
 """
 from __future__ import annotations
 
@@ -12,6 +11,7 @@ import base64
 import hashlib
 import importlib
 import json
+import math
 import re
 import threading
 import time
@@ -37,7 +37,7 @@ _RHINO_COMPAT = (_HERE / "rhino_compat.js").read_text(encoding="utf-8")
 # 传标量，这里在 JS 侧把 JSON 串还原成带 `.body()` / `.raw().request().url()` /
 # `.get(k)` 的对象，书源才不用改。须在 rhino_compat 之后、jsLib 之前注入。
 _LEGADO_OBJECTS = (_HERE / "legado_objects.js").read_text(encoding="utf-8")
-_JAVA_COMPAT = (_HERE / "java_compat.js").read_text(encoding="utf-8")
+_JAVA_RUNTIME = (_HERE / "java_runtime.js").read_text(encoding="utf-8")
 
 # java.base64DecodeToByteArray 的 JS 侧实现（覆盖 Python 桥）。
 # 番茄书源的 device_register 用 `okhttpPost(url, java.base64DecodeToByteArray(b64), h)`
@@ -122,62 +122,20 @@ def list_engines() -> dict:
     }
 
 
-def js_unwrap(val: Any) -> Any:
-    """Normalize quickjs return values into plain Python data.
-
-    quickjs 对 JS 对象/数组返回 ``_quickjs.Object``，其上 ``.json`` 是**方法**
-    （``obj.json()`` → JSON 字符串）；对基本类型（int/str/bool/float）直接返回
-    Python 基本类型，不会走到这里。
-    """
-    if val is None or isinstance(val, (str, int, float, bool, bytes)):
-        return val
-    js = getattr(val, "json", None)
-    if callable(js):
-        try:
-            return json.loads(js())
-        except Exception:  # noqa: BLE001
-            return str(val)
-    if isinstance(js, str):
-        try:
-            return json.loads(js)
-        except Exception:  # noqa: BLE001
-            pass
-    return val
-
-
-def _unwrap_arg(a: Any) -> Any:
-    """把 JS 传给 Python 回调的单个实参归一化：Sc再转字符串/数字，对象/数组转 dict/list。"""
-    if a is None or isinstance(a, (str, int, float, bool, bytes)):
-        return a
-    js = getattr(a, "json", None)
-    if callable(js):
-        try:
-            return json.loads(js())
-        except Exception:  # noqa: BLE001
-            return a
-    if isinstance(js, str):
-        try:
-            return json.loads(js)
-        except Exception:  # noqa: BLE001
-            pass
-    return a
-
-
-def _js_args_unwrapped(fn: Callable[..., Any]) -> Callable[..., Any]:
-    """包装 Python 桥方法：把 quickjs 传入的 JS 对象/数组实参转成 dict/list。"""
-    def _inner(*args: Any) -> Any:
-        return fn(*[_unwrap_arg(a) for a in args])
-    return _inner
-
-
 def _quickjs_callback(fn: Callable[..., Any]) -> Callable[..., str]:
-    """Transport host exceptions so source JS can catch and recover normally."""
-    call = _js_args_unwrapped(fn)
-    def callback(*args: Any) -> str:
+    """Receive JSON prepared by JS, never serialize live JS objects in Python.
+
+    Calling QuickJS Object.json() inside a host callback can evaluate toJSON
+    methods which enter another host callback and abort the native runtime.
+    """
+    def callback(payload: str) -> str:
         try:
-            return json.dumps({"value": _to_jsonable(call(*args))}, ensure_ascii=False)
+            args = json.loads(payload)
+            if not isinstance(args, list):
+                raise ValueError("Host arguments must be an array")
+            return json.dumps({"value": _to_jsonable(fn(*args))}, ensure_ascii=True)
         except Exception as exc:  # Host failures must be thrown on the JS side.
-            return json.dumps({"error": str(exc), "name": type(exc).__name__})
+            return json.dumps({"error": str(exc), "name": type(exc).__name__}, ensure_ascii=True)
     return callback
 
 
@@ -719,16 +677,6 @@ class JavaBridge:
         from .symmetric_crypto import coerce_bytes
 
         return base64.b64encode(coerce_bytes(value)).decode("ascii")
-
-    def _javaPrimitive(self, operation: str, parameters: str) -> str:
-        from .java_primitives import invoke
-
-        # Python exceptions escaping a QuickJS callback leave its C error flag
-        # set even if JS catches the error. Transport errors and throw in JS.
-        try:
-            return json.dumps({"value": invoke(operation, json.loads(parameters))})
-        except (ValueError, TypeError, KeyError, OverflowError) as exc:
-            return json.dumps({"error": str(exc)})
 
     def base64Decode(self, s) -> str:
         raw = str(s).strip()
@@ -1845,10 +1793,15 @@ class JsEvaluator:
         ctx = quickjs.Context()
         ctx.set_memory_limit(128 * 1024 * 1024)
         ctx.set_max_stack_size(1024 * 1024)
+        from .java_runtime import JavaRuntime
+
+        self.java_runtime = JavaRuntime()
+        ctx.add_callable("__py_java_dispatch", self.java_runtime.dispatch)
         # Embedded page scripts often use window as the global namespace.
         # This alias exposes JS globals only; DOM APIs still require @webjs.
         lines: list[str] = ["var java = {}; var window = globalThis; var self = globalThis;",
-            "function __hostCall(fn,args){var r=JSON.parse(fn.apply(null,args));"
+            "function __hostCall(fn,args){var payload=JSON.stringify(args,function(k,v){"
+            "return typeof __javaToHost==='function'?__javaToHost(v):v;});var r=JSON.parse(fn(payload));"
             "if(r.error!==undefined){var e=new Error(r.error);e.name=r.name;throw e;}return r.value;}"]
         for name in self._ns_methods(self.bridge):
             fn = getattr(self.bridge, name, None)
@@ -1895,7 +1848,8 @@ class JsEvaluator:
         # LEAK_HELPER_JS 供 normalize_eval_leak 改写后的 eval 调用使用。
         lines.append(_RHINO_COMPAT)
         lines.append(_LEGADO_OBJECTS)
-        lines.append(_JAVA_COMPAT)
+        lines.append(_JAVA_RUNTIME)
+        lines.append("__installJavaRuntime(" + json.dumps(self.java_runtime.manifest()) + ");")
         lines.append(LEAK_HELPER_JS)
         lines.append(_B64_BYTES_JS)
         for k, v in bindings.items():
@@ -1982,12 +1936,19 @@ class JsEvaluator:
             # Give each rule its own lexical declarations while preserving var
             # and global assignments in the shared runtime. Repeated list-field
             # rules commonly declare the same let/const names.
-            result = js_unwrap(self._quickjs_ctx.eval("eval(" + json.dumps(code) + ")"))
+            envelope = json.loads(self._quickjs_ctx.eval("__javaRuleResult(eval(" + json.dumps(code) + "))"))
+            result = envelope.get("value")
+            if envelope["type"] == "number":
+                result = float(result)
+            elif envelope["type"] == "bigint":
+                result = int(result)
+            elif envelope["type"] == "numberSpecial":
+                result = float(result.lower())
         except JsUnavailableError:
             raise
         except Exception as exc:  # noqa: BLE001
             raise RuleJSError(f"JS 执行出错: {exc}") from exc
-        if isinstance(result, float) and result == int(result) \
+        if isinstance(result, float) and math.isfinite(result) and result == int(result) \
                 and abs(result) < 1e15:
             return str(int(result))
         return result

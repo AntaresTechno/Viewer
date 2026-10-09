@@ -41,6 +41,8 @@ Viewer 由四个主要层次组成：
 
 Legado 浏览器能力使用 `legado_rule/browser_host.py` 的显式协议。应用启动通过 `services/legado_browser_host.configure_legado_host()` 装配 Viewer 实现；独立 worker 也需要装配。规则层不再直接导入浏览器服务或 WebView 插件。Java 原语模块不依赖网站和数据库；网络、状态、文件仍依赖应用配置，这些剩余耦合见 [兼容层审查](Legado兼容层审查与书源实测-2026-10-09.md)。
 
+Java 类入口由 `java_runtime.js` 和 `java_runtime.py` 统一分派，`java_classes.py` 注册纯计算实现；每个 `JsEvaluator` 拥有独立对象、数组和类句柄。OkHttp/Jsoup 通过显式 JS 适配器调用已有宿主。桥接只接受注册的构造器、方法和字段，不公开 Python 反射，不加载 JVM 或任意 Java 类。接口、实际书源调用和语义限制见 [dev3 桥接报告](dev3无JVM桥接与书源实测-2026-10-09.md)。
+
 ## 前端结构
 
 Vue Router 提供书架、首页、搜索、发现、订阅、本地库、媒体、阅读器和管理页面。Pinia 保存认证与主题等跨页面状态；Axios 客户端统一使用 `/api` 并添加 Bearer Token。
