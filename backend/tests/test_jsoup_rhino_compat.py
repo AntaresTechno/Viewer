@@ -50,7 +50,7 @@ def test_jsoup_result_fragment_can_replace_analyze_rule_content():
     analyzer = AnalyzeRule(source=source)
     analyzer.set_content('<meta property="og:novel:book_name" content="测试书">')
     items = analyzer.get_element("@js:" + rule)
-    assert items and "测试书" in str(items[0])
+    assert items and items[0].tag == "li" and "测试书" in items[0].text_content()
 
 
 def test_lxml_result_keeps_jsoup_element_api_for_bilinovel_fields():

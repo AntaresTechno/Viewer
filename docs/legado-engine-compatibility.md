@@ -1,5 +1,7 @@
 # Legado 引擎兼容性（2026-10-07）
 
+2026-10-09 继续完善：新增 RSA KeyFactory/Signature 与密钥规范、Android TextUtils 常用成员，以及共享 Jsoup DOM、嵌套选择器、节点类型传递和目录排序契约；修复时间毫秒与请求选项解析。`startBrowser/startBrowserAwait` 已接到显式宿主验证接口，默认宿主仍要求人工登录，尚未提供完整交互式验证窗口。同一批 200 个原始书源及 yckceo 10 源的最终复测、已实现 API 和剩余边界见 [兼容层完善报告](兼容层完善与200书源复测-2026-10-09.md)。下面历史测试结果不覆盖本次新增能力。
+
 dev3 更新：Java 类调用已迁移到显式注册的 Python/QuickJS 桥，包含构造器和方法重载、会话对象句柄、数组引用及 Java 异常。无需 JVM，也不能加载任意 Java 类；已注册成员及实测边界见 [无 JVM 桥接报告](dev3无JVM桥接与书源实测-2026-10-09.md)。
 
 基准是本仓库 `legado-with-MD3-main` 中的 AnalyzeRule、AnalyzeUrl、WebBook、JsExtensions 和 BackstageWebView 源码。Viewer 采用 Python、QuickJS、lxml/jsonpath-ng 与 Chromium，实现对应规则契约；没有运行原版 Android 引擎，也没有取得全量等价认证。

@@ -139,6 +139,14 @@ def register_classes(rt):
     register_collections(rt)
     register_streams(rt)
     register_crypto(rt)
+    from .java_security import register_security
+
+    register_security(rt)
+    rt.register(JavaClass("android.text.TextUtils", statics={
+        "isEmpty": [ov("String", lambda r, value: value is None or len(utf16(value)) == 0)],
+        "equals": [ov("String String", lambda r, a, b: a == b)],
+        "getTrimmedLength": [ov("String", lambda r, value: len(utf16(require(value).strip(''.join(chr(i) for i in range(33))))))],
+    }))
     register_buffers(rt)
     register_encodings(rt)
     register_hutool(rt)

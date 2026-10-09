@@ -121,6 +121,9 @@
       code: function () {
         return code;
       },
+      statusCode: function () {
+        return code;
+      },
       message: function () {
         return message;
       },
@@ -140,6 +143,9 @@
         return url;
       },
       code: function () {
+        return code;
+      },
+      statusCode: function () {
         return code;
       },
       message: function () {
@@ -376,6 +382,10 @@
     }
 
     var _post = java.post;
+    if (java.startBrowserAwait) {
+      var _startBrowserAwait = java.startBrowserAwait;
+      java.startBrowserAwait = function () {return mkResponse(_startBrowserAwait.apply(java,arguments));};
+    }
     java.post = function () {
       return mkResponse(_post ? _post.apply(java, arguments) : {});
     };

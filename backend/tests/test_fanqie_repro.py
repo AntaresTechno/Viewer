@@ -259,10 +259,10 @@ def test_timeformat_utc_takes_milliseconds(engine):
 
 
 @all_engines
-def test_timeformat_accepts_seconds_too(engine):
+def test_timeformat_small_values_are_also_milliseconds(engine):
     ev = evaluator(engine)
     out = ev.eval("java.timeFormat(1700000000);")
-    assert "2023" in str(out), f"got {out!r}"
+    assert "1970" in str(out), f"got {out!r}"
 
 
 @all_engines

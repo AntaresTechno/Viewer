@@ -284,6 +284,12 @@ class BookBridge:
     def getOrigin(self) -> str:
         return str(self._book.get("origin") or "")
 
+    def setReverseToc(self, reverse: bool) -> None:
+        self._book["reverseToc"] = bool(reverse)
+
+    def getReverseToc(self) -> bool:
+        return bool(self._book.get("reverseToc", False))
+
     def getGroup(self) -> int:
         try:
             return int(self._book.get("group") or 0)

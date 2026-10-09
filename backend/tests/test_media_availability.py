@@ -65,9 +65,11 @@ def test_jsoup_collections_support_lazy_image_attribute_mutation():
     ar = AnalyzeRule(source={})
     ar.set_content('<div class="pages"><img data-original="https://cdn.test/1.jpg"><img data-original="https://cdn.test/2.jpg"></div>')
     result = ar.get_string("@js:const imgs=java.getElements('.pages img'); imgs.forEach(e=>e.attr('src',e.attr('data-original'))); imgs")
-    images = json.loads(result)
-    assert 'src="https://cdn.test/1.jpg"' in images[0]
-    assert 'src="https://cdn.test/2.jpg"' in images[1]
+    from app.legado_rule.analyzer_css import parse_doc
+
+    assert parse_doc(result).xpath('//img/@src') == [
+        'https://cdn.test/1.jpg', 'https://cdn.test/2.jpg',
+    ]
 
 
 @pytest.mark.asyncio

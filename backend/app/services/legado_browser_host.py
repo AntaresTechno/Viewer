@@ -5,6 +5,13 @@ from ..legado_rule.net import StrResponse
 
 
 class ViewerBrowserHost:
+    def request_verification(self, url, title, *, source, html=None, wait=False, refetch=True):
+        from ..legado_rule.exceptions import RuleError
+
+        # Background source rules cannot complete human verification. Keep this
+        # an explicit host capability request rather than a successful no-op.
+        raise RuleError("需要书源登录验证，请在书源登录入口完成验证: " + title)
+
     def enabled(self) -> bool:
         from ..plugins.registry import plugin_enabled
         return plugin_enabled("webview")

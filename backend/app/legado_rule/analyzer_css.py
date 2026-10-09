@@ -30,7 +30,10 @@ def parse_doc(doc: Any):
     """Parse HTML/XML text into an lxml container element (idempotent)."""
     if isinstance(doc, _ELEMENT):
         return doc
-    text = doc if isinstance(doc, str) else str(doc)
+    if isinstance(doc, HtmlElements):
+        text = "\n".join(_outer_html(item) for item in doc)
+    else:
+        text = doc if isinstance(doc, str) else str(doc)
     if not text.strip():
         return etree.Element("div")
 

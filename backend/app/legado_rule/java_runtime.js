@@ -208,6 +208,7 @@
     "okhttp3.Call.execute":"okhttp3.Response", "okhttp3.Response.body":"okhttp3.ResponseBody",
     "org.jsoup.Jsoup.parse":"org.jsoup.nodes.Element",
     "org.jsoup.nodes.Element.select":"org.jsoup.select.Elements", "org.jsoup.nodes.Element.children":"org.jsoup.select.Elements",
+    "org.jsoup.nodes.Element.parent":"org.jsoup.nodes.Element", "org.jsoup.select.Elements.toArray":"org.jsoup.nodes.Element[]",
     "org.jsoup.select.Elements.get":"org.jsoup.nodes.Element", "org.jsoup.select.Elements.first":"org.jsoup.nodes.Element",
     "org.jsoup.select.Elements.last":"org.jsoup.nodes.Element"
   };
@@ -221,12 +222,24 @@
       };
       if (key === "equals" && !(key in target)) return function (other) { return proxy === other; };
       var member = target[key];
-      if (typeof member !== "function") return member;
+      if (typeof member !== "function") return name === "org.jsoup.select.Elements" && typeof key === "string" && /^\d+$/.test(key) ? wrapLocal("org.jsoup.nodes.Element", member) : member;
       if (!functions.has(key)) functions.set(key, function () {
         if (typeof key === "string") observeAdapter(name, key);
-        var out = member.apply(target, Array.from(arguments, unwrapLocal));
+        var args = Array.from(arguments, unwrapLocal);
+        if (name === "org.jsoup.select.Elements" && typeof args[0] === "function") {
+          var callback = args[0];
+          args[0] = function () {
+            return callback.apply(this, Array.from(arguments, function (item) {
+              if (item && typeof item === "object" && item.__jsoupNodeId)
+                return wrapLocal("org.jsoup.nodes.Element", item);
+              return item === target ? proxy : item;
+            }));
+          };
+        }
+        var out = member.apply(target, args);
         if (out === target) return proxy;
         var returnType = localReturnTypes[name + "." + key];
+        if (returnType === "org.jsoup.nodes.Element[]") return out.map(function (item) {return wrapLocal("org.jsoup.nodes.Element",item);});
         return returnType ? wrapLocal(returnType, out) : out;
       });
       return functions.get(key);
@@ -353,6 +366,17 @@
       return value;
     };
     G.__javaRuleResult = function (value) {
+      function localRef(item) {
+        return item && (localRefs.get(item) || localRefs.get(localObjects.get(item)));
+      }
+      var ref = localRef(value);
+      if (ref && ref.name === "org.jsoup.nodes.Element")
+        return JSON.stringify({type:"htmlElement",value:ref.value.__jsoupNodeId});
+      if (ref && ref.name === "org.jsoup.select.Elements")
+        return JSON.stringify({type:"htmlElements",value:ref.value.__jsoupNodeIds});
+      if (Array.isArray(value) && value.length && value.every(function (item) {
+        var element = localRef(item); return element && element.name === "org.jsoup.nodes.Element";
+      })) return JSON.stringify({type:"htmlElements",value:value.map(function (item) {return localRef(item).value.__jsoupNodeId;})});
       var type = typeof value;
       if (type === "undefined" || type === "function" || type === "symbol") return '{"type":"null","value":null}';
       if (type === "bigint") value = String(value);

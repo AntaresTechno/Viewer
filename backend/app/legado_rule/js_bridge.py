@@ -32,6 +32,7 @@ from .rhino_dialect import (
 # `JavaImporter is not defined`。
 _HERE = Path(__file__).resolve().parent
 _RHINO_COMPAT = (_HERE / "rhino_compat.js").read_text(encoding="utf-8")
+_JSOUP_OBJECTS = (_HERE / "jsoup_objects.js").read_text(encoding="utf-8")
 
 # legado 响应/MAP 对象外形（StrResponse / java.util.Map）。Python 桥只能跨边界
 # 传标量，这里在 JS 侧把 JSON 串还原成带 `.body()` / `.raw().request().url()` /
@@ -242,6 +243,13 @@ class JavaBridge:
             url = str(base_url) if base_url not in (None, "") else None
             self._owner.set_content(content, url)
         return str(content or "")
+
+    def jsoupDom(self, operation: str, args: list) -> Any:
+        from .jsoup_dom import JsoupDom
+
+        if not hasattr(self, "_jsoup_dom"):
+            self._jsoup_dom = JsoupDom()
+        return self._jsoup_dom.invoke(operation, args)
 
     def jsoup(self, markup: Any, operation: Any, argument: Any = "") -> Any:
         """Small ``org.jsoup.Jsoup`` bridge used by Rhino-style source JS.
@@ -1336,8 +1344,10 @@ class JavaBridge:
         （毫秒值直接喂 localtime 会抛 OSError: Invalid argument）。
         """
         if isinstance(format_, (int, float)) and not isinstance(format_, bool):
-            format_, tms = "yyyy/MM/dd HH:mm", format_
-        t = time.time() if tms in (None, "") else _as_seconds(tms)
+            t = float(format_) / 1000
+            format_ = "yyyy/MM/dd HH:mm"
+        else:
+            t = time.time() if tms in (None, "") else _as_seconds(tms)
         return self._strftime(t, format_, utc=False)
 
     def timeFormatNS(self, tns=None, format_="yyyy-MM-dd HH:mm") -> str:
@@ -1348,16 +1358,13 @@ class JavaBridge:
                       sh: Any = 0) -> str:
         """legado ``timeFormatUTC(time: Long, format: String, sh: Int)``。
 
-        ``sh`` 是 SimpleTimeZone 的小时偏移（番茄书源传 8）。参数是「毫秒在前」。
+        ``sh`` 是 SimpleTimeZone 的原始偏移，单位毫秒。时间也以毫秒传入。
         """
         if isinstance(format_, (int, float)) and not isinstance(format_, bool):
             # 兼容 timeFormatUTC(format, tms) 这类反序写法
             format_, tms = tms, format_
-        t = time.time() if tms in (None, "") else _as_seconds(tms)
-        try:
-            t += float(sh or 0) * 3600
-        except (TypeError, ValueError):
-            pass
+        t = time.time() if tms in (None, "") else float(tms) / 1000
+        t += float(sh or 0) / 1000
         return self._strftime(t, format_, utc=True)
 
     @staticmethod
@@ -1367,8 +1374,27 @@ class JavaBridge:
             .replace("yyyy", "%Y").replace("MM", "%m").replace("dd", "%d")
             .replace("HH", "%H").replace("mm", "%M").replace("ss", "%S")
         )
-        tm = time.gmtime(t) if utc else time.localtime(t)
-        return time.strftime(fmt, tm)
+        # Windows C time functions reject some pre-epoch timestamps. Date
+        # arithmetic also avoids guessing milliseconds from magnitude.
+        from datetime import datetime, timedelta, timezone
+
+        epoch = datetime(1970, 1, 1, tzinfo=timezone.utc)
+        year_shift = 0
+        try:
+            dt = epoch + timedelta(seconds=t)
+        except OverflowError:
+            # java.util.Date permits years beyond datetime's 1..9999 range.
+            # Gregorian month/day/weekdays repeat every 400 years. Format a
+            # representative cycle, then restore the actual era year.
+            anchor = datetime(2000, 1, 1, tzinfo=timezone.utc)
+            cycles, remainder = divmod(t - (anchor - epoch).total_seconds(), 146097 * 86400)
+            dt = anchor + timedelta(seconds=remainder)
+            year_shift = int(cycles) * 400
+        if not utc:
+            dt = dt.astimezone()
+        year = dt.year + year_shift
+        fmt = fmt.replace("%Y", f"{year if year > 0 else 1 - year:04d}")
+        return dt.strftime(fmt)
 
     def androidId(self) -> str:
         return "viewer-web-android-id"
@@ -1428,6 +1454,23 @@ class JavaBridge:
 
     def webView(self, html: Any = "", url: Any = "", js: Any = "", cacheFirst: bool = False) -> str:
         return self._browser_result(html, url, js, cache_first=cacheFirst)
+
+    def startBrowser(self, url: str, title: str, html: str | None = None) -> None:
+        from .browser_host import browser_host
+
+        browser_host().request_verification(url, title, source=self._owner_source() or {},
+                                            html=html, wait=False, refetch=True)
+
+    def startBrowserAwait(self, url: str, title: str, refetchAfterSuccess: bool = True,
+                          html: str | None = None) -> str:
+        from .browser_host import browser_host
+
+        response = browser_host().request_verification(url, title, source=self._owner_source() or {},
+            html=html, wait=True, refetch=refetchAfterSuccess)
+        if response is None:
+            raise RuleError("浏览器验证未返回结果")
+        return json.dumps({"url": response.url, "body": response.body, "code": response.status,
+                           "headers": response.headers}, ensure_ascii=True)
 
     def webViewGetSource(self, html, url, js, sourceRegex: str,
                          cacheFirst: bool = False, delayTime: int = 0) -> str:
@@ -1847,6 +1890,7 @@ class JsEvaluator:
         # legado_objects 紧随其后，把桥的 JSON 串还原成 StrResponse/Map 对象；
         # LEAK_HELPER_JS 供 normalize_eval_leak 改写后的 eval 调用使用。
         lines.append(_RHINO_COMPAT)
+        lines.append(_JSOUP_OBJECTS)
         lines.append(_LEGADO_OBJECTS)
         lines.append(_JAVA_RUNTIME)
         lines.append("__installJavaRuntime(" + json.dumps(self.java_runtime.manifest()) + ");")
@@ -1938,7 +1982,13 @@ class JsEvaluator:
             # rules commonly declare the same let/const names.
             envelope = json.loads(self._quickjs_ctx.eval("__javaRuleResult(eval(" + json.dumps(code) + "))"))
             result = envelope.get("value")
-            if envelope["type"] == "number":
+            if envelope["type"] in ("htmlElement", "htmlElements"):
+                from .analyzer_css import HtmlElements
+
+                dom = self.bridge._jsoup_dom
+                result = (dom.node(result) if envelope["type"] == "htmlElement"
+                          else HtmlElements(dom.node(token) for token in result))
+            elif envelope["type"] == "number":
                 result = float(result)
             elif envelope["type"] == "bigint":
                 result = int(result)

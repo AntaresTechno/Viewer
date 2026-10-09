@@ -197,7 +197,7 @@ def test_analyze_url_java_utilities_work_without_jslib():
         'https://www.example.com/list?date={{java.timeFormatUTC(1700000000000, "yyyyMMdd", 8)}}',
         source={"bookSourceUrl": "https://www.example.com"},
     )
-    assert aurl.url == "https://www.example.com/list?date=20231115"
+    assert aurl.url == "https://www.example.com/list?date=20231114"
 
 
 def test_search_list_items_use_jslib_fields():

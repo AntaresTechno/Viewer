@@ -1,0 +1,5389 @@
+{
+  "date": "2026-10-09",
+  "branch": "dev3",
+  "jvm": false,
+  "codeSha256": "a2cb3f3bb406180a586afc3f3d2159088790944e91d2b2dd6aedee8502bc6f6c",
+  "registryCounts": {
+    "python": 51,
+    "javascript": 11
+  },
+  "entryCount": 62,
+  "notes": [
+    "Includes interfaces and internal types; registered entries are not fully implemented Java classes.",
+    "Python registry lists overloads; JavaScript adapters do not validate all Java overloads.",
+    "DOM handles have a per-session limit; regex uses Python syntax; interactive verification still requires a host implementation."
+  ],
+  "hostRegistry": [
+    {
+      "name": "java.lang.Object",
+      "methods": {
+        "getClass": [
+          {
+            "parameters": [],
+            "varargs": false
+          }
+        ],
+        "equals": [
+          {
+            "parameters": [
+              "Object"
+            ],
+            "varargs": false
+          }
+        ],
+        "hashCode": [
+          {
+            "parameters": [],
+            "varargs": false
+          }
+        ],
+        "toString": [
+          {
+            "parameters": [],
+            "varargs": false
+          }
+        ]
+      },
+      "statics": {},
+      "fields": [],
+      "constants": {},
+      "parents": [],
+      "sequence": false,
+      "adapter": "python",
+      "constructors": [
+        {
+          "parameters": [],
+          "varargs": false
+        }
+      ]
+    },
+    {
+      "name": "java.lang.Class",
+      "methods": {
+        "getName": [
+          {
+            "parameters": [],
+            "varargs": false
+          }
+        ],
+        "getSimpleName": [
+          {
+            "parameters": [],
+            "varargs": false
+          }
+        ],
+        "isInstance": [
+          {
+            "parameters": [
+              "Object"
+            ],
+            "varargs": false
+          }
+        ],
+        "toString": [
+          {
+            "parameters": [],
+            "varargs": false
+          }
+        ]
+      },
+      "statics": {
+        "forName": [
+          {
+            "parameters": [
+              "String"
+            ],
+            "varargs": false
+          }
+        ]
+      },
+      "fields": [],
+      "constants": {},
+      "parents": [
+        "java.lang.Object"
+      ],
+      "sequence": false,
+      "adapter": "python",
+      "constructors": []
+    },
+    {
+      "name": "java.lang.String",
+      "methods": {
+        "toString": [
+          {
+            "parameters": [],
+            "varargs": false
+          }
+        ],
+        "getBytes": [
+          {
+            "parameters": [],
+            "varargs": false
+          },
+          {
+            "parameters": [
+              "String"
+            ],
+            "varargs": false
+          }
+        ],
+        "length": [
+          {
+            "parameters": [],
+            "varargs": false
+          }
+        ],
+        "isEmpty": [
+          {
+            "parameters": [],
+            "varargs": false
+          }
+        ],
+        "charAt": [
+          {
+            "parameters": [
+              "int"
+            ],
+            "varargs": false
+          }
+        ],
+        "substring": [
+          {
+            "parameters": [
+              "int"
+            ],
+            "varargs": false
+          },
+          {
+            "parameters": [
+              "int",
+              "int"
+            ],
+            "varargs": false
+          }
+        ],
+        "equals": [
+          {
+            "parameters": [
+              "Object"
+            ],
+            "varargs": false
+          }
+        ],
+        "equalsIgnoreCase": [
+          {
+            "parameters": [
+              "String"
+            ],
+            "varargs": false
+          }
+        ],
+        "hashCode": [
+          {
+            "parameters": [],
+            "varargs": false
+          }
+        ],
+        "contains": [
+          {
+            "parameters": [
+              "String"
+            ],
+            "varargs": false
+          }
+        ],
+        "startsWith": [
+          {
+            "parameters": [
+              "String"
+            ],
+            "varargs": false
+          }
+        ],
+        "endsWith": [
+          {
+            "parameters": [
+              "String"
+            ],
+            "varargs": false
+          }
+        ],
+        "trim": [
+          {
+            "parameters": [],
+            "varargs": false
+          }
+        ],
+        "toLowerCase": [
+          {
+            "parameters": [],
+            "varargs": false
+          }
+        ],
+        "toUpperCase": [
+          {
+            "parameters": [],
+            "varargs": false
+          }
+        ],
+        "concat": [
+          {
+            "parameters": [
+              "String"
+            ],
+            "varargs": false
+          }
+        ],
+        "replace": [
+          {
+            "parameters": [
+              "String",
+              "String"
+            ],
+            "varargs": false
+          }
+        ]
+      },
+      "statics": {
+        "valueOf": [
+          {
+            "parameters": [
+              "Object"
+            ],
+            "varargs": false
+          }
+        ]
+      },
+      "fields": [],
+      "constants": {},
+      "parents": [
+        "java.lang.Object"
+      ],
+      "sequence": false,
+      "adapter": "python",
+      "constructors": [
+        {
+          "parameters": [],
+          "varargs": false
+        },
+        {
+          "parameters": [
+            "String"
+          ],
+          "varargs": false
+        },
+        {
+          "parameters": [
+            "byte[]"
+          ],
+          "varargs": false
+        },
+        {
+          "parameters": [
+            "byte[]",
+            "String"
+          ],
+          "varargs": false
+        },
+        {
+          "parameters": [
+            "byte[]",
+            "int",
+            "int"
+          ],
+          "varargs": false
+        },
+        {
+          "parameters": [
+            "byte[]",
+            "int",
+            "int",
+            "String"
+          ],
+          "varargs": false
+        }
+      ]
+    },
+    {
+      "name": "java.util.Map",
+      "methods": {},
+      "statics": {},
+      "fields": [],
+      "constants": {},
+      "parents": [
+        "java.lang.Object"
+      ],
+      "sequence": false,
+      "adapter": "python",
+      "constructors": []
+    },
+    {
+      "name": "java.util.Collection",
+      "methods": {},
+      "statics": {},
+      "fields": [],
+      "constants": {},
+      "parents": [
+        "java.lang.Object"
+      ],
+      "sequence": false,
+      "adapter": "python",
+      "constructors": []
+    },
+    {
+      "name": "java.util.List",
+      "methods": {},
+      "statics": {},
+      "fields": [],
+      "constants": {},
+      "parents": [
+        "java.lang.Object"
+      ],
+      "sequence": false,
+      "adapter": "python",
+      "constructors": []
+    },
+    {
+      "name": "java.util.Set",
+      "methods": {},
+      "statics": {},
+      "fields": [],
+      "constants": {},
+      "parents": [
+        "java.lang.Object"
+      ],
+      "sequence": false,
+      "adapter": "python",
+      "constructors": []
+    },
+    {
+      "name": "java.util.Iterator",
+      "methods": {},
+      "statics": {},
+      "fields": [],
+      "constants": {},
+      "parents": [
+        "java.lang.Object"
+      ],
+      "sequence": false,
+      "adapter": "python",
+      "constructors": []
+    },
+    {
+      "name": "java.util.HashMap",
+      "methods": {
+        "get": [
+          {
+            "parameters": [
+              "Object"
+            ],
+            "varargs": false
+          }
+        ],
+        "put": [
+          {
+            "parameters": [
+              "Object",
+              "Object"
+            ],
+            "varargs": false
+          }
+        ],
+        "remove": [
+          {
+            "parameters": [
+              "Object"
+            ],
+            "varargs": false
+          }
+        ],
+        "containsKey": [
+          {
+            "parameters": [
+              "Object"
+            ],
+            "varargs": false
+          }
+        ],
+        "containsValue": [
+          {
+            "parameters": [
+              "Object"
+            ],
+            "varargs": false
+          }
+        ],
+        "size": [
+          {
+            "parameters": [],
+            "varargs": false
+          }
+        ],
+        "isEmpty": [
+          {
+            "parameters": [],
+            "varargs": false
+          }
+        ],
+        "clear": [
+          {
+            "parameters": [],
+            "varargs": false
+          }
+        ],
+        "keySet": [
+          {
+            "parameters": [],
+            "varargs": false
+          }
+        ],
+        "values": [
+          {
+            "parameters": [],
+            "varargs": false
+          }
+        ],
+        "toJSON": [
+          {
+            "parameters": [],
+            "varargs": false
+          }
+        ],
+        "toString": [
+          {
+            "parameters": [],
+            "varargs": false
+          }
+        ]
+      },
+      "statics": {},
+      "fields": [],
+      "constants": {},
+      "parents": [
+        "java.util.Map"
+      ],
+      "sequence": false,
+      "adapter": "python",
+      "constructors": [
+        {
+          "parameters": [],
+          "varargs": false
+        },
+        {
+          "parameters": [
+            "int"
+          ],
+          "varargs": false
+        },
+        {
+          "parameters": [
+            "java.util.Map"
+          ],
+          "varargs": false
+        },
+        {
+          "parameters": [
+            "Object"
+          ],
+          "varargs": false
+        }
+      ]
+    },
+    {
+      "name": "java.util.ArrayList",
+      "methods": {
+        "size": [
+          {
+            "parameters": [],
+            "varargs": false
+          }
+        ],
+        "isEmpty": [
+          {
+            "parameters": [],
+            "varargs": false
+          }
+        ],
+        "get": [
+          {
+            "parameters": [
+              "int"
+            ],
+            "varargs": false
+          }
+        ],
+        "set": [
+          {
+            "parameters": [
+              "int",
+              "Object"
+            ],
+            "varargs": false
+          }
+        ],
+        "add": [
+          {
+            "parameters": [
+              "Object"
+            ],
+            "varargs": false
+          },
+          {
+            "parameters": [
+              "int",
+              "Object"
+            ],
+            "varargs": false
+          }
+        ],
+        "remove": [
+          {
+            "parameters": [
+              "int"
+            ],
+            "varargs": false
+          },
+          {
+            "parameters": [
+              "Object"
+            ],
+            "varargs": false
+          }
+        ],
+        "clear": [
+          {
+            "parameters": [],
+            "varargs": false
+          }
+        ],
+        "contains": [
+          {
+            "parameters": [
+              "Object"
+            ],
+            "varargs": false
+          }
+        ],
+        "indexOf": [
+          {
+            "parameters": [
+              "Object"
+            ],
+            "varargs": false
+          }
+        ],
+        "toArray": [
+          {
+            "parameters": [],
+            "varargs": false
+          }
+        ],
+        "toJSON": [
+          {
+            "parameters": [],
+            "varargs": false
+          }
+        ],
+        "iterator": [
+          {
+            "parameters": [],
+            "varargs": false
+          }
+        ],
+        "toString": [
+          {
+            "parameters": [],
+            "varargs": false
+          }
+        ]
+      },
+      "statics": {},
+      "fields": [],
+      "constants": {},
+      "parents": [
+        "java.util.List",
+        "java.util.Collection"
+      ],
+      "sequence": true,
+      "adapter": "python",
+      "constructors": [
+        {
+          "parameters": [],
+          "varargs": false
+        },
+        {
+          "parameters": [
+            "int"
+          ],
+          "varargs": false
+        },
+        {
+          "parameters": [
+            "java.util.Collection"
+          ],
+          "varargs": false
+        },
+        {
+          "parameters": [
+            "Object[]"
+          ],
+          "varargs": false
+        }
+      ]
+    },
+    {
+      "name": "java.util.LinkedHashSet",
+      "methods": {
+        "size": [
+          {
+            "parameters": [],
+            "varargs": false
+          }
+        ],
+        "isEmpty": [
+          {
+            "parameters": [],
+            "varargs": false
+          }
+        ],
+        "contains": [
+          {
+            "parameters": [
+              "Object"
+            ],
+            "varargs": false
+          }
+        ],
+        "toArray": [
+          {
+            "parameters": [],
+            "varargs": false
+          }
+        ],
+        "toJSON": [
+          {
+            "parameters": [],
+            "varargs": false
+          }
+        ],
+        "iterator": [
+          {
+            "parameters": [],
+            "varargs": false
+          }
+        ],
+        "toString": [
+          {
+            "parameters": [],
+            "varargs": false
+          }
+        ]
+      },
+      "statics": {},
+      "fields": [],
+      "constants": {},
+      "parents": [
+        "java.util.Set",
+        "java.util.Collection"
+      ],
+      "sequence": true,
+      "adapter": "python",
+      "constructors": []
+    },
+    {
+      "name": "viewer.java.Iterator",
+      "methods": {
+        "hasNext": [
+          {
+            "parameters": [],
+            "varargs": false
+          }
+        ],
+        "next": [
+          {
+            "parameters": [],
+            "varargs": false
+          }
+        ]
+      },
+      "statics": {},
+      "fields": [],
+      "constants": {},
+      "parents": [
+        "java.util.Iterator"
+      ],
+      "sequence": false,
+      "adapter": "python",
+      "constructors": []
+    },
+    {
+      "name": "java.util.Arrays",
+      "methods": {},
+      "statics": {
+        "asList": [
+          {
+            "parameters": [
+              "Object[]"
+            ],
+            "varargs": false
+          },
+          {
+            "parameters": [
+              "Object"
+            ],
+            "varargs": true
+          }
+        ],
+        "copyOf": [
+          {
+            "parameters": [
+              "Object[]",
+              "int"
+            ],
+            "varargs": false
+          }
+        ],
+        "copyOfRange": [
+          {
+            "parameters": [
+              "Object[]",
+              "int",
+              "int"
+            ],
+            "varargs": false
+          }
+        ],
+        "equals": [
+          {
+            "parameters": [
+              "Object[]",
+              "Object[]"
+            ],
+            "varargs": false
+          }
+        ],
+        "fill": [
+          {
+            "parameters": [
+              "Object[]",
+              "Object"
+            ],
+            "varargs": false
+          },
+          {
+            "parameters": [
+              "Object[]",
+              "int",
+              "int",
+              "Object"
+            ],
+            "varargs": false
+          }
+        ],
+        "toString": [
+          {
+            "parameters": [
+              "Object[]"
+            ],
+            "varargs": false
+          }
+        ]
+      },
+      "fields": [],
+      "constants": {},
+      "parents": [
+        "java.lang.Object"
+      ],
+      "sequence": false,
+      "adapter": "python",
+      "constructors": []
+    },
+    {
+      "name": "java.io.InputStream",
+      "methods": {},
+      "statics": {},
+      "fields": [],
+      "constants": {},
+      "parents": [
+        "java.lang.Object"
+      ],
+      "sequence": false,
+      "adapter": "python",
+      "constructors": []
+    },
+    {
+      "name": "java.io.ByteArrayInputStream",
+      "methods": {
+        "read": [
+          {
+            "parameters": [],
+            "varargs": false
+          },
+          {
+            "parameters": [
+              "byte[]"
+            ],
+            "varargs": false
+          },
+          {
+            "parameters": [
+              "byte[]",
+              "int",
+              "int"
+            ],
+            "varargs": false
+          }
+        ],
+        "readAllBytes": [
+          {
+            "parameters": [],
+            "varargs": false
+          }
+        ],
+        "readNBytes": [
+          {
+            "parameters": [
+              "int"
+            ],
+            "varargs": false
+          }
+        ],
+        "available": [
+          {
+            "parameters": [],
+            "varargs": false
+          }
+        ],
+        "skip": [
+          {
+            "parameters": [
+              "long"
+            ],
+            "varargs": false
+          }
+        ],
+        "close": [
+          {
+            "parameters": [],
+            "varargs": false
+          }
+        ],
+        "markSupported": [
+          {
+            "parameters": [],
+            "varargs": false
+          }
+        ],
+        "mark": [
+          {
+            "parameters": [
+              "int"
+            ],
+            "varargs": false
+          }
+        ],
+        "reset": [
+          {
+            "parameters": [],
+            "varargs": false
+          }
+        ],
+        "bytes": [
+          {
+            "parameters": [],
+            "varargs": false
+          }
+        ]
+      },
+      "statics": {},
+      "fields": [],
+      "constants": {},
+      "parents": [
+        "java.io.InputStream"
+      ],
+      "sequence": false,
+      "adapter": "python",
+      "constructors": [
+        {
+          "parameters": [
+            "byte[]"
+          ],
+          "varargs": false
+        },
+        {
+          "parameters": [
+            "byte[]",
+            "int",
+            "int"
+          ],
+          "varargs": false
+        }
+      ]
+    },
+    {
+      "name": "java.io.ByteArrayOutputStream",
+      "methods": {
+        "write": [
+          {
+            "parameters": [
+              "int"
+            ],
+            "varargs": false
+          },
+          {
+            "parameters": [
+              "byte[]"
+            ],
+            "varargs": false
+          },
+          {
+            "parameters": [
+              "byte[]",
+              "int",
+              "int"
+            ],
+            "varargs": false
+          }
+        ],
+        "toByteArray": [
+          {
+            "parameters": [],
+            "varargs": false
+          }
+        ],
+        "size": [
+          {
+            "parameters": [],
+            "varargs": false
+          }
+        ],
+        "reset": [
+          {
+            "parameters": [],
+            "varargs": false
+          }
+        ],
+        "close": [
+          {
+            "parameters": [],
+            "varargs": false
+          }
+        ],
+        "toString": [
+          {
+            "parameters": [],
+            "varargs": false
+          },
+          {
+            "parameters": [
+              "String"
+            ],
+            "varargs": false
+          }
+        ]
+      },
+      "statics": {},
+      "fields": [],
+      "constants": {},
+      "parents": [
+        "java.lang.Object"
+      ],
+      "sequence": false,
+      "adapter": "python",
+      "constructors": [
+        {
+          "parameters": [],
+          "varargs": false
+        },
+        {
+          "parameters": [
+            "int"
+          ],
+          "varargs": false
+        }
+      ]
+    },
+    {
+      "name": "java.security.Key",
+      "methods": {},
+      "statics": {},
+      "fields": [],
+      "constants": {},
+      "parents": [
+        "java.lang.Object"
+      ],
+      "sequence": false,
+      "adapter": "python",
+      "constructors": []
+    },
+    {
+      "name": "javax.crypto.spec.SecretKeySpec",
+      "methods": {
+        "getEncoded": [
+          {
+            "parameters": [],
+            "varargs": false
+          }
+        ],
+        "getAlgorithm": [
+          {
+            "parameters": [],
+            "varargs": false
+          }
+        ],
+        "getFormat": [
+          {
+            "parameters": [],
+            "varargs": false
+          }
+        ]
+      },
+      "statics": {},
+      "fields": [
+        "bytes",
+        "algorithm"
+      ],
+      "constants": {},
+      "parents": [
+        "java.security.Key"
+      ],
+      "sequence": false,
+      "adapter": "python",
+      "constructors": [
+        {
+          "parameters": [
+            "byte[]",
+            "String"
+          ],
+          "varargs": false
+        },
+        {
+          "parameters": [
+            "byte[]",
+            "int",
+            "int",
+            "String"
+          ],
+          "varargs": false
+        }
+      ]
+    },
+    {
+      "name": "javax.crypto.spec.IvParameterSpec",
+      "methods": {
+        "getIV": [
+          {
+            "parameters": [],
+            "varargs": false
+          }
+        ]
+      },
+      "statics": {},
+      "fields": [
+        "iv"
+      ],
+      "constants": {},
+      "parents": [
+        "java.lang.Object"
+      ],
+      "sequence": false,
+      "adapter": "python",
+      "constructors": [
+        {
+          "parameters": [
+            "byte[]"
+          ],
+          "varargs": false
+        },
+        {
+          "parameters": [
+            "byte[]",
+            "int",
+            "int"
+          ],
+          "varargs": false
+        }
+      ]
+    },
+    {
+      "name": "javax.crypto.spec.GCMParameterSpec",
+      "methods": {
+        "getIV": [
+          {
+            "parameters": [],
+            "varargs": false
+          }
+        ],
+        "getTLen": [
+          {
+            "parameters": [],
+            "varargs": false
+          }
+        ]
+      },
+      "statics": {},
+      "fields": [
+        "iv",
+        "bits"
+      ],
+      "constants": {},
+      "parents": [
+        "java.lang.Object"
+      ],
+      "sequence": false,
+      "adapter": "python",
+      "constructors": [
+        {
+          "parameters": [
+            "int",
+            "byte[]"
+          ],
+          "varargs": false
+        }
+      ]
+    },
+    {
+      "name": "java.security.MessageDigest",
+      "methods": {
+        "update": [
+          {
+            "parameters": [
+              "byte"
+            ],
+            "varargs": false
+          },
+          {
+            "parameters": [
+              "byte[]"
+            ],
+            "varargs": false
+          },
+          {
+            "parameters": [
+              "byte[]",
+              "int",
+              "int"
+            ],
+            "varargs": false
+          }
+        ],
+        "digest": [
+          {
+            "parameters": [],
+            "varargs": false
+          },
+          {
+            "parameters": [
+              "byte[]"
+            ],
+            "varargs": false
+          }
+        ],
+        "reset": [
+          {
+            "parameters": [],
+            "varargs": false
+          }
+        ],
+        "getAlgorithm": [
+          {
+            "parameters": [],
+            "varargs": false
+          }
+        ],
+        "getDigestLength": [
+          {
+            "parameters": [],
+            "varargs": false
+          }
+        ]
+      },
+      "statics": {
+        "getInstance": [
+          {
+            "parameters": [
+              "String"
+            ],
+            "varargs": false
+          }
+        ],
+        "isEqual": [
+          {
+            "parameters": [
+              "byte[]",
+              "byte[]"
+            ],
+            "varargs": false
+          }
+        ]
+      },
+      "fields": [],
+      "constants": {},
+      "parents": [
+        "java.lang.Object"
+      ],
+      "sequence": false,
+      "adapter": "python",
+      "constructors": []
+    },
+    {
+      "name": "javax.crypto.Mac",
+      "methods": {
+        "init": [
+          {
+            "parameters": [
+              "java.security.Key"
+            ],
+            "varargs": false
+          }
+        ],
+        "update": [
+          {
+            "parameters": [
+              "byte"
+            ],
+            "varargs": false
+          },
+          {
+            "parameters": [
+              "byte[]"
+            ],
+            "varargs": false
+          },
+          {
+            "parameters": [
+              "byte[]",
+              "int",
+              "int"
+            ],
+            "varargs": false
+          }
+        ],
+        "doFinal": [
+          {
+            "parameters": [],
+            "varargs": false
+          },
+          {
+            "parameters": [
+              "byte[]"
+            ],
+            "varargs": false
+          }
+        ],
+        "reset": [
+          {
+            "parameters": [],
+            "varargs": false
+          }
+        ],
+        "getAlgorithm": [
+          {
+            "parameters": [],
+            "varargs": false
+          }
+        ],
+        "getMacLength": [
+          {
+            "parameters": [],
+            "varargs": false
+          }
+        ]
+      },
+      "statics": {
+        "getInstance": [
+          {
+            "parameters": [
+              "String"
+            ],
+            "varargs": false
+          }
+        ]
+      },
+      "fields": [],
+      "constants": {},
+      "parents": [
+        "java.lang.Object"
+      ],
+      "sequence": false,
+      "adapter": "python",
+      "constructors": []
+    },
+    {
+      "name": "javax.crypto.Cipher",
+      "methods": {
+        "init": [
+          {
+            "parameters": [
+              "int",
+              "java.security.Key"
+            ],
+            "varargs": false
+          },
+          {
+            "parameters": [
+              "int",
+              "java.security.Key",
+              "javax.crypto.spec.IvParameterSpec"
+            ],
+            "varargs": false
+          },
+          {
+            "parameters": [
+              "int",
+              "java.security.Key",
+              "javax.crypto.spec.GCMParameterSpec"
+            ],
+            "varargs": false
+          }
+        ],
+        "update": [
+          {
+            "parameters": [
+              "byte[]"
+            ],
+            "varargs": false
+          },
+          {
+            "parameters": [
+              "byte[]",
+              "int",
+              "int"
+            ],
+            "varargs": false
+          }
+        ],
+        "updateAAD": [
+          {
+            "parameters": [
+              "byte[]"
+            ],
+            "varargs": false
+          },
+          {
+            "parameters": [
+              "byte[]",
+              "int",
+              "int"
+            ],
+            "varargs": false
+          }
+        ],
+        "doFinal": [
+          {
+            "parameters": [],
+            "varargs": false
+          },
+          {
+            "parameters": [
+              "byte[]"
+            ],
+            "varargs": false
+          },
+          {
+            "parameters": [
+              "byte[]",
+              "int",
+              "int"
+            ],
+            "varargs": false
+          }
+        ],
+        "getAlgorithm": [
+          {
+            "parameters": [],
+            "varargs": false
+          }
+        ],
+        "getIV": [
+          {
+            "parameters": [],
+            "varargs": false
+          }
+        ]
+      },
+      "statics": {
+        "getInstance": [
+          {
+            "parameters": [
+              "String"
+            ],
+            "varargs": false
+          }
+        ]
+      },
+      "fields": [],
+      "constants": {
+        "ENCRYPT_MODE": 1,
+        "DECRYPT_MODE": 2
+      },
+      "parents": [
+        "java.lang.Object"
+      ],
+      "sequence": false,
+      "adapter": "python",
+      "constructors": []
+    },
+    {
+      "name": "java.security.SecureRandom",
+      "methods": {
+        "nextInt": [
+          {
+            "parameters": [],
+            "varargs": false
+          },
+          {
+            "parameters": [
+              "int"
+            ],
+            "varargs": false
+          }
+        ],
+        "nextBytes": [
+          {
+            "parameters": [
+              "byte[]"
+            ],
+            "varargs": false
+          }
+        ],
+        "generateSeed": [
+          {
+            "parameters": [
+              "int"
+            ],
+            "varargs": false
+          }
+        ]
+      },
+      "statics": {
+        "getInstance": [
+          {
+            "parameters": [
+              "String"
+            ],
+            "varargs": false
+          }
+        ]
+      },
+      "fields": [],
+      "constants": {},
+      "parents": [
+        "java.lang.Object"
+      ],
+      "sequence": false,
+      "adapter": "python",
+      "constructors": [
+        {
+          "parameters": [],
+          "varargs": false
+        }
+      ]
+    },
+    {
+      "name": "java.security.spec.KeySpec",
+      "methods": {},
+      "statics": {},
+      "fields": [],
+      "constants": {},
+      "parents": [
+        "java.lang.Object"
+      ],
+      "sequence": false,
+      "adapter": "python",
+      "constructors": []
+    },
+    {
+      "name": "java.security.spec.EncodedKeySpec",
+      "methods": {
+        "getEncoded": [
+          {
+            "parameters": [],
+            "varargs": false
+          }
+        ],
+        "getFormat": [
+          {
+            "parameters": [],
+            "varargs": false
+          }
+        ]
+      },
+      "statics": {},
+      "fields": [],
+      "constants": {},
+      "parents": [
+        "java.security.spec.KeySpec"
+      ],
+      "sequence": false,
+      "adapter": "python",
+      "constructors": []
+    },
+    {
+      "name": "java.security.spec.PKCS8EncodedKeySpec",
+      "methods": {},
+      "statics": {},
+      "fields": [],
+      "constants": {},
+      "parents": [
+        "java.security.spec.EncodedKeySpec"
+      ],
+      "sequence": false,
+      "adapter": "python",
+      "constructors": [
+        {
+          "parameters": [
+            "byte[]"
+          ],
+          "varargs": false
+        }
+      ]
+    },
+    {
+      "name": "java.security.spec.X509EncodedKeySpec",
+      "methods": {},
+      "statics": {},
+      "fields": [],
+      "constants": {},
+      "parents": [
+        "java.security.spec.EncodedKeySpec"
+      ],
+      "sequence": false,
+      "adapter": "python",
+      "constructors": [
+        {
+          "parameters": [
+            "byte[]"
+          ],
+          "varargs": false
+        }
+      ]
+    },
+    {
+      "name": "java.security.PrivateKey",
+      "methods": {},
+      "statics": {},
+      "fields": [],
+      "constants": {},
+      "parents": [
+        "java.security.Key"
+      ],
+      "sequence": false,
+      "adapter": "python",
+      "constructors": []
+    },
+    {
+      "name": "viewer.java.RSAPrivateKey",
+      "methods": {
+        "getAlgorithm": [
+          {
+            "parameters": [],
+            "varargs": false
+          }
+        ],
+        "getFormat": [
+          {
+            "parameters": [],
+            "varargs": false
+          }
+        ],
+        "getEncoded": [
+          {
+            "parameters": [],
+            "varargs": false
+          }
+        ]
+      },
+      "statics": {},
+      "fields": [],
+      "constants": {},
+      "parents": [
+        "java.security.PrivateKey"
+      ],
+      "sequence": false,
+      "adapter": "python",
+      "constructors": []
+    },
+    {
+      "name": "java.security.PublicKey",
+      "methods": {},
+      "statics": {},
+      "fields": [],
+      "constants": {},
+      "parents": [
+        "java.security.Key"
+      ],
+      "sequence": false,
+      "adapter": "python",
+      "constructors": []
+    },
+    {
+      "name": "viewer.java.RSAPublicKey",
+      "methods": {
+        "getAlgorithm": [
+          {
+            "parameters": [],
+            "varargs": false
+          }
+        ],
+        "getFormat": [
+          {
+            "parameters": [],
+            "varargs": false
+          }
+        ],
+        "getEncoded": [
+          {
+            "parameters": [],
+            "varargs": false
+          }
+        ]
+      },
+      "statics": {},
+      "fields": [],
+      "constants": {},
+      "parents": [
+        "java.security.PublicKey"
+      ],
+      "sequence": false,
+      "adapter": "python",
+      "constructors": []
+    },
+    {
+      "name": "java.security.KeyFactory",
+      "methods": {
+        "getAlgorithm": [
+          {
+            "parameters": [],
+            "varargs": false
+          }
+        ],
+        "generatePrivate": [
+          {
+            "parameters": [
+              "java.security.spec.PKCS8EncodedKeySpec"
+            ],
+            "varargs": false
+          }
+        ],
+        "generatePublic": [
+          {
+            "parameters": [
+              "java.security.spec.X509EncodedKeySpec"
+            ],
+            "varargs": false
+          }
+        ]
+      },
+      "statics": {
+        "getInstance": [
+          {
+            "parameters": [
+              "String"
+            ],
+            "varargs": false
+          }
+        ]
+      },
+      "fields": [],
+      "constants": {},
+      "parents": [
+        "java.lang.Object"
+      ],
+      "sequence": false,
+      "adapter": "python",
+      "constructors": []
+    },
+    {
+      "name": "java.security.Signature",
+      "methods": {
+        "getAlgorithm": [
+          {
+            "parameters": [],
+            "varargs": false
+          }
+        ],
+        "initSign": [
+          {
+            "parameters": [
+              "java.security.PrivateKey"
+            ],
+            "varargs": false
+          }
+        ],
+        "initVerify": [
+          {
+            "parameters": [
+              "java.security.PublicKey"
+            ],
+            "varargs": false
+          }
+        ],
+        "update": [
+          {
+            "parameters": [
+              "byte"
+            ],
+            "varargs": false
+          },
+          {
+            "parameters": [
+              "byte[]"
+            ],
+            "varargs": false
+          },
+          {
+            "parameters": [
+              "byte[]",
+              "int",
+              "int"
+            ],
+            "varargs": false
+          }
+        ],
+        "sign": [
+          {
+            "parameters": [],
+            "varargs": false
+          },
+          {
+            "parameters": [
+              "byte[]",
+              "int",
+              "int"
+            ],
+            "varargs": false
+          }
+        ],
+        "verify": [
+          {
+            "parameters": [
+              "byte[]"
+            ],
+            "varargs": false
+          },
+          {
+            "parameters": [
+              "byte[]",
+              "int",
+              "int"
+            ],
+            "varargs": false
+          }
+        ]
+      },
+      "statics": {
+        "getInstance": [
+          {
+            "parameters": [
+              "String"
+            ],
+            "varargs": false
+          }
+        ]
+      },
+      "fields": [],
+      "constants": {},
+      "parents": [
+        "java.lang.Object"
+      ],
+      "sequence": false,
+      "adapter": "python",
+      "constructors": []
+    },
+    {
+      "name": "android.text.TextUtils",
+      "methods": {},
+      "statics": {
+        "isEmpty": [
+          {
+            "parameters": [
+              "String"
+            ],
+            "varargs": false
+          }
+        ],
+        "equals": [
+          {
+            "parameters": [
+              "String",
+              "String"
+            ],
+            "varargs": false
+          }
+        ],
+        "getTrimmedLength": [
+          {
+            "parameters": [
+              "String"
+            ],
+            "varargs": false
+          }
+        ]
+      },
+      "fields": [],
+      "constants": {},
+      "parents": [
+        "java.lang.Object"
+      ],
+      "sequence": false,
+      "adapter": "python",
+      "constructors": []
+    },
+    {
+      "name": "java.nio.ByteOrder",
+      "methods": {},
+      "statics": {},
+      "fields": [],
+      "constants": {
+        "BIG_ENDIAN": "BIG_ENDIAN",
+        "LITTLE_ENDIAN": "LITTLE_ENDIAN"
+      },
+      "parents": [
+        "java.lang.Object"
+      ],
+      "sequence": false,
+      "adapter": "python",
+      "constructors": []
+    },
+    {
+      "name": "java.nio.ByteBuffer",
+      "methods": {
+        "putInt": [
+          {
+            "parameters": [
+              "int"
+            ],
+            "varargs": false
+          }
+        ],
+        "getInt": [
+          {
+            "parameters": [],
+            "varargs": false
+          }
+        ],
+        "put": [
+          {
+            "parameters": [
+              "byte"
+            ],
+            "varargs": false
+          },
+          {
+            "parameters": [
+              "byte[]"
+            ],
+            "varargs": false
+          },
+          {
+            "parameters": [
+              "byte[]",
+              "int",
+              "int"
+            ],
+            "varargs": false
+          }
+        ],
+        "get": [
+          {
+            "parameters": [],
+            "varargs": false
+          }
+        ],
+        "array": [
+          {
+            "parameters": [],
+            "varargs": false
+          }
+        ],
+        "capacity": [
+          {
+            "parameters": [],
+            "varargs": false
+          }
+        ],
+        "remaining": [
+          {
+            "parameters": [],
+            "varargs": false
+          }
+        ],
+        "hasRemaining": [
+          {
+            "parameters": [],
+            "varargs": false
+          }
+        ],
+        "position": [
+          {
+            "parameters": [],
+            "varargs": false
+          },
+          {
+            "parameters": [
+              "int"
+            ],
+            "varargs": false
+          }
+        ],
+        "limit": [
+          {
+            "parameters": [],
+            "varargs": false
+          },
+          {
+            "parameters": [
+              "int"
+            ],
+            "varargs": false
+          }
+        ],
+        "order": [
+          {
+            "parameters": [],
+            "varargs": false
+          },
+          {
+            "parameters": [
+              "String"
+            ],
+            "varargs": false
+          }
+        ],
+        "mark": [
+          {
+            "parameters": [],
+            "varargs": false
+          }
+        ],
+        "reset": [
+          {
+            "parameters": [],
+            "varargs": false
+          }
+        ],
+        "flip": [
+          {
+            "parameters": [],
+            "varargs": false
+          }
+        ],
+        "clear": [
+          {
+            "parameters": [],
+            "varargs": false
+          }
+        ],
+        "rewind": [
+          {
+            "parameters": [],
+            "varargs": false
+          }
+        ]
+      },
+      "statics": {
+        "allocate": [
+          {
+            "parameters": [
+              "int"
+            ],
+            "varargs": false
+          }
+        ],
+        "wrap": [
+          {
+            "parameters": [
+              "byte[]"
+            ],
+            "varargs": false
+          }
+        ]
+      },
+      "fields": [],
+      "constants": {},
+      "parents": [
+        "java.lang.Object"
+      ],
+      "sequence": false,
+      "adapter": "python",
+      "constructors": []
+    },
+    {
+      "name": "java.util.zip.Inflater",
+      "methods": {
+        "setInput": [
+          {
+            "parameters": [
+              "byte[]"
+            ],
+            "varargs": false
+          },
+          {
+            "parameters": [
+              "byte[]",
+              "int",
+              "int"
+            ],
+            "varargs": false
+          }
+        ],
+        "inflate": [
+          {
+            "parameters": [
+              "byte[]"
+            ],
+            "varargs": false
+          },
+          {
+            "parameters": [
+              "byte[]",
+              "int",
+              "int"
+            ],
+            "varargs": false
+          }
+        ],
+        "finished": [
+          {
+            "parameters": [],
+            "varargs": false
+          }
+        ],
+        "needsInput": [
+          {
+            "parameters": [],
+            "varargs": false
+          }
+        ],
+        "getRemaining": [
+          {
+            "parameters": [],
+            "varargs": false
+          }
+        ],
+        "reset": [
+          {
+            "parameters": [],
+            "varargs": false
+          }
+        ],
+        "end": [
+          {
+            "parameters": [],
+            "varargs": false
+          }
+        ]
+      },
+      "statics": {},
+      "fields": [],
+      "constants": {},
+      "parents": [
+        "java.lang.Object"
+      ],
+      "sequence": false,
+      "adapter": "python",
+      "constructors": [
+        {
+          "parameters": [],
+          "varargs": false
+        },
+        {
+          "parameters": [
+            "boolean"
+          ],
+          "varargs": false
+        }
+      ]
+    },
+    {
+      "name": "java.util.Base64.Encoder",
+      "methods": {
+        "encodeToString": [
+          {
+            "parameters": [
+              "byte[]"
+            ],
+            "varargs": false
+          }
+        ],
+        "encode": [
+          {
+            "parameters": [
+              "byte[]"
+            ],
+            "varargs": false
+          }
+        ],
+        "withoutPadding": [
+          {
+            "parameters": [],
+            "varargs": false
+          }
+        ]
+      },
+      "statics": {},
+      "fields": [],
+      "constants": {},
+      "parents": [
+        "java.lang.Object"
+      ],
+      "sequence": false,
+      "adapter": "python",
+      "constructors": []
+    },
+    {
+      "name": "java.util.Base64.Decoder",
+      "methods": {
+        "decode": [
+          {
+            "parameters": [
+              "String"
+            ],
+            "varargs": false
+          },
+          {
+            "parameters": [
+              "byte[]"
+            ],
+            "varargs": false
+          }
+        ]
+      },
+      "statics": {},
+      "fields": [],
+      "constants": {},
+      "parents": [
+        "java.lang.Object"
+      ],
+      "sequence": false,
+      "adapter": "python",
+      "constructors": []
+    },
+    {
+      "name": "java.util.Base64",
+      "methods": {},
+      "statics": {
+        "getEncoder": [
+          {
+            "parameters": [],
+            "varargs": false
+          }
+        ],
+        "getUrlEncoder": [
+          {
+            "parameters": [],
+            "varargs": false
+          }
+        ],
+        "getMimeEncoder": [
+          {
+            "parameters": [],
+            "varargs": false
+          }
+        ],
+        "getDecoder": [
+          {
+            "parameters": [],
+            "varargs": false
+          }
+        ],
+        "getUrlDecoder": [
+          {
+            "parameters": [],
+            "varargs": false
+          }
+        ],
+        "getMimeDecoder": [
+          {
+            "parameters": [],
+            "varargs": false
+          }
+        ]
+      },
+      "fields": [],
+      "constants": {},
+      "parents": [
+        "java.lang.Object"
+      ],
+      "sequence": false,
+      "adapter": "python",
+      "constructors": []
+    },
+    {
+      "name": "android.util.Base64",
+      "methods": {},
+      "statics": {
+        "decode": [
+          {
+            "parameters": [
+              "String",
+              "int"
+            ],
+            "varargs": false
+          },
+          {
+            "parameters": [
+              "byte[]",
+              "int"
+            ],
+            "varargs": false
+          }
+        ],
+        "encodeToString": [
+          {
+            "parameters": [
+              "byte[]",
+              "int"
+            ],
+            "varargs": false
+          }
+        ],
+        "encode": [
+          {
+            "parameters": [
+              "byte[]",
+              "int"
+            ],
+            "varargs": false
+          }
+        ]
+      },
+      "fields": [],
+      "constants": {
+        "DEFAULT": 0,
+        "NO_PADDING": 1,
+        "NO_WRAP": 2,
+        "CRLF": 4,
+        "URL_SAFE": 8
+      },
+      "parents": [
+        "java.lang.Object"
+      ],
+      "sequence": false,
+      "adapter": "python",
+      "constructors": []
+    },
+    {
+      "name": "cn.hutool.core.util.StrUtil",
+      "methods": {},
+      "statics": {
+        "reverse": [
+          {
+            "parameters": [
+              "String"
+            ],
+            "varargs": false
+          }
+        ],
+        "isEmpty": [
+          {
+            "parameters": [
+              "String"
+            ],
+            "varargs": false
+          }
+        ],
+        "isNotEmpty": [
+          {
+            "parameters": [
+              "String"
+            ],
+            "varargs": false
+          }
+        ],
+        "isBlank": [
+          {
+            "parameters": [
+              "String"
+            ],
+            "varargs": false
+          }
+        ],
+        "trim": [
+          {
+            "parameters": [
+              "String"
+            ],
+            "varargs": false
+          }
+        ]
+      },
+      "fields": [],
+      "constants": {},
+      "parents": [
+        "java.lang.Object"
+      ],
+      "sequence": false,
+      "adapter": "python",
+      "constructors": []
+    },
+    {
+      "name": "cn.hutool.core.util.RandomUtil",
+      "methods": {},
+      "statics": {
+        "randomInt": [
+          {
+            "parameters": [],
+            "varargs": false
+          },
+          {
+            "parameters": [
+              "int"
+            ],
+            "varargs": false
+          },
+          {
+            "parameters": [
+              "int",
+              "int"
+            ],
+            "varargs": false
+          }
+        ],
+        "randomLetter": [
+          {
+            "parameters": [
+              "int"
+            ],
+            "varargs": false
+          }
+        ]
+      },
+      "fields": [],
+      "constants": {},
+      "parents": [
+        "java.lang.Object"
+      ],
+      "sequence": false,
+      "adapter": "python",
+      "constructors": []
+    },
+    {
+      "name": "cn.hutool.core.util.CharUtil",
+      "methods": {},
+      "statics": {
+        "isAscii": [
+          {
+            "parameters": [
+              "char"
+            ],
+            "varargs": false
+          },
+          {
+            "parameters": [
+              "String"
+            ],
+            "varargs": false
+          }
+        ],
+        "isAsciiPrintable": [
+          {
+            "parameters": [
+              "char"
+            ],
+            "varargs": false
+          },
+          {
+            "parameters": [
+              "String"
+            ],
+            "varargs": false
+          }
+        ],
+        "isAsciiControl": [
+          {
+            "parameters": [
+              "char"
+            ],
+            "varargs": false
+          },
+          {
+            "parameters": [
+              "String"
+            ],
+            "varargs": false
+          }
+        ],
+        "isAsciiLetter": [
+          {
+            "parameters": [
+              "char"
+            ],
+            "varargs": false
+          },
+          {
+            "parameters": [
+              "String"
+            ],
+            "varargs": false
+          }
+        ],
+        "isAsciiLetterUpper": [
+          {
+            "parameters": [
+              "char"
+            ],
+            "varargs": false
+          },
+          {
+            "parameters": [
+              "String"
+            ],
+            "varargs": false
+          }
+        ],
+        "isAsciiLetterLower": [
+          {
+            "parameters": [
+              "char"
+            ],
+            "varargs": false
+          },
+          {
+            "parameters": [
+              "String"
+            ],
+            "varargs": false
+          }
+        ],
+        "isAsciiNumber": [
+          {
+            "parameters": [
+              "char"
+            ],
+            "varargs": false
+          },
+          {
+            "parameters": [
+              "String"
+            ],
+            "varargs": false
+          }
+        ],
+        "isBlankChar": [
+          {
+            "parameters": [
+              "char"
+            ],
+            "varargs": false
+          },
+          {
+            "parameters": [
+              "String"
+            ],
+            "varargs": false
+          }
+        ]
+      },
+      "fields": [],
+      "constants": {},
+      "parents": [
+        "java.lang.Object"
+      ],
+      "sequence": false,
+      "adapter": "python",
+      "constructors": []
+    },
+    {
+      "name": "cn.hutool.crypto.digest.DigestUtil",
+      "methods": {},
+      "statics": {
+        "md5Hex": [
+          {
+            "parameters": [
+              "String"
+            ],
+            "varargs": false
+          },
+          {
+            "parameters": [
+              "byte[]"
+            ],
+            "varargs": false
+          }
+        ],
+        "sha1Hex": [
+          {
+            "parameters": [
+              "String"
+            ],
+            "varargs": false
+          },
+          {
+            "parameters": [
+              "byte[]"
+            ],
+            "varargs": false
+          }
+        ],
+        "sha256Hex": [
+          {
+            "parameters": [
+              "String"
+            ],
+            "varargs": false
+          },
+          {
+            "parameters": [
+              "byte[]"
+            ],
+            "varargs": false
+          }
+        ],
+        "sha512Hex": [
+          {
+            "parameters": [
+              "String"
+            ],
+            "varargs": false
+          },
+          {
+            "parameters": [
+              "byte[]"
+            ],
+            "varargs": false
+          }
+        ]
+      },
+      "fields": [],
+      "constants": {},
+      "parents": [
+        "java.lang.Object"
+      ],
+      "sequence": false,
+      "adapter": "python",
+      "constructors": []
+    },
+    {
+      "name": "cn.hutool.core.codec.Base64",
+      "methods": {},
+      "statics": {
+        "encode": [
+          {
+            "parameters": [
+              "String"
+            ],
+            "varargs": false
+          },
+          {
+            "parameters": [
+              "byte[]"
+            ],
+            "varargs": false
+          }
+        ],
+        "encodeToString": [
+          {
+            "parameters": [
+              "byte[]"
+            ],
+            "varargs": false
+          }
+        ],
+        "decode": [
+          {
+            "parameters": [
+              "String"
+            ],
+            "varargs": false
+          },
+          {
+            "parameters": [
+              "byte[]"
+            ],
+            "varargs": false
+          }
+        ],
+        "decodeStr": [
+          {
+            "parameters": [
+              "String"
+            ],
+            "varargs": false
+          }
+        ]
+      },
+      "fields": [],
+      "constants": {},
+      "parents": [
+        "java.lang.Object"
+      ],
+      "sequence": false,
+      "adapter": "python",
+      "constructors": []
+    },
+    {
+      "name": "cn.hutool.core.util.ZipUtil",
+      "methods": {},
+      "statics": {
+        "gzip": [
+          {
+            "parameters": [
+              "String"
+            ],
+            "varargs": false
+          },
+          {
+            "parameters": [
+              "byte[]"
+            ],
+            "varargs": false
+          }
+        ],
+        "unGzip": [
+          {
+            "parameters": [
+              "byte[]"
+            ],
+            "varargs": false
+          },
+          {
+            "parameters": [
+              "byte[]",
+              "String"
+            ],
+            "varargs": false
+          }
+        ]
+      },
+      "fields": [],
+      "constants": {},
+      "parents": [
+        "java.lang.Object"
+      ],
+      "sequence": false,
+      "adapter": "python",
+      "constructors": []
+    },
+    {
+      "name": "android.os.Build",
+      "methods": {},
+      "statics": {},
+      "fields": [],
+      "constants": {
+        "BRAND": "viewer",
+        "MODEL": "AMD64",
+        "DISPLAY": "Windows-11-10.0.26300-SP0",
+        "PRODUCT": "viewer"
+      },
+      "parents": [
+        "java.lang.Object"
+      ],
+      "sequence": false,
+      "adapter": "python",
+      "constructors": []
+    },
+    {
+      "name": "android.os.Build.VERSION",
+      "methods": {},
+      "statics": {},
+      "fields": [],
+      "constants": {
+        "SDK_INT": 0,
+        "RELEASE": "11",
+        "CODENAME": "HOST",
+        "INCREMENTAL": ""
+      },
+      "parents": [
+        "java.lang.Object"
+      ],
+      "sequence": false,
+      "adapter": "python",
+      "constructors": []
+    },
+    {
+      "name": "java.lang.Thread",
+      "methods": {},
+      "statics": {
+        "sleep": [
+          {
+            "parameters": [
+              "long"
+            ],
+            "varargs": false
+          }
+        ]
+      },
+      "fields": [],
+      "constants": {},
+      "parents": [
+        "java.lang.Object"
+      ],
+      "sequence": false,
+      "adapter": "python",
+      "constructors": []
+    },
+    {
+      "name": "okhttp3.MediaType",
+      "methods": {},
+      "statics": {},
+      "fields": [],
+      "constants": {},
+      "parents": [
+        "java.lang.Object"
+      ],
+      "sequence": false,
+      "adapter": "javascript",
+      "constructors": []
+    },
+    {
+      "name": "okhttp3.RequestBody",
+      "methods": {},
+      "statics": {},
+      "fields": [],
+      "constants": {},
+      "parents": [
+        "java.lang.Object"
+      ],
+      "sequence": false,
+      "adapter": "javascript",
+      "constructors": []
+    },
+    {
+      "name": "okhttp3.Request",
+      "methods": {},
+      "statics": {},
+      "fields": [],
+      "constants": {},
+      "parents": [
+        "java.lang.Object"
+      ],
+      "sequence": false,
+      "adapter": "javascript",
+      "constructors": []
+    },
+    {
+      "name": "okhttp3.Request.Builder",
+      "methods": {},
+      "statics": {},
+      "fields": [],
+      "constants": {},
+      "parents": [
+        "java.lang.Object"
+      ],
+      "sequence": false,
+      "adapter": "javascript",
+      "constructors": []
+    },
+    {
+      "name": "okhttp3.OkHttpClient",
+      "methods": {},
+      "statics": {},
+      "fields": [],
+      "constants": {},
+      "parents": [
+        "java.lang.Object"
+      ],
+      "sequence": false,
+      "adapter": "javascript",
+      "constructors": []
+    },
+    {
+      "name": "okhttp3.Call",
+      "methods": {},
+      "statics": {},
+      "fields": [],
+      "constants": {},
+      "parents": [
+        "java.lang.Object"
+      ],
+      "sequence": false,
+      "adapter": "javascript",
+      "constructors": []
+    },
+    {
+      "name": "okhttp3.Response",
+      "methods": {},
+      "statics": {},
+      "fields": [],
+      "constants": {},
+      "parents": [
+        "java.lang.Object"
+      ],
+      "sequence": false,
+      "adapter": "javascript",
+      "constructors": []
+    },
+    {
+      "name": "okhttp3.ResponseBody",
+      "methods": {},
+      "statics": {},
+      "fields": [],
+      "constants": {},
+      "parents": [
+        "java.lang.Object"
+      ],
+      "sequence": false,
+      "adapter": "javascript",
+      "constructors": []
+    },
+    {
+      "name": "org.jsoup.Jsoup",
+      "methods": {},
+      "statics": {},
+      "fields": [],
+      "constants": {},
+      "parents": [
+        "java.lang.Object"
+      ],
+      "sequence": false,
+      "adapter": "javascript",
+      "constructors": []
+    },
+    {
+      "name": "org.jsoup.nodes.Element",
+      "methods": {},
+      "statics": {},
+      "fields": [],
+      "constants": {},
+      "parents": [
+        "java.lang.Object"
+      ],
+      "sequence": false,
+      "adapter": "javascript",
+      "constructors": []
+    },
+    {
+      "name": "org.jsoup.select.Elements",
+      "methods": {},
+      "statics": {},
+      "fields": [],
+      "constants": {},
+      "parents": [
+        "java.lang.Object"
+      ],
+      "sequence": false,
+      "adapter": "javascript",
+      "constructors": []
+    }
+  ],
+  "scriptRegistry": [
+    {
+      "name": "okhttp3.MediaType",
+      "backend": "javascript",
+      "constructors": [],
+      "methods": {},
+      "statics": {
+        "parse": []
+      },
+      "fields": []
+    },
+    {
+      "name": "okhttp3.RequestBody",
+      "backend": "javascript",
+      "constructors": [],
+      "methods": {},
+      "statics": {
+        "create": []
+      },
+      "fields": []
+    },
+    {
+      "name": "okhttp3.Request",
+      "backend": "javascript",
+      "constructors": [],
+      "methods": {},
+      "statics": {},
+      "fields": []
+    },
+    {
+      "name": "okhttp3.Request.Builder",
+      "backend": "javascript",
+      "constructors": [],
+      "methods": {
+        "url": [],
+        "get": [],
+        "post": [],
+        "addHeader": [],
+        "header": [],
+        "build": []
+      },
+      "statics": {},
+      "fields": []
+    },
+    {
+      "name": "okhttp3.OkHttpClient",
+      "backend": "javascript",
+      "constructors": [],
+      "methods": {
+        "newCall": []
+      },
+      "statics": {},
+      "fields": []
+    },
+    {
+      "name": "org.jsoup.Jsoup",
+      "backend": "javascript",
+      "constructors": [],
+      "methods": {},
+      "statics": {
+        "parse": []
+      },
+      "fields": []
+    },
+    {
+      "name": "okhttp3.Call",
+      "backend": "javascript",
+      "constructors": [],
+      "methods": {},
+      "statics": {},
+      "fields": []
+    },
+    {
+      "name": "okhttp3.Response",
+      "backend": "javascript",
+      "constructors": [],
+      "methods": {},
+      "statics": {},
+      "fields": []
+    },
+    {
+      "name": "okhttp3.ResponseBody",
+      "backend": "javascript",
+      "constructors": [],
+      "methods": {},
+      "statics": {},
+      "fields": []
+    },
+    {
+      "name": "org.jsoup.nodes.Element",
+      "backend": "javascript",
+      "constructors": [],
+      "methods": {},
+      "statics": {},
+      "fields": []
+    },
+    {
+      "name": "org.jsoup.select.Elements",
+      "backend": "javascript",
+      "constructors": [],
+      "methods": {},
+      "statics": {},
+      "fields": []
+    },
+    {
+      "name": "java.lang.Object",
+      "backend": "python",
+      "constructors": [
+        {
+          "parameters": [],
+          "varargs": false
+        }
+      ],
+      "methods": {
+        "getClass": [
+          {
+            "parameters": [],
+            "varargs": false
+          }
+        ],
+        "equals": [
+          {
+            "parameters": [
+              "Object"
+            ],
+            "varargs": false
+          }
+        ],
+        "hashCode": [
+          {
+            "parameters": [],
+            "varargs": false
+          }
+        ],
+        "toString": [
+          {
+            "parameters": [],
+            "varargs": false
+          }
+        ]
+      },
+      "statics": {},
+      "fields": []
+    },
+    {
+      "name": "java.lang.Class",
+      "backend": "python",
+      "constructors": [],
+      "methods": {
+        "getName": [
+          {
+            "parameters": [],
+            "varargs": false
+          }
+        ],
+        "getSimpleName": [
+          {
+            "parameters": [],
+            "varargs": false
+          }
+        ],
+        "isInstance": [
+          {
+            "parameters": [
+              "Object"
+            ],
+            "varargs": false
+          }
+        ],
+        "toString": [
+          {
+            "parameters": [],
+            "varargs": false
+          }
+        ]
+      },
+      "statics": {
+        "forName": [
+          {
+            "parameters": [
+              "String"
+            ],
+            "varargs": false
+          }
+        ]
+      },
+      "fields": []
+    },
+    {
+      "name": "java.lang.String",
+      "backend": "python",
+      "constructors": [
+        {
+          "parameters": [],
+          "varargs": false
+        },
+        {
+          "parameters": [
+            "String"
+          ],
+          "varargs": false
+        },
+        {
+          "parameters": [
+            "byte[]"
+          ],
+          "varargs": false
+        },
+        {
+          "parameters": [
+            "byte[]",
+            "String"
+          ],
+          "varargs": false
+        },
+        {
+          "parameters": [
+            "byte[]",
+            "int",
+            "int"
+          ],
+          "varargs": false
+        },
+        {
+          "parameters": [
+            "byte[]",
+            "int",
+            "int",
+            "String"
+          ],
+          "varargs": false
+        }
+      ],
+      "methods": {
+        "toString": [
+          {
+            "parameters": [],
+            "varargs": false
+          }
+        ],
+        "getBytes": [
+          {
+            "parameters": [],
+            "varargs": false
+          },
+          {
+            "parameters": [
+              "String"
+            ],
+            "varargs": false
+          }
+        ],
+        "length": [
+          {
+            "parameters": [],
+            "varargs": false
+          }
+        ],
+        "isEmpty": [
+          {
+            "parameters": [],
+            "varargs": false
+          }
+        ],
+        "charAt": [
+          {
+            "parameters": [
+              "int"
+            ],
+            "varargs": false
+          }
+        ],
+        "substring": [
+          {
+            "parameters": [
+              "int"
+            ],
+            "varargs": false
+          },
+          {
+            "parameters": [
+              "int",
+              "int"
+            ],
+            "varargs": false
+          }
+        ],
+        "equals": [
+          {
+            "parameters": [
+              "Object"
+            ],
+            "varargs": false
+          }
+        ],
+        "equalsIgnoreCase": [
+          {
+            "parameters": [
+              "String"
+            ],
+            "varargs": false
+          }
+        ],
+        "hashCode": [
+          {
+            "parameters": [],
+            "varargs": false
+          }
+        ],
+        "contains": [
+          {
+            "parameters": [
+              "String"
+            ],
+            "varargs": false
+          }
+        ],
+        "startsWith": [
+          {
+            "parameters": [
+              "String"
+            ],
+            "varargs": false
+          }
+        ],
+        "endsWith": [
+          {
+            "parameters": [
+              "String"
+            ],
+            "varargs": false
+          }
+        ],
+        "trim": [
+          {
+            "parameters": [],
+            "varargs": false
+          }
+        ],
+        "toLowerCase": [
+          {
+            "parameters": [],
+            "varargs": false
+          }
+        ],
+        "toUpperCase": [
+          {
+            "parameters": [],
+            "varargs": false
+          }
+        ],
+        "concat": [
+          {
+            "parameters": [
+              "String"
+            ],
+            "varargs": false
+          }
+        ],
+        "replace": [
+          {
+            "parameters": [
+              "String",
+              "String"
+            ],
+            "varargs": false
+          }
+        ]
+      },
+      "statics": {
+        "valueOf": [
+          {
+            "parameters": [
+              "Object"
+            ],
+            "varargs": false
+          }
+        ]
+      },
+      "fields": []
+    },
+    {
+      "name": "java.util.Map",
+      "backend": "python",
+      "constructors": [],
+      "methods": {},
+      "statics": {},
+      "fields": []
+    },
+    {
+      "name": "java.util.Collection",
+      "backend": "python",
+      "constructors": [],
+      "methods": {},
+      "statics": {},
+      "fields": []
+    },
+    {
+      "name": "java.util.List",
+      "backend": "python",
+      "constructors": [],
+      "methods": {},
+      "statics": {},
+      "fields": []
+    },
+    {
+      "name": "java.util.Set",
+      "backend": "python",
+      "constructors": [],
+      "methods": {},
+      "statics": {},
+      "fields": []
+    },
+    {
+      "name": "java.util.Iterator",
+      "backend": "python",
+      "constructors": [],
+      "methods": {},
+      "statics": {},
+      "fields": []
+    },
+    {
+      "name": "java.util.HashMap",
+      "backend": "python",
+      "constructors": [
+        {
+          "parameters": [],
+          "varargs": false
+        },
+        {
+          "parameters": [
+            "int"
+          ],
+          "varargs": false
+        },
+        {
+          "parameters": [
+            "java.util.Map"
+          ],
+          "varargs": false
+        },
+        {
+          "parameters": [
+            "Object"
+          ],
+          "varargs": false
+        }
+      ],
+      "methods": {
+        "get": [
+          {
+            "parameters": [
+              "Object"
+            ],
+            "varargs": false
+          }
+        ],
+        "put": [
+          {
+            "parameters": [
+              "Object",
+              "Object"
+            ],
+            "varargs": false
+          }
+        ],
+        "remove": [
+          {
+            "parameters": [
+              "Object"
+            ],
+            "varargs": false
+          }
+        ],
+        "containsKey": [
+          {
+            "parameters": [
+              "Object"
+            ],
+            "varargs": false
+          }
+        ],
+        "containsValue": [
+          {
+            "parameters": [
+              "Object"
+            ],
+            "varargs": false
+          }
+        ],
+        "size": [
+          {
+            "parameters": [],
+            "varargs": false
+          }
+        ],
+        "isEmpty": [
+          {
+            "parameters": [],
+            "varargs": false
+          }
+        ],
+        "clear": [
+          {
+            "parameters": [],
+            "varargs": false
+          }
+        ],
+        "keySet": [
+          {
+            "parameters": [],
+            "varargs": false
+          }
+        ],
+        "values": [
+          {
+            "parameters": [],
+            "varargs": false
+          }
+        ],
+        "toJSON": [
+          {
+            "parameters": [],
+            "varargs": false
+          }
+        ],
+        "toString": [
+          {
+            "parameters": [],
+            "varargs": false
+          }
+        ]
+      },
+      "statics": {},
+      "fields": []
+    },
+    {
+      "name": "java.util.ArrayList",
+      "backend": "python",
+      "constructors": [
+        {
+          "parameters": [],
+          "varargs": false
+        },
+        {
+          "parameters": [
+            "int"
+          ],
+          "varargs": false
+        },
+        {
+          "parameters": [
+            "java.util.Collection"
+          ],
+          "varargs": false
+        },
+        {
+          "parameters": [
+            "Object[]"
+          ],
+          "varargs": false
+        }
+      ],
+      "methods": {
+        "size": [
+          {
+            "parameters": [],
+            "varargs": false
+          }
+        ],
+        "isEmpty": [
+          {
+            "parameters": [],
+            "varargs": false
+          }
+        ],
+        "get": [
+          {
+            "parameters": [
+              "int"
+            ],
+            "varargs": false
+          }
+        ],
+        "set": [
+          {
+            "parameters": [
+              "int",
+              "Object"
+            ],
+            "varargs": false
+          }
+        ],
+        "add": [
+          {
+            "parameters": [
+              "Object"
+            ],
+            "varargs": false
+          },
+          {
+            "parameters": [
+              "int",
+              "Object"
+            ],
+            "varargs": false
+          }
+        ],
+        "remove": [
+          {
+            "parameters": [
+              "int"
+            ],
+            "varargs": false
+          },
+          {
+            "parameters": [
+              "Object"
+            ],
+            "varargs": false
+          }
+        ],
+        "clear": [
+          {
+            "parameters": [],
+            "varargs": false
+          }
+        ],
+        "contains": [
+          {
+            "parameters": [
+              "Object"
+            ],
+            "varargs": false
+          }
+        ],
+        "indexOf": [
+          {
+            "parameters": [
+              "Object"
+            ],
+            "varargs": false
+          }
+        ],
+        "toArray": [
+          {
+            "parameters": [],
+            "varargs": false
+          }
+        ],
+        "toJSON": [
+          {
+            "parameters": [],
+            "varargs": false
+          }
+        ],
+        "iterator": [
+          {
+            "parameters": [],
+            "varargs": false
+          }
+        ],
+        "toString": [
+          {
+            "parameters": [],
+            "varargs": false
+          }
+        ]
+      },
+      "statics": {},
+      "fields": []
+    },
+    {
+      "name": "java.util.LinkedHashSet",
+      "backend": "python",
+      "constructors": [],
+      "methods": {
+        "size": [
+          {
+            "parameters": [],
+            "varargs": false
+          }
+        ],
+        "isEmpty": [
+          {
+            "parameters": [],
+            "varargs": false
+          }
+        ],
+        "contains": [
+          {
+            "parameters": [
+              "Object"
+            ],
+            "varargs": false
+          }
+        ],
+        "toArray": [
+          {
+            "parameters": [],
+            "varargs": false
+          }
+        ],
+        "toJSON": [
+          {
+            "parameters": [],
+            "varargs": false
+          }
+        ],
+        "iterator": [
+          {
+            "parameters": [],
+            "varargs": false
+          }
+        ],
+        "toString": [
+          {
+            "parameters": [],
+            "varargs": false
+          }
+        ]
+      },
+      "statics": {},
+      "fields": []
+    },
+    {
+      "name": "viewer.java.Iterator",
+      "backend": "python",
+      "constructors": [],
+      "methods": {
+        "hasNext": [
+          {
+            "parameters": [],
+            "varargs": false
+          }
+        ],
+        "next": [
+          {
+            "parameters": [],
+            "varargs": false
+          }
+        ]
+      },
+      "statics": {},
+      "fields": []
+    },
+    {
+      "name": "java.util.Arrays",
+      "backend": "python",
+      "constructors": [],
+      "methods": {},
+      "statics": {
+        "asList": [
+          {
+            "parameters": [
+              "Object[]"
+            ],
+            "varargs": false
+          },
+          {
+            "parameters": [
+              "Object"
+            ],
+            "varargs": true
+          }
+        ],
+        "copyOf": [
+          {
+            "parameters": [
+              "Object[]",
+              "int"
+            ],
+            "varargs": false
+          }
+        ],
+        "copyOfRange": [
+          {
+            "parameters": [
+              "Object[]",
+              "int",
+              "int"
+            ],
+            "varargs": false
+          }
+        ],
+        "equals": [
+          {
+            "parameters": [
+              "Object[]",
+              "Object[]"
+            ],
+            "varargs": false
+          }
+        ],
+        "fill": [
+          {
+            "parameters": [
+              "Object[]",
+              "Object"
+            ],
+            "varargs": false
+          },
+          {
+            "parameters": [
+              "Object[]",
+              "int",
+              "int",
+              "Object"
+            ],
+            "varargs": false
+          }
+        ],
+        "toString": [
+          {
+            "parameters": [
+              "Object[]"
+            ],
+            "varargs": false
+          }
+        ]
+      },
+      "fields": []
+    },
+    {
+      "name": "java.io.InputStream",
+      "backend": "python",
+      "constructors": [],
+      "methods": {},
+      "statics": {},
+      "fields": []
+    },
+    {
+      "name": "java.io.ByteArrayInputStream",
+      "backend": "python",
+      "constructors": [
+        {
+          "parameters": [
+            "byte[]"
+          ],
+          "varargs": false
+        },
+        {
+          "parameters": [
+            "byte[]",
+            "int",
+            "int"
+          ],
+          "varargs": false
+        }
+      ],
+      "methods": {
+        "read": [
+          {
+            "parameters": [],
+            "varargs": false
+          },
+          {
+            "parameters": [
+              "byte[]"
+            ],
+            "varargs": false
+          },
+          {
+            "parameters": [
+              "byte[]",
+              "int",
+              "int"
+            ],
+            "varargs": false
+          }
+        ],
+        "readAllBytes": [
+          {
+            "parameters": [],
+            "varargs": false
+          }
+        ],
+        "readNBytes": [
+          {
+            "parameters": [
+              "int"
+            ],
+            "varargs": false
+          }
+        ],
+        "available": [
+          {
+            "parameters": [],
+            "varargs": false
+          }
+        ],
+        "skip": [
+          {
+            "parameters": [
+              "long"
+            ],
+            "varargs": false
+          }
+        ],
+        "close": [
+          {
+            "parameters": [],
+            "varargs": false
+          }
+        ],
+        "markSupported": [
+          {
+            "parameters": [],
+            "varargs": false
+          }
+        ],
+        "mark": [
+          {
+            "parameters": [
+              "int"
+            ],
+            "varargs": false
+          }
+        ],
+        "reset": [
+          {
+            "parameters": [],
+            "varargs": false
+          }
+        ],
+        "bytes": [
+          {
+            "parameters": [],
+            "varargs": false
+          }
+        ]
+      },
+      "statics": {},
+      "fields": []
+    },
+    {
+      "name": "java.io.ByteArrayOutputStream",
+      "backend": "python",
+      "constructors": [
+        {
+          "parameters": [],
+          "varargs": false
+        },
+        {
+          "parameters": [
+            "int"
+          ],
+          "varargs": false
+        }
+      ],
+      "methods": {
+        "write": [
+          {
+            "parameters": [
+              "int"
+            ],
+            "varargs": false
+          },
+          {
+            "parameters": [
+              "byte[]"
+            ],
+            "varargs": false
+          },
+          {
+            "parameters": [
+              "byte[]",
+              "int",
+              "int"
+            ],
+            "varargs": false
+          }
+        ],
+        "toByteArray": [
+          {
+            "parameters": [],
+            "varargs": false
+          }
+        ],
+        "size": [
+          {
+            "parameters": [],
+            "varargs": false
+          }
+        ],
+        "reset": [
+          {
+            "parameters": [],
+            "varargs": false
+          }
+        ],
+        "close": [
+          {
+            "parameters": [],
+            "varargs": false
+          }
+        ],
+        "toString": [
+          {
+            "parameters": [],
+            "varargs": false
+          },
+          {
+            "parameters": [
+              "String"
+            ],
+            "varargs": false
+          }
+        ]
+      },
+      "statics": {},
+      "fields": []
+    },
+    {
+      "name": "java.security.Key",
+      "backend": "python",
+      "constructors": [],
+      "methods": {},
+      "statics": {},
+      "fields": []
+    },
+    {
+      "name": "javax.crypto.spec.SecretKeySpec",
+      "backend": "python",
+      "constructors": [
+        {
+          "parameters": [
+            "byte[]",
+            "String"
+          ],
+          "varargs": false
+        },
+        {
+          "parameters": [
+            "byte[]",
+            "int",
+            "int",
+            "String"
+          ],
+          "varargs": false
+        }
+      ],
+      "methods": {
+        "getEncoded": [
+          {
+            "parameters": [],
+            "varargs": false
+          }
+        ],
+        "getAlgorithm": [
+          {
+            "parameters": [],
+            "varargs": false
+          }
+        ],
+        "getFormat": [
+          {
+            "parameters": [],
+            "varargs": false
+          }
+        ]
+      },
+      "statics": {},
+      "fields": [
+        "bytes",
+        "algorithm"
+      ]
+    },
+    {
+      "name": "javax.crypto.spec.IvParameterSpec",
+      "backend": "python",
+      "constructors": [
+        {
+          "parameters": [
+            "byte[]"
+          ],
+          "varargs": false
+        },
+        {
+          "parameters": [
+            "byte[]",
+            "int",
+            "int"
+          ],
+          "varargs": false
+        }
+      ],
+      "methods": {
+        "getIV": [
+          {
+            "parameters": [],
+            "varargs": false
+          }
+        ]
+      },
+      "statics": {},
+      "fields": [
+        "iv"
+      ]
+    },
+    {
+      "name": "javax.crypto.spec.GCMParameterSpec",
+      "backend": "python",
+      "constructors": [
+        {
+          "parameters": [
+            "int",
+            "byte[]"
+          ],
+          "varargs": false
+        }
+      ],
+      "methods": {
+        "getIV": [
+          {
+            "parameters": [],
+            "varargs": false
+          }
+        ],
+        "getTLen": [
+          {
+            "parameters": [],
+            "varargs": false
+          }
+        ]
+      },
+      "statics": {},
+      "fields": [
+        "iv",
+        "bits"
+      ]
+    },
+    {
+      "name": "java.security.MessageDigest",
+      "backend": "python",
+      "constructors": [],
+      "methods": {
+        "update": [
+          {
+            "parameters": [
+              "byte"
+            ],
+            "varargs": false
+          },
+          {
+            "parameters": [
+              "byte[]"
+            ],
+            "varargs": false
+          },
+          {
+            "parameters": [
+              "byte[]",
+              "int",
+              "int"
+            ],
+            "varargs": false
+          }
+        ],
+        "digest": [
+          {
+            "parameters": [],
+            "varargs": false
+          },
+          {
+            "parameters": [
+              "byte[]"
+            ],
+            "varargs": false
+          }
+        ],
+        "reset": [
+          {
+            "parameters": [],
+            "varargs": false
+          }
+        ],
+        "getAlgorithm": [
+          {
+            "parameters": [],
+            "varargs": false
+          }
+        ],
+        "getDigestLength": [
+          {
+            "parameters": [],
+            "varargs": false
+          }
+        ]
+      },
+      "statics": {
+        "getInstance": [
+          {
+            "parameters": [
+              "String"
+            ],
+            "varargs": false
+          }
+        ],
+        "isEqual": [
+          {
+            "parameters": [
+              "byte[]",
+              "byte[]"
+            ],
+            "varargs": false
+          }
+        ]
+      },
+      "fields": []
+    },
+    {
+      "name": "javax.crypto.Mac",
+      "backend": "python",
+      "constructors": [],
+      "methods": {
+        "init": [
+          {
+            "parameters": [
+              "java.security.Key"
+            ],
+            "varargs": false
+          }
+        ],
+        "update": [
+          {
+            "parameters": [
+              "byte"
+            ],
+            "varargs": false
+          },
+          {
+            "parameters": [
+              "byte[]"
+            ],
+            "varargs": false
+          },
+          {
+            "parameters": [
+              "byte[]",
+              "int",
+              "int"
+            ],
+            "varargs": false
+          }
+        ],
+        "doFinal": [
+          {
+            "parameters": [],
+            "varargs": false
+          },
+          {
+            "parameters": [
+              "byte[]"
+            ],
+            "varargs": false
+          }
+        ],
+        "reset": [
+          {
+            "parameters": [],
+            "varargs": false
+          }
+        ],
+        "getAlgorithm": [
+          {
+            "parameters": [],
+            "varargs": false
+          }
+        ],
+        "getMacLength": [
+          {
+            "parameters": [],
+            "varargs": false
+          }
+        ]
+      },
+      "statics": {
+        "getInstance": [
+          {
+            "parameters": [
+              "String"
+            ],
+            "varargs": false
+          }
+        ]
+      },
+      "fields": []
+    },
+    {
+      "name": "javax.crypto.Cipher",
+      "backend": "python",
+      "constructors": [],
+      "methods": {
+        "init": [
+          {
+            "parameters": [
+              "int",
+              "java.security.Key"
+            ],
+            "varargs": false
+          },
+          {
+            "parameters": [
+              "int",
+              "java.security.Key",
+              "javax.crypto.spec.IvParameterSpec"
+            ],
+            "varargs": false
+          },
+          {
+            "parameters": [
+              "int",
+              "java.security.Key",
+              "javax.crypto.spec.GCMParameterSpec"
+            ],
+            "varargs": false
+          }
+        ],
+        "update": [
+          {
+            "parameters": [
+              "byte[]"
+            ],
+            "varargs": false
+          },
+          {
+            "parameters": [
+              "byte[]",
+              "int",
+              "int"
+            ],
+            "varargs": false
+          }
+        ],
+        "updateAAD": [
+          {
+            "parameters": [
+              "byte[]"
+            ],
+            "varargs": false
+          },
+          {
+            "parameters": [
+              "byte[]",
+              "int",
+              "int"
+            ],
+            "varargs": false
+          }
+        ],
+        "doFinal": [
+          {
+            "parameters": [],
+            "varargs": false
+          },
+          {
+            "parameters": [
+              "byte[]"
+            ],
+            "varargs": false
+          },
+          {
+            "parameters": [
+              "byte[]",
+              "int",
+              "int"
+            ],
+            "varargs": false
+          }
+        ],
+        "getAlgorithm": [
+          {
+            "parameters": [],
+            "varargs": false
+          }
+        ],
+        "getIV": [
+          {
+            "parameters": [],
+            "varargs": false
+          }
+        ]
+      },
+      "statics": {
+        "getInstance": [
+          {
+            "parameters": [
+              "String"
+            ],
+            "varargs": false
+          }
+        ]
+      },
+      "fields": []
+    },
+    {
+      "name": "java.security.SecureRandom",
+      "backend": "python",
+      "constructors": [
+        {
+          "parameters": [],
+          "varargs": false
+        }
+      ],
+      "methods": {
+        "nextInt": [
+          {
+            "parameters": [],
+            "varargs": false
+          },
+          {
+            "parameters": [
+              "int"
+            ],
+            "varargs": false
+          }
+        ],
+        "nextBytes": [
+          {
+            "parameters": [
+              "byte[]"
+            ],
+            "varargs": false
+          }
+        ],
+        "generateSeed": [
+          {
+            "parameters": [
+              "int"
+            ],
+            "varargs": false
+          }
+        ]
+      },
+      "statics": {
+        "getInstance": [
+          {
+            "parameters": [
+              "String"
+            ],
+            "varargs": false
+          }
+        ]
+      },
+      "fields": []
+    },
+    {
+      "name": "java.security.spec.KeySpec",
+      "backend": "python",
+      "constructors": [],
+      "methods": {},
+      "statics": {},
+      "fields": []
+    },
+    {
+      "name": "java.security.spec.EncodedKeySpec",
+      "backend": "python",
+      "constructors": [],
+      "methods": {
+        "getEncoded": [
+          {
+            "parameters": [],
+            "varargs": false
+          }
+        ],
+        "getFormat": [
+          {
+            "parameters": [],
+            "varargs": false
+          }
+        ]
+      },
+      "statics": {},
+      "fields": []
+    },
+    {
+      "name": "java.security.spec.PKCS8EncodedKeySpec",
+      "backend": "python",
+      "constructors": [
+        {
+          "parameters": [
+            "byte[]"
+          ],
+          "varargs": false
+        }
+      ],
+      "methods": {},
+      "statics": {},
+      "fields": []
+    },
+    {
+      "name": "java.security.spec.X509EncodedKeySpec",
+      "backend": "python",
+      "constructors": [
+        {
+          "parameters": [
+            "byte[]"
+          ],
+          "varargs": false
+        }
+      ],
+      "methods": {},
+      "statics": {},
+      "fields": []
+    },
+    {
+      "name": "java.security.PrivateKey",
+      "backend": "python",
+      "constructors": [],
+      "methods": {},
+      "statics": {},
+      "fields": []
+    },
+    {
+      "name": "viewer.java.RSAPrivateKey",
+      "backend": "python",
+      "constructors": [],
+      "methods": {
+        "getAlgorithm": [
+          {
+            "parameters": [],
+            "varargs": false
+          }
+        ],
+        "getFormat": [
+          {
+            "parameters": [],
+            "varargs": false
+          }
+        ],
+        "getEncoded": [
+          {
+            "parameters": [],
+            "varargs": false
+          }
+        ]
+      },
+      "statics": {},
+      "fields": []
+    },
+    {
+      "name": "java.security.PublicKey",
+      "backend": "python",
+      "constructors": [],
+      "methods": {},
+      "statics": {},
+      "fields": []
+    },
+    {
+      "name": "viewer.java.RSAPublicKey",
+      "backend": "python",
+      "constructors": [],
+      "methods": {
+        "getAlgorithm": [
+          {
+            "parameters": [],
+            "varargs": false
+          }
+        ],
+        "getFormat": [
+          {
+            "parameters": [],
+            "varargs": false
+          }
+        ],
+        "getEncoded": [
+          {
+            "parameters": [],
+            "varargs": false
+          }
+        ]
+      },
+      "statics": {},
+      "fields": []
+    },
+    {
+      "name": "java.security.KeyFactory",
+      "backend": "python",
+      "constructors": [],
+      "methods": {
+        "getAlgorithm": [
+          {
+            "parameters": [],
+            "varargs": false
+          }
+        ],
+        "generatePrivate": [
+          {
+            "parameters": [
+              "java.security.spec.PKCS8EncodedKeySpec"
+            ],
+            "varargs": false
+          }
+        ],
+        "generatePublic": [
+          {
+            "parameters": [
+              "java.security.spec.X509EncodedKeySpec"
+            ],
+            "varargs": false
+          }
+        ]
+      },
+      "statics": {
+        "getInstance": [
+          {
+            "parameters": [
+              "String"
+            ],
+            "varargs": false
+          }
+        ]
+      },
+      "fields": []
+    },
+    {
+      "name": "java.security.Signature",
+      "backend": "python",
+      "constructors": [],
+      "methods": {
+        "getAlgorithm": [
+          {
+            "parameters": [],
+            "varargs": false
+          }
+        ],
+        "initSign": [
+          {
+            "parameters": [
+              "java.security.PrivateKey"
+            ],
+            "varargs": false
+          }
+        ],
+        "initVerify": [
+          {
+            "parameters": [
+              "java.security.PublicKey"
+            ],
+            "varargs": false
+          }
+        ],
+        "update": [
+          {
+            "parameters": [
+              "byte"
+            ],
+            "varargs": false
+          },
+          {
+            "parameters": [
+              "byte[]"
+            ],
+            "varargs": false
+          },
+          {
+            "parameters": [
+              "byte[]",
+              "int",
+              "int"
+            ],
+            "varargs": false
+          }
+        ],
+        "sign": [
+          {
+            "parameters": [],
+            "varargs": false
+          },
+          {
+            "parameters": [
+              "byte[]",
+              "int",
+              "int"
+            ],
+            "varargs": false
+          }
+        ],
+        "verify": [
+          {
+            "parameters": [
+              "byte[]"
+            ],
+            "varargs": false
+          },
+          {
+            "parameters": [
+              "byte[]",
+              "int",
+              "int"
+            ],
+            "varargs": false
+          }
+        ]
+      },
+      "statics": {
+        "getInstance": [
+          {
+            "parameters": [
+              "String"
+            ],
+            "varargs": false
+          }
+        ]
+      },
+      "fields": []
+    },
+    {
+      "name": "android.text.TextUtils",
+      "backend": "python",
+      "constructors": [],
+      "methods": {},
+      "statics": {
+        "isEmpty": [
+          {
+            "parameters": [
+              "String"
+            ],
+            "varargs": false
+          }
+        ],
+        "equals": [
+          {
+            "parameters": [
+              "String",
+              "String"
+            ],
+            "varargs": false
+          }
+        ],
+        "getTrimmedLength": [
+          {
+            "parameters": [
+              "String"
+            ],
+            "varargs": false
+          }
+        ]
+      },
+      "fields": []
+    },
+    {
+      "name": "java.nio.ByteOrder",
+      "backend": "python",
+      "constructors": [],
+      "methods": {},
+      "statics": {},
+      "fields": []
+    },
+    {
+      "name": "java.nio.ByteBuffer",
+      "backend": "python",
+      "constructors": [],
+      "methods": {
+        "putInt": [
+          {
+            "parameters": [
+              "int"
+            ],
+            "varargs": false
+          }
+        ],
+        "getInt": [
+          {
+            "parameters": [],
+            "varargs": false
+          }
+        ],
+        "put": [
+          {
+            "parameters": [
+              "byte"
+            ],
+            "varargs": false
+          },
+          {
+            "parameters": [
+              "byte[]"
+            ],
+            "varargs": false
+          },
+          {
+            "parameters": [
+              "byte[]",
+              "int",
+              "int"
+            ],
+            "varargs": false
+          }
+        ],
+        "get": [
+          {
+            "parameters": [],
+            "varargs": false
+          }
+        ],
+        "array": [
+          {
+            "parameters": [],
+            "varargs": false
+          }
+        ],
+        "capacity": [
+          {
+            "parameters": [],
+            "varargs": false
+          }
+        ],
+        "remaining": [
+          {
+            "parameters": [],
+            "varargs": false
+          }
+        ],
+        "hasRemaining": [
+          {
+            "parameters": [],
+            "varargs": false
+          }
+        ],
+        "position": [
+          {
+            "parameters": [],
+            "varargs": false
+          },
+          {
+            "parameters": [
+              "int"
+            ],
+            "varargs": false
+          }
+        ],
+        "limit": [
+          {
+            "parameters": [],
+            "varargs": false
+          },
+          {
+            "parameters": [
+              "int"
+            ],
+            "varargs": false
+          }
+        ],
+        "order": [
+          {
+            "parameters": [],
+            "varargs": false
+          },
+          {
+            "parameters": [
+              "String"
+            ],
+            "varargs": false
+          }
+        ],
+        "mark": [
+          {
+            "parameters": [],
+            "varargs": false
+          }
+        ],
+        "reset": [
+          {
+            "parameters": [],
+            "varargs": false
+          }
+        ],
+        "flip": [
+          {
+            "parameters": [],
+            "varargs": false
+          }
+        ],
+        "clear": [
+          {
+            "parameters": [],
+            "varargs": false
+          }
+        ],
+        "rewind": [
+          {
+            "parameters": [],
+            "varargs": false
+          }
+        ]
+      },
+      "statics": {
+        "allocate": [
+          {
+            "parameters": [
+              "int"
+            ],
+            "varargs": false
+          }
+        ],
+        "wrap": [
+          {
+            "parameters": [
+              "byte[]"
+            ],
+            "varargs": false
+          }
+        ]
+      },
+      "fields": []
+    },
+    {
+      "name": "java.util.zip.Inflater",
+      "backend": "python",
+      "constructors": [
+        {
+          "parameters": [],
+          "varargs": false
+        },
+        {
+          "parameters": [
+            "boolean"
+          ],
+          "varargs": false
+        }
+      ],
+      "methods": {
+        "setInput": [
+          {
+            "parameters": [
+              "byte[]"
+            ],
+            "varargs": false
+          },
+          {
+            "parameters": [
+              "byte[]",
+              "int",
+              "int"
+            ],
+            "varargs": false
+          }
+        ],
+        "inflate": [
+          {
+            "parameters": [
+              "byte[]"
+            ],
+            "varargs": false
+          },
+          {
+            "parameters": [
+              "byte[]",
+              "int",
+              "int"
+            ],
+            "varargs": false
+          }
+        ],
+        "finished": [
+          {
+            "parameters": [],
+            "varargs": false
+          }
+        ],
+        "needsInput": [
+          {
+            "parameters": [],
+            "varargs": false
+          }
+        ],
+        "getRemaining": [
+          {
+            "parameters": [],
+            "varargs": false
+          }
+        ],
+        "reset": [
+          {
+            "parameters": [],
+            "varargs": false
+          }
+        ],
+        "end": [
+          {
+            "parameters": [],
+            "varargs": false
+          }
+        ]
+      },
+      "statics": {},
+      "fields": []
+    },
+    {
+      "name": "java.util.Base64.Encoder",
+      "backend": "python",
+      "constructors": [],
+      "methods": {
+        "encodeToString": [
+          {
+            "parameters": [
+              "byte[]"
+            ],
+            "varargs": false
+          }
+        ],
+        "encode": [
+          {
+            "parameters": [
+              "byte[]"
+            ],
+            "varargs": false
+          }
+        ],
+        "withoutPadding": [
+          {
+            "parameters": [],
+            "varargs": false
+          }
+        ]
+      },
+      "statics": {},
+      "fields": []
+    },
+    {
+      "name": "java.util.Base64.Decoder",
+      "backend": "python",
+      "constructors": [],
+      "methods": {
+        "decode": [
+          {
+            "parameters": [
+              "String"
+            ],
+            "varargs": false
+          },
+          {
+            "parameters": [
+              "byte[]"
+            ],
+            "varargs": false
+          }
+        ]
+      },
+      "statics": {},
+      "fields": []
+    },
+    {
+      "name": "java.util.Base64",
+      "backend": "python",
+      "constructors": [],
+      "methods": {},
+      "statics": {
+        "getEncoder": [
+          {
+            "parameters": [],
+            "varargs": false
+          }
+        ],
+        "getUrlEncoder": [
+          {
+            "parameters": [],
+            "varargs": false
+          }
+        ],
+        "getMimeEncoder": [
+          {
+            "parameters": [],
+            "varargs": false
+          }
+        ],
+        "getDecoder": [
+          {
+            "parameters": [],
+            "varargs": false
+          }
+        ],
+        "getUrlDecoder": [
+          {
+            "parameters": [],
+            "varargs": false
+          }
+        ],
+        "getMimeDecoder": [
+          {
+            "parameters": [],
+            "varargs": false
+          }
+        ]
+      },
+      "fields": []
+    },
+    {
+      "name": "android.util.Base64",
+      "backend": "python",
+      "constructors": [],
+      "methods": {},
+      "statics": {
+        "decode": [
+          {
+            "parameters": [
+              "String",
+              "int"
+            ],
+            "varargs": false
+          },
+          {
+            "parameters": [
+              "byte[]",
+              "int"
+            ],
+            "varargs": false
+          }
+        ],
+        "encodeToString": [
+          {
+            "parameters": [
+              "byte[]",
+              "int"
+            ],
+            "varargs": false
+          }
+        ],
+        "encode": [
+          {
+            "parameters": [
+              "byte[]",
+              "int"
+            ],
+            "varargs": false
+          }
+        ]
+      },
+      "fields": []
+    },
+    {
+      "name": "cn.hutool.core.util.StrUtil",
+      "backend": "python",
+      "constructors": [],
+      "methods": {},
+      "statics": {
+        "reverse": [
+          {
+            "parameters": [
+              "String"
+            ],
+            "varargs": false
+          }
+        ],
+        "isEmpty": [
+          {
+            "parameters": [
+              "String"
+            ],
+            "varargs": false
+          }
+        ],
+        "isNotEmpty": [
+          {
+            "parameters": [
+              "String"
+            ],
+            "varargs": false
+          }
+        ],
+        "isBlank": [
+          {
+            "parameters": [
+              "String"
+            ],
+            "varargs": false
+          }
+        ],
+        "trim": [
+          {
+            "parameters": [
+              "String"
+            ],
+            "varargs": false
+          }
+        ]
+      },
+      "fields": []
+    },
+    {
+      "name": "cn.hutool.core.util.RandomUtil",
+      "backend": "python",
+      "constructors": [],
+      "methods": {},
+      "statics": {
+        "randomInt": [
+          {
+            "parameters": [],
+            "varargs": false
+          },
+          {
+            "parameters": [
+              "int"
+            ],
+            "varargs": false
+          },
+          {
+            "parameters": [
+              "int",
+              "int"
+            ],
+            "varargs": false
+          }
+        ],
+        "randomLetter": [
+          {
+            "parameters": [
+              "int"
+            ],
+            "varargs": false
+          }
+        ]
+      },
+      "fields": []
+    },
+    {
+      "name": "cn.hutool.core.util.CharUtil",
+      "backend": "python",
+      "constructors": [],
+      "methods": {},
+      "statics": {
+        "isAscii": [
+          {
+            "parameters": [
+              "char"
+            ],
+            "varargs": false
+          },
+          {
+            "parameters": [
+              "String"
+            ],
+            "varargs": false
+          }
+        ],
+        "isAsciiPrintable": [
+          {
+            "parameters": [
+              "char"
+            ],
+            "varargs": false
+          },
+          {
+            "parameters": [
+              "String"
+            ],
+            "varargs": false
+          }
+        ],
+        "isAsciiControl": [
+          {
+            "parameters": [
+              "char"
+            ],
+            "varargs": false
+          },
+          {
+            "parameters": [
+              "String"
+            ],
+            "varargs": false
+          }
+        ],
+        "isAsciiLetter": [
+          {
+            "parameters": [
+              "char"
+            ],
+            "varargs": false
+          },
+          {
+            "parameters": [
+              "String"
+            ],
+            "varargs": false
+          }
+        ],
+        "isAsciiLetterUpper": [
+          {
+            "parameters": [
+              "char"
+            ],
+            "varargs": false
+          },
+          {
+            "parameters": [
+              "String"
+            ],
+            "varargs": false
+          }
+        ],
+        "isAsciiLetterLower": [
+          {
+            "parameters": [
+              "char"
+            ],
+            "varargs": false
+          },
+          {
+            "parameters": [
+              "String"
+            ],
+            "varargs": false
+          }
+        ],
+        "isAsciiNumber": [
+          {
+            "parameters": [
+              "char"
+            ],
+            "varargs": false
+          },
+          {
+            "parameters": [
+              "String"
+            ],
+            "varargs": false
+          }
+        ],
+        "isBlankChar": [
+          {
+            "parameters": [
+              "char"
+            ],
+            "varargs": false
+          },
+          {
+            "parameters": [
+              "String"
+            ],
+            "varargs": false
+          }
+        ]
+      },
+      "fields": []
+    },
+    {
+      "name": "cn.hutool.crypto.digest.DigestUtil",
+      "backend": "python",
+      "constructors": [],
+      "methods": {},
+      "statics": {
+        "md5Hex": [
+          {
+            "parameters": [
+              "String"
+            ],
+            "varargs": false
+          },
+          {
+            "parameters": [
+              "byte[]"
+            ],
+            "varargs": false
+          }
+        ],
+        "sha1Hex": [
+          {
+            "parameters": [
+              "String"
+            ],
+            "varargs": false
+          },
+          {
+            "parameters": [
+              "byte[]"
+            ],
+            "varargs": false
+          }
+        ],
+        "sha256Hex": [
+          {
+            "parameters": [
+              "String"
+            ],
+            "varargs": false
+          },
+          {
+            "parameters": [
+              "byte[]"
+            ],
+            "varargs": false
+          }
+        ],
+        "sha512Hex": [
+          {
+            "parameters": [
+              "String"
+            ],
+            "varargs": false
+          },
+          {
+            "parameters": [
+              "byte[]"
+            ],
+            "varargs": false
+          }
+        ]
+      },
+      "fields": []
+    },
+    {
+      "name": "cn.hutool.core.codec.Base64",
+      "backend": "python",
+      "constructors": [],
+      "methods": {},
+      "statics": {
+        "encode": [
+          {
+            "parameters": [
+              "String"
+            ],
+            "varargs": false
+          },
+          {
+            "parameters": [
+              "byte[]"
+            ],
+            "varargs": false
+          }
+        ],
+        "encodeToString": [
+          {
+            "parameters": [
+              "byte[]"
+            ],
+            "varargs": false
+          }
+        ],
+        "decode": [
+          {
+            "parameters": [
+              "String"
+            ],
+            "varargs": false
+          },
+          {
+            "parameters": [
+              "byte[]"
+            ],
+            "varargs": false
+          }
+        ],
+        "decodeStr": [
+          {
+            "parameters": [
+              "String"
+            ],
+            "varargs": false
+          }
+        ]
+      },
+      "fields": []
+    },
+    {
+      "name": "cn.hutool.core.util.ZipUtil",
+      "backend": "python",
+      "constructors": [],
+      "methods": {},
+      "statics": {
+        "gzip": [
+          {
+            "parameters": [
+              "String"
+            ],
+            "varargs": false
+          },
+          {
+            "parameters": [
+              "byte[]"
+            ],
+            "varargs": false
+          }
+        ],
+        "unGzip": [
+          {
+            "parameters": [
+              "byte[]"
+            ],
+            "varargs": false
+          },
+          {
+            "parameters": [
+              "byte[]",
+              "String"
+            ],
+            "varargs": false
+          }
+        ]
+      },
+      "fields": []
+    },
+    {
+      "name": "android.os.Build",
+      "backend": "python",
+      "constructors": [],
+      "methods": {},
+      "statics": {},
+      "fields": []
+    },
+    {
+      "name": "android.os.Build.VERSION",
+      "backend": "python",
+      "constructors": [],
+      "methods": {},
+      "statics": {},
+      "fields": []
+    },
+    {
+      "name": "java.lang.Thread",
+      "backend": "python",
+      "constructors": [],
+      "methods": {},
+      "statics": {
+        "sleep": [
+          {
+            "parameters": [
+              "long"
+            ],
+            "varargs": false
+          }
+        ]
+      },
+      "fields": []
+    }
+  ]
+}

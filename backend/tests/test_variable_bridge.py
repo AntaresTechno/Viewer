@@ -181,7 +181,7 @@ def test_get_elements_supports_element_calls():
 
 def test_element_html_and_own_text():
     ar = _ar('<div>pre<span>in</span></div>')
-    assert ar.eval_js("java.getElement('@css:div').html()") == "<span>in</span>"
+    assert ar.eval_js("java.getElement('@css:div').html()") == "pre<span>in</span>"
     assert ar.eval_js("java.getElement('@css:div').ownText()") == "pre"
     assert ar.eval_js("java.getElement('@css:span').text()") == "in"
 

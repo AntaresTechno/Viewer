@@ -12,6 +12,9 @@ class BrowserHost(Protocol):
                        *, html: str | None = None, content_web_js: str = "",
                        source_regex: str = "") -> StrResponse: ...
     def render_inline(self, url: str, **options) -> StrResponse: ...
+    def request_verification(self, url: str, title: str, *, source: dict,
+                             html: str | None, wait: bool,
+                             refetch: bool) -> StrResponse | None: ...
 
 
 _host: BrowserHost | None = None
