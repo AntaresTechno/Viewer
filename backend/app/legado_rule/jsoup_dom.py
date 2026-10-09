@@ -18,6 +18,7 @@ class JsoupDom:
         self.prefix = secrets.token_hex(12)
         self.nodes = {}
         self.identities = {}
+        self.documents = set()
 
     def handle(self, node):
         identity = id(node)
@@ -40,7 +41,24 @@ class JsoupDom:
             children = root.xpath("./head/* | ./body/*")
             if len(children) == 1:
                 root = children[0]
-        return self.handle(root)
+        token = self.handle(root)
+        if document:
+            self.documents.add(token)
+        return token
+
+    @staticmethod
+    def detach(node):
+        """Element moves leave its following sibling text in the old parent."""
+        parent = node.getparent()
+        if parent is not None:
+            if node.tail:
+                previous = node.getprevious()
+                if previous is None:
+                    parent.text = (parent.text or "") + node.tail
+                else:
+                    previous.tail = (previous.tail or "") + node.tail
+                node.tail = None
+            parent.remove(node)
 
     def invoke(self, operation, args):
         if operation == "parse":
@@ -65,6 +83,36 @@ class JsoupDom:
             parent = self.node(args[0]).getparent()
             return None if parent is None else self.handle(parent)
         node = self.node(args[0])
+        if operation == "createElement":
+            if args[0] not in self.documents:
+                raise ValueError("createElement requires a Document")
+            return self.handle(etree.Element(str(args[1])))
+        if operation == "appendText":
+            if len(node):
+                node[-1].tail = (node[-1].tail or "") + str(args[1])
+            else:
+                node.text = (node.text or "") + str(args[1])
+            return None
+        if operation in ("appendChild", "replaceWith"):
+            child = self.node(args[1])
+            if child is node:
+                if operation == "replaceWith":
+                    return None
+                raise ValueError("Cannot append an element to itself")
+            if child in node.iterancestors():
+                raise ValueError("Cannot insert an ancestor into its descendant")
+            parent = node.getparent()
+            if operation == "replaceWith" and parent is None:
+                raise ValueError("Cannot replace a detached element")
+            self.detach(child)
+            if operation == "appendChild":
+                node.append(child)
+            else:
+                tail = node.tail
+                node.tail = None
+                parent.replace(node, child)
+                child.tail = tail
+            return None
         if operation == "outerHtml":
             return _outer_html(node)
         if operation == "text":
@@ -86,17 +134,7 @@ class JsoupDom:
         if operation == "hasClass":
             return str(args[1]) in node.get("class", "").split()
         if operation == "remove":
-            parent = node.getparent()
-            if parent is not None:
-                # Jsoup's tail text is a sibling TextNode, not part of Element.
-                if node.tail:
-                    previous = node.getprevious()
-                    if previous is None:
-                        parent.text = (parent.text or "") + node.tail
-                    else:
-                        previous.tail = (previous.tail or "") + node.tail
-                    node.tail = None
-                parent.remove(node)
+            self.detach(node)
             return None
         if operation == "empty":
             node.text = None

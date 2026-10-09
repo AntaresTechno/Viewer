@@ -102,9 +102,11 @@ class JavaRuntime:
             "okhttp3.ResponseBody",
             "org.jsoup.Jsoup",
             "org.jsoup.nodes.Element",
+            "org.jsoup.nodes.Document",
             "org.jsoup.select.Elements",
         ):
-            self.register(JavaClass(name, adapter="javascript"))
+            parents = ("org.jsoup.nodes.Element",) if name == "org.jsoup.nodes.Document" else ("java.lang.Object",)
+            self.register(JavaClass(name, parents=parents, adapter="javascript"))
 
     def register(self, definition: JavaClass):
         if definition.name in self.classes:

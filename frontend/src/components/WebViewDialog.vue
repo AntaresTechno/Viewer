@@ -64,7 +64,13 @@ watch([() => props.modelValue, () => props.sourceUrl, () => props.url, () => pro
   } catch (e) {
     if (run === generation) error.value = errMsg(e);
   } finally {
-    if (run === generation) busy.value = false;
+    if (run === generation) {
+      busy.value = false;
+      if (props.verification && !error.value) {
+        await nextTick();
+        if (run === generation) codeInput.value?.focus();
+      }
+    }
   }
 }, { immediate: true });
 

@@ -206,7 +206,8 @@
     "okhttp3.MediaType.parse":"okhttp3.MediaType", "okhttp3.RequestBody.create":"okhttp3.RequestBody",
     "okhttp3.Request.Builder.build":"okhttp3.Request", "okhttp3.OkHttpClient.newCall":"okhttp3.Call",
     "okhttp3.Call.execute":"okhttp3.Response", "okhttp3.Response.body":"okhttp3.ResponseBody",
-    "org.jsoup.Jsoup.parse":"org.jsoup.nodes.Element",
+    "org.jsoup.Jsoup.parse":"org.jsoup.nodes.Document",
+    "org.jsoup.nodes.Document.createElement":"org.jsoup.nodes.Element",
     "org.jsoup.nodes.Element.select":"org.jsoup.select.Elements", "org.jsoup.nodes.Element.children":"org.jsoup.select.Elements",
     "org.jsoup.nodes.Element.parent":"org.jsoup.nodes.Element", "org.jsoup.select.Elements.toArray":"org.jsoup.nodes.Element[]",
     "org.jsoup.select.Elements.get":"org.jsoup.nodes.Element", "org.jsoup.select.Elements.first":"org.jsoup.nodes.Element",
@@ -238,7 +239,8 @@
         }
         var out = member.apply(target, args);
         if (out === target) return proxy;
-        var returnType = localReturnTypes[name + "." + key];
+        var returnType = localReturnTypes[name + "." + key] ||
+          (name === "org.jsoup.nodes.Document" ? localReturnTypes["org.jsoup.nodes.Element." + key] : undefined);
         if (returnType === "org.jsoup.nodes.Element[]") return out.map(function (item) {return wrapLocal("org.jsoup.nodes.Element",item);});
         return returnType ? wrapLocal(returnType, out) : out;
       });
@@ -319,6 +321,7 @@
       registerLocal(name, value);
     });
     ["okhttp3.Call", "okhttp3.Response", "okhttp3.ResponseBody", "org.jsoup.nodes.Element", "org.jsoup.select.Elements"].forEach(function (name) { registerLocal(name, null); });
+    registerLocal("org.jsoup.nodes.Document", null, {parents:["org.jsoup.nodes.Element"]});
     manifest.forEach(function (spec) { if (spec.adapter !== "javascript") installClass(spec); });
     G.Packages = packageTree();
     Object.keys(G.Packages.java).forEach(function (key) { G.java[key] = G.Packages.java[key]; });
@@ -370,7 +373,7 @@
         return item && (localRefs.get(item) || localRefs.get(localObjects.get(item)));
       }
       var ref = localRef(value);
-      if (ref && ref.name === "org.jsoup.nodes.Element")
+      if (ref && (ref.name === "org.jsoup.nodes.Element" || ref.name === "org.jsoup.nodes.Document"))
         return JSON.stringify({type:"htmlElement",value:ref.value.__jsoupNodeId});
       if (ref && ref.name === "org.jsoup.select.Elements")
         return JSON.stringify({type:"htmlElements",value:ref.value.__jsoupNodeIds});

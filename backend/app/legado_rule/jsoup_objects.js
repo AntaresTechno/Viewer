@@ -12,7 +12,7 @@
     });
     return values;
   }
-  function node(id) {
+  function node(id, document) {
     if (id == null) return null;
     if (nodes.has(id)) return nodes.get(id);
     var o = {
@@ -30,9 +30,13 @@
       hasClass:function (name) {return dom("hasClass", [id, String(name)]);},
       remove:function () {dom("remove", [id]);},
       empty:function () {dom("empty", [id]);return o;},
+      appendText:function (text) {dom("appendText", [id, String(text)]);return o;},
+      appendChild:function (child) {dom("appendChild", [id, child.__jsoupNodeId]);return o;},
+      replaceWith:function (replacement) {dom("replaceWith", [id, replacement.__jsoupNodeId]);},
       toJSON:function () {return o.outerHtml();},
       toString:function () {return o.outerHtml();}
     };
+    if (document) o.createElement = function (tag) {return node(dom("createElement", [id, String(tag)]));};
     Object.defineProperty(o, "__jsoupNodeId", {value:id});
     nodes.set(id, o);
     return o;
@@ -92,7 +96,7 @@
     sync(); return coll;
   }
   G.Packages.org = G.Packages.org || {};
-  G.Packages.org.jsoup = {Jsoup:{parse:function (markup) {return node(dom("parse",[String(markup),true]));}}};
+  G.Packages.org.jsoup = {Jsoup:{parse:function (markup) {return node(dom("parse",[String(markup),true]),true);}}};
   G.org = G.Packages.org;
   G.__vJsoupElement = function (markup) {return node(dom("parse",[String(markup),false]));};
   G.__vJsoupElements = function (values) {

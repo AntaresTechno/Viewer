@@ -1269,9 +1269,9 @@ class JavaBridge:
 
     def htmlFormat(self, s) -> str:
         """MD3：HtmlFormatter.formatKeepImg（与 Viewer 正文清洗同一实现）。"""
-        from .web_book import _format_content_keep_img
+        from .web_book import format_content_keep_img
 
-        return _format_content_keep_img(str(s or ""))
+        return format_content_keep_img(str(s or ""), self.base_url)
 
     def toNumChapter(self, s):
         """MD3 toNumChapter：第(.+?)章 中中文数字→阿拉伯数字。"""

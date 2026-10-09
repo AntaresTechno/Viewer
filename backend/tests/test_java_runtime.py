@@ -285,7 +285,7 @@ def test_adapter_classes_share_class_lookup_and_returned_object_types():
         "same": True,
         "type": True,
         "fluent": True,
-        "element": "org.jsoup.nodes.Element",
+        "element": "org.jsoup.nodes.Document",
         "items": "org.jsoup.select.Elements",
         "first": "org.jsoup.nodes.Element",
         "text": "A",
