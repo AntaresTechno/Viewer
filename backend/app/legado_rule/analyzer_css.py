@@ -434,7 +434,7 @@ class ElementsSingle:
         self.split_char = "."
         self.before_rule = ""
         self.index_default: list[int] = []
-        self.indexes: list[int | tuple[int | None, int, int]] = []
+        self.indexes: list[int | tuple[int | None, int | None, int]] = []
 
     # ------------------------------------------------------------------ api
     def get_elements_single(self, temp, rule: str) -> list:
@@ -612,8 +612,7 @@ class ElementsSingle:
                     self.indexes.append(cur_int)
                 else:
                     end_v = cur_list[-1]
-                    assert end_v is not None
-                    step_v = cur_list[0] if len(cur_list) == 2 else 1
+                    step_v = cur_list[0] if len(cur_list) == 2 and cur_list[0] is not None else 1
                     self.indexes.append((cur_int, end_v, int(step_v)))
                     cur_list.clear()
                 if rl == "!":

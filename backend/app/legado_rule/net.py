@@ -252,9 +252,13 @@ def _merge_headers(headers: dict[str, str] | None) -> dict[str, str]:
     base: dict[str, str] = {"User-Agent": settings.default_user_agent}
     if headers:
         for k, v in headers.items():
-            base[k] = v
-            if k.lower() == "user-agent":
-                base[k] = v
+            # OkHttp stores trimmed values and treats names case-insensitively.
+            # Preserve whitespace inside the value, including invalid CR/LF,
+            # so the HTTP transport still rejects malformed header contents.
+            for existing in list(base):
+                if existing.lower() == k.lower():
+                    del base[existing]
+            base[k] = v.strip()
     return base
 
 

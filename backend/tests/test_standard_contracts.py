@@ -43,6 +43,21 @@ def test_rule_network_ignores_process_proxy_environment(monkeypatch):
     assert net._base_client_kwargs()["trust_env"] is False
 
 
+def test_request_headers_trim_edges_and_override_names_case_insensitively():
+    import httpx
+
+    headers = net._merge_headers({"authorization": "Bearer ", "user-agent": " agent\t ",
+                                  "X-Value": "  words  inside  "})
+    request = httpx.Request("GET", "https://fixture.example", headers=headers)
+    assert request.headers["authorization"] == "Bearer"
+    assert request.headers.get_list("user-agent") == ["agent"]
+    assert request.headers["X-Value"] == "words  inside"
+
+
+def test_request_headers_do_not_strip_embedded_newlines():
+    assert net._merge_headers({"X-Bad": "first\r\nInjected: true"})["X-Bad"] == "first\r\nInjected: true"
+
+
 def test_java_map_handles_reserved_string_keys_and_sleep_rejects_invalid_delay():
     result = eval_js("var map=new Packages.java.util.HashMap();map.put('__proto__','value');map.put('constructor',2);var copy=new Packages.java.util.HashMap(map);var rejected=false;try{Packages.java.lang.Thread.sleep(-1)}catch(e){rejected=true};({value:copy.get('__proto__'),count:copy.size(),keys:Array.from(copy.keySet()),missing:copy.get('missing'),rejected:rejected})", {})
     assert result == {"value": "value", "count": 2, "keys": ["__proto__", "constructor"], "missing": None, "rejected": True}

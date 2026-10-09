@@ -150,6 +150,14 @@ def register_classes(rt):
     register_buffers(rt)
     register_encodings(rt)
     register_hutool(rt)
+    from .hutool_crypto import register_hutool_crypto
+
+    register_hutool_crypto(rt)
+    from .jsoup_entities import unescape_entities
+
+    rt.register(JavaClass("org.jsoup.parser.Parser", statics={
+        "unescapeEntities": [ov("String boolean", lambda r, value, attr: unescape_entities(require(value), attr))],
+    }))
     # Explicit host identity: SDK_INT=0 means this is not an Android runtime.
     rt.register(
         JavaClass(
@@ -744,6 +752,7 @@ def register_crypto(rt):
         return JavaObject(key_class, {"bytes": raw, "algorithm": algorithm})
 
     rt.register(JavaClass("java.security.Key"))
+    rt.register(JavaClass("javax.crypto.SecretKey", parents=("java.security.Key",)))
     rt.register(
         JavaClass(
             key_class,
@@ -751,7 +760,7 @@ def register_crypto(rt):
                 ov("byte[] String", key_new),
                 ov("byte[] int int String", key_new),
             ],
-            parents=("java.security.Key",),
+            parents=("javax.crypto.SecretKey",),
             fields={
                 "bytes": lambda r, o: signed_bytes(o.value["bytes"]),
                 "algorithm": lambda r, o: o.value["algorithm"],
