@@ -481,9 +481,10 @@ def create_router(ctx: "PluginContext") -> APIRouter:
                 }]
             async with sem:
                 try:
-                    return await asyncio.wait_for(
+                    from ...services.rule_interaction import with_human_timeout
+                    return await with_human_timeout(
                         eng.search_book(src, body.key, max(1, body.page)),
-                        timeout=25,
+                        seconds=25,
                     )
                 except Exception as exc:  # noqa: BLE001
                     return [{

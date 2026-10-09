@@ -56,6 +56,8 @@ async def get_current_user(
             detail="未登录或登录已过期",
             headers={"WWW-Authenticate": "Bearer"},
         )
+    from ..services.rule_interaction import authorize
+    authorize(*resolved)
     return resolved
 
 

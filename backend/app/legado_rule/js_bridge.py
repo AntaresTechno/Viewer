@@ -1455,6 +1455,12 @@ class JavaBridge:
     def webView(self, html: Any = "", url: Any = "", js: Any = "", cacheFirst: bool = False) -> str:
         return self._browser_result(html, url, js, cache_first=cacheFirst)
 
+    def getVerificationCode(self, imageUrl: str) -> str:
+        from .browser_host import browser_host
+
+        return browser_host().request_verification_code(str(imageUrl or ""),
+            source=self._owner_source() or {}, base_url=self.base_url)
+
     def startBrowser(self, url: str, title: str, html: str | None = None) -> None:
         from .browser_host import browser_host
 

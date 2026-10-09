@@ -38,6 +38,8 @@ def create_app() -> FastAPI:
     from .services.legado_browser_host import configure_legado_host
     configure_legado_host()
     app = FastAPI(title=settings.app_name, lifespan=lifespan)
+    from .services.rule_interaction import InteractionMiddleware
+    app.add_middleware(InteractionMiddleware)
     app.add_middleware(
         CORSMiddleware,
         allow_origins=settings.cors_origins + ["*"],

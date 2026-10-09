@@ -67,6 +67,25 @@ def create_router(ctx: "PluginContext") -> APIRouter:
         except WebViewError as exc:
             return {"ready": False, "message": str(exc)}
 
+    def client_id():
+        from ...services.rule_interaction import interaction
+        scope = interaction.get()
+        if scope is None or not scope.active():
+            raise HTTPException(400, "验证码操作需要前端会话标识")
+        return scope.client
+
+    @router.get("/verifications")
+    async def pending_verifications(current=Depends(access)):
+        return await invoke(service._pending_verifications(current[0].id, client_id()))
+
+    class VerificationBody(BaseModel):
+        code: str | None = Field(default=None, max_length=256)
+        cancel: bool = False
+
+    @router.post("/verifications/{sid}")
+    async def submit_verification(sid: str, body: VerificationBody, current=Depends(access)):
+        return await invoke(service._settle_verification(sid, current[0].id, client_id(), body.code, body.cancel))
+
     class OpenBody(BaseModel):
         source_url: str = Field(min_length=1, max_length=8192)
         url: str | None = Field(default=None, max_length=8192)

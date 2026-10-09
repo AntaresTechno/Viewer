@@ -1,9 +1,9 @@
 <script setup lang="ts">
 import { nextTick, onBeforeUnmount, ref, watch } from "vue";
 import { api, errMsg } from "@/api/client";
-import type { WebViewInput, WebViewSession } from "@/api/client";
+import type { RuleVerification, WebViewInput, WebViewSession } from "@/api/client";
 
-const props = defineProps<{ modelValue: boolean; sourceUrl: string; url?: string }>();
+const props = defineProps<{ modelValue: boolean; sourceUrl: string; url?: string; verification?: RuleVerification }>();
 const emit = defineEmits<{ "update:modelValue": [value: boolean]; saved: [] }>();
 const dialog = ref<HTMLDialogElement>();
 const surface = ref<HTMLImageElement>();
@@ -21,13 +21,18 @@ let queue = Promise.resolve();
 let dragging = false;
 let lastMove = 0;
 
-watch(() => [props.modelValue, props.sourceUrl, props.url] as const, async ([open]) => {
+async function dispose(id: string) {
+  if (props.verification) await api.verificationSubmit(id, undefined, true);
+  else await api.webviewClose(id);
+}
+
+watch([() => props.modelValue, () => props.sourceUrl, () => props.url, () => props.verification?.id], async ([open]) => {
   const run = ++generation;
   frameVersion++;
   clearTimeout(timer);
   const previous = session.value;
   session.value = undefined;
-  if (previous) void api.webviewClose(previous.id).catch(() => {});
+  if (previous) void dispose(previous.id).catch(() => {});
   if (!open) {
     dialog.value?.close();
     busy.value = false;
@@ -44,9 +49,11 @@ watch(() => [props.modelValue, props.sourceUrl, props.url] as const, async ([ope
   text.value = "";
   dragging = false;
   try {
-    const opened = await api.webviewOpen(props.sourceUrl, props.url);
+    const opened = props.verification
+      ? { id: props.verification.id, url: props.sourceUrl, width: 1000, height: 720 }
+      : await api.webviewOpen(props.sourceUrl, props.url);
     if (run !== generation) {
-      await api.webviewClose(opened.id);
+      await dispose(opened.id);
       return;
     }
     session.value = opened;
@@ -70,7 +77,13 @@ async function refresh(run: number) {
     title.value = result.title;
     currentUrl.value = result.url;
   } catch (e) {
-    if (run === generation && frame === frameVersion) error.value = errMsg(e);
+    if (run === generation && frame === frameVersion) {
+      const status = (e as { response?: { status?: number } })?.response?.status;
+      if (props.verification && (status === 404 || status === 410)) {
+        session.value = undefined;
+        emit("update:modelValue", false);
+      } else error.value = errMsg(e);
+    }
     return; // Explicit reload retries; do not hammer an expired session.
   }
   if (run === generation && frame === frameVersion) timer = setTimeout(() => void refresh(run), 600);
@@ -137,7 +150,7 @@ async function reload() {
   await refresh(run);
 }
 
-async function finish() {
+async function finish(cancel = false) {
   if (busy.value) return;
   const run = generation;
   const active = session.value;
@@ -147,10 +160,13 @@ async function finish() {
   try {
     await queue;
     if (run !== generation) return;
-    if (active) await api.webviewClose(active.id);
+    if (active) {
+      if (props.verification) await api.verificationSubmit(active.id, undefined, cancel);
+      else await api.webviewClose(active.id);
+    }
     if (run !== generation) return;
     session.value = undefined;
-    emit("saved");
+    if (!cancel) emit("saved");
     emit("update:modelValue", false);
   } catch (e) {
     if (run !== generation) return;
@@ -158,33 +174,37 @@ async function finish() {
     // The session may have expired; allow closing without persisting again.
     if (!session.value) emit("update:modelValue", false);
   } finally {
-    if (run === generation) busy.value = false;
+    if (run === generation) {
+      busy.value = false;
+      if (session.value && error.value) void refresh(run);
+    }
   }
 }
 
 onBeforeUnmount(() => {
   generation++;
   clearTimeout(timer);
-  if (session.value) void api.webviewClose(session.value.id).catch(() => {});
+  if (session.value) void dispose(session.value.id).catch(() => {});
 });
 </script>
 
 <template>
-  <dialog ref="dialog" class="webview-dialog" aria-label="书源网页登录与验证" @cancel.prevent="busy ? emit('update:modelValue', false) : finish()">
+  <dialog ref="dialog" class="webview-dialog" :aria-label="verification ? '书源图片验证码' : '书源网页登录与验证'" @cancel.prevent="finish(!!verification)">
     <header>
-      <div class="heading"><strong>{{ title || "网页登录与人机验证" }}</strong><span>{{ currentUrl || url || sourceUrl }}</span></div>
-      <button :disabled="busy || !session" @click="reload">刷新</button>
-      <button :disabled="busy" @click="finish">完成并保存</button>
+      <div class="heading"><strong>{{ verification ? `${verification.sourceName} · 图片验证码` : title || "网页登录与人机验证" }}</strong><span>{{ verification ? '提交后将继续当前操作' : currentUrl || url || sourceUrl }}</span></div>
+      <button v-if="!verification" :disabled="busy || !session" @click="reload">刷新</button>
+      <button v-if="verification" :disabled="busy" @click="finish(true)">取消操作</button>
+      <button :disabled="busy" @click="finish()">{{ verification ? '提交验证码并继续' : '完成并保存' }}</button>
     </header>
-    <p class="hint">直接点击或拖动网页完成登录与验证。中文、粘贴内容可用下方输入框发送到网页当前输入位置。</p>
+    <p class="hint">{{ verification ? '验证码由 Chromium 加载。点击画面中的输入框，输入后提交；也可用下方输入框发送中文或粘贴内容。限时 3 分钟，取消会结束当前书源操作。' : '直接点击或拖动网页完成登录与验证。中文、粘贴内容可用下方输入框发送到网页当前输入位置。' }}</p>
     <p v-if="busy && !image" role="status">正在打开网页…</p>
-    <p v-if="error" class="error" role="alert">{{ error }} <button @click="emit('update:modelValue', false)">关闭</button></p>
+    <p v-if="error" class="error" role="alert">{{ error }} <button @click="verification ? finish(true) : emit('update:modelValue', false)">关闭</button></p>
     <img v-if="image" ref="surface" :src="image" :alt="title || '交互网页'" tabindex="0" draggable="false"
       @pointerdown.prevent="pointer($event, 'down')" @pointermove.prevent="pointer($event, 'move')"
       @pointerup.prevent="pointer($event, 'up')" @pointercancel="pointer($event, 'up')"
       @keydown="key" @wheel.prevent="input({ type: 'scroll', dx: Math.max(-2000, Math.min(2000, $event.deltaX)), dy: Math.max(-2000, Math.min(2000, $event.deltaY)) })" />
     <form class="text-input" @submit.prevent="sendText">
-      <input v-model="text" type="password" autocomplete="off" maxlength="4000" aria-label="发送到网页的文字" placeholder="点击网页输入框后，在这里输入文字（含中文）" />
+      <input v-model="text" :type="verification ? 'text' : 'password'" autocomplete="off" :maxlength="verification ? 256 : 4000" aria-label="发送到网页的文字" placeholder="点击网页输入框后，在这里输入文字（含中文）" />
       <button :disabled="!session || !text">发送文字</button>
     </form>
   </dialog>

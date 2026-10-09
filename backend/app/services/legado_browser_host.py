@@ -5,6 +5,27 @@ from ..legado_rule.net import StrResponse
 
 
 class ViewerBrowserHost:
+    def request_verification_code(self, image_url, *, source, base_url):
+        from ..legado_rule.exceptions import RuleError
+        from ..legado_rule.analyze_url import AnalyzeUrl
+        from ..plugins.webview.service import service, WebViewError
+        from .rule_interaction import interaction
+
+        scope = interaction.get()
+        if scope is None or not scope.active():
+            raise RuleError("图片验证码需要在有权限的前端操作中人工输入")
+        if not self.enabled():
+            raise RuleError("图片验证码需要启用 WebView 插件")
+        spec = AnalyzeUrl(image_url, base_url=base_url, source=source).spec()
+        scope.waiting.set()
+        try:
+            return service.submit(service._verification_code(scope, spec,
+                str(source.get("bookSourceName") or "书源"))).result()
+        except WebViewError as exc:
+            raise RuleError(str(exc)) from exc
+        finally:
+            scope.waiting.clear()
+
     def request_verification(self, url, title, *, source, html=None, wait=False, refetch=True):
         from ..legado_rule.exceptions import RuleError
 

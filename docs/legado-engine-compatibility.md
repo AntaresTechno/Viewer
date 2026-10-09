@@ -1,5 +1,7 @@
 # Legado 引擎兼容性（2026-10-07）
 
+2026-10-09 人工验证码更新：`java.getVerificationCode` 已接入 Chromium WebView 图片输入窗口，支持当前前端操作等待、原脚本恢复、Cookie 同步、取消和超时；后台抽检不会启动交互窗口。使用条件、隔离及边界见 [人工验证码说明](人工验证码Chromium交互-2026-10-09.md)。后端验证 673 项通过、1 项跳过，前端 53 项通过及构建通过；以下直连抽检保留修复该能力之前的冻结结果。
+
 2026-10-09 直连复测更新：补齐省略终点的目录区间、Jsoup 1.16.2 `Parser.unescapeEntities`、Hutool `SymmetricCrypto`/`DES` 声明成员及 `SecretKey` 继承，规范化请求头值。使用新种子从 yckceo 官方镜像采集 200 个原始阅读书源，同批修复前后共 400 次检测均强制程序级直连；后端验证 667 项通过、1 项因缺少本地实源 fixture 跳过，已启用真实 Chromium。图片验证码人工输入和未声明的 Java 成员仍有缺口，线上可读数量不等于契约覆盖率。逐源结果、修复依据与未解决问题见 [直连抽检与修复报告](yckceo200直连复测与修复-2026-10-09.md)。
 
 2026-10-09 继续完善：新增 RSA KeyFactory/Signature 与密钥规范、Android TextUtils 常用成员，以及共享 Jsoup DOM、嵌套选择器、节点类型传递和目录排序契约；修复时间毫秒与请求选项解析。`startBrowser/startBrowserAwait` 已接到显式宿主验证接口，默认宿主仍要求人工登录，尚未提供完整交互式验证窗口。同一批 200 个原始书源及 yckceo 10 源的最终复测、已实现 API 和剩余边界见 [兼容层完善报告](兼容层完善与200书源复测-2026-10-09.md)。下面历史测试结果不覆盖本次新增能力。
@@ -38,7 +40,7 @@ dev3 更新：Java 类调用已迁移到显式注册的 Python/QuickJS 桥，包
 ## 仍有边界
 
 - QuickJS 的 Rhino 方言补偿与 JavaImporter/Packages 只覆盖已实现的对象，不能加载任意 Java/Android 类。复杂作用域、Java 正则、Jsoup、Jayway JSONPath 的全部边界尚未完成差分测试。
-- startBrowser/startBrowserAwait、验证码输入和 Android 页面跳转没有自动接到脚本调用链。现有源认证浏览器仍由用户在登录界面显式打开。
+- startBrowser/startBrowserAwait 的完整交互式页面验证和 Android 页面跳转尚未自动接到脚本调用链。图片验证码输入已接入当前前端请求；后台任务仍不可等待人工输入。现有源认证浏览器仍由用户在登录界面显式打开。
 - `cacheFirst` 参数可以传入，但独立浏览器上下文未提供 MD3 的持久 WebView HTTP 缓存。浏览器渲染、POST 请求指纹和 Android WebView 内核也不保证逐字节一致。
 - 导航嗅探当前覆盖 Chromium 可路由的 HTTP(S) 请求，Android 自定义协议跳转尚未对齐。
 - ajaxTestAll 返回可读取的响应对象，但原版所有网络异常分类码尚未逐项对齐；默认超时策略仍由 Viewer 配置决定。

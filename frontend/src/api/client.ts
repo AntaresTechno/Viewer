@@ -1,6 +1,7 @@
 /** Typed API client for the Viewer backend. */
 import axios from "axios";
 import { readStorage, writeStorage } from "@/utils/storage";
+import { interactionClient, interactionEnabled } from "@/services/ruleInteraction";
 
 export interface UserPublic {
   id: number;
@@ -256,6 +257,13 @@ export interface LoginRunResult {
   values: Record<string, string>;
   openUrl?: string | null;
   rebuild?: boolean;
+}
+
+export interface RuleVerification {
+  id: string;
+  sourceName: string;
+  sourceUrl: string;
+  expiresAt: number;
 }
 
 export interface WebViewSession {
@@ -570,6 +578,12 @@ const http = axios.create({ baseURL: "/api", timeout: 60_000 });
 http.interceptors.request.use((cfg) => {
   const token = readStorage("viewer_token");
   if (token) cfg.headers.Authorization = `Bearer ${token}`;
+  if (token && interactionEnabled) {
+    cfg.headers["X-Viewer-Interaction"] = interactionClient;
+    if (/^\/(books|legado|media|rss)(\/|\?)/.test(cfg.url || "") && cfg.timeout && cfg.timeout < 240_000) {
+      cfg.timeout = 240_000;
+    }
+  }
   return cfg;
 });
 
@@ -854,6 +868,11 @@ export const api = {
     return (await http.post<ProtocolImportResult>(path, { ...action.payload, ...(data === undefined ? {} : { data }) })).data;
   },
   /* ------------------------------------------------- legado 书源登录 */
+  verificationPending: async () =>
+    (await http.get<{ items: RuleVerification[] }>("/webview/verifications")).data,
+  verificationSubmit: async (id: string, code?: string, cancel = false) => {
+    await http.post(`/webview/verifications/${id}`, { code, cancel });
+  },
   webviewOpen: async (sourceUrl: string, url?: string) =>
     (await http.post<WebViewSession>("/webview/sessions", { source_url: sourceUrl, url })).data,
   webviewFrame: async (id: string) =>
