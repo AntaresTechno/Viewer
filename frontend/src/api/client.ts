@@ -1,7 +1,7 @@
 /** Typed API client for the Viewer backend. */
 import axios from "axios";
 import { readStorage, writeStorage } from "@/utils/storage";
-import { interactionClient, interactionEnabled } from "@/services/ruleInteraction";
+import { interactionClient, interactionEnabled, beginRuleRequest, endRuleRequest } from "@/services/ruleInteraction";
 
 export interface UserPublic {
   id: number;
@@ -580,16 +580,18 @@ http.interceptors.request.use((cfg) => {
   if (token) cfg.headers.Authorization = `Bearer ${token}`;
   if (token && interactionEnabled) {
     cfg.headers["X-Viewer-Interaction"] = interactionClient;
-    if (/^\/(books|legado|media|rss)(\/|\?)/.test(cfg.url || "") && cfg.timeout && cfg.timeout < 240_000) {
-      cfg.timeout = 240_000;
+    if (/^\/(books|legado|media|rss)(\/|\?)/.test(cfg.url || "")) {
+      beginRuleRequest(cfg);
+      if (cfg.timeout && cfg.timeout < 240_000) cfg.timeout = 240_000;
     }
   }
   return cfg;
 });
 
 http.interceptors.response.use(
-  (r) => r,
+  (r) => { endRuleRequest(r.config); return r; },
   (err) => {
+    endRuleRequest(err?.config);
     if (err?.response?.status === 401 && !["/login", "/register"].includes(location.pathname)) {
       writeStorage("viewer_token", null);
       writeStorage("viewer_user", null);
@@ -876,7 +878,7 @@ export const api = {
   webviewOpen: async (sourceUrl: string, url?: string) =>
     (await http.post<WebViewSession>("/webview/sessions", { source_url: sourceUrl, url })).data,
   webviewFrame: async (id: string) =>
-    (await http.get<{ image: string; url: string; title: string }>(`/webview/sessions/${id}/frame`)).data,
+    (await http.get<{ image: string; url: string; title: string; loading?: boolean }>(`/webview/sessions/${id}/frame`)).data,
   webviewInput: async (id: string, event: WebViewInput) => {
     await http.post(`/webview/sessions/${id}/input`, event);
   },
@@ -1028,12 +1030,13 @@ export const api = {
     key: string,
     page: number,
     sourceIds?: number[],
-  ): Promise<{ items: BookResult[]; errors: { message: string; originName?: string }[] }> => {
+    signal?: AbortSignal,
+  ): Promise<{ items: BookResult[]; errors: { message: string; originName?: string }[]; sourceCount?: number; totalSources?: number; sourceLimit?: number }> => {
     const r = await http.post("/books/search", {
       key,
       page,
       source_ids: sourceIds,
-    });
+    }, { signal });
     return r.data;
   },
   bookInfo: async (
@@ -1131,9 +1134,9 @@ export const api = {
     );
     return r.data;
   },
-  exploreKinds: async (sourceUrl: string) => {
+  exploreKinds: async (sourceUrl: string, signal?: AbortSignal) => {
     const params = new URLSearchParams({ source_url: sourceUrl });
-    const r = await http.get(`/books/explore/kinds?${params.toString()}`);
+    const r = await http.get(`/books/explore/kinds?${params.toString()}`, { signal });
     return r.data as { items: ExploreKind[]; values: Record<string, string> };
   },
   /**
@@ -1144,17 +1147,18 @@ export const api = {
     sourceUrl: string,
     kind: ExploreKind,
     value?: string | null,
+    signal?: AbortSignal,
   ): Promise<ExploreActionResult> => {
     const r = await http.post<ExploreActionResult>("/books/explore/action", {
       source_url: sourceUrl,
       kind,
       value: value ?? null,
-    });
+    }, { signal });
     return r.data;
   },
-  exploreBooks: async (sourceUrl: string, url: string, page: number) => {
+  exploreBooks: async (sourceUrl: string, url: string, page: number, signal?: AbortSignal) => {
     const params = new URLSearchParams({ source_url: sourceUrl, url, page: String(page) });
-    const r = await http.get(`/books/explore?${params.toString()}`);
+    const r = await http.get(`/books/explore?${params.toString()}`, { signal });
     return r.data as { items: BookResult[] };
   },
   chaptersCached: async (sourceUrl: string, bookUrl: string, fallback = true) => {

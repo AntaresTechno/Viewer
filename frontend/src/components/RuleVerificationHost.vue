@@ -3,7 +3,7 @@ import { computed, onBeforeUnmount, ref, watch } from "vue";
 import { api } from "@/api/client";
 import type { RuleVerification } from "@/api/client";
 import { useAuth } from "@/stores/auth";
-import { enableRuleInteraction } from "@/services/ruleInteraction";
+import { enableRuleInteraction, pendingRuleRequests } from "@/services/ruleInteraction";
 import WebViewDialog from "./WebViewDialog.vue";
 
 const auth = useAuth();
@@ -28,11 +28,14 @@ async function poll(run: number) {
 }
 
 watch(allowed, (value) => {
+  enableRuleInteraction(value);
+  if (!value) active.value = undefined;
+}, { immediate: true });
+
+watch(() => allowed.value && (pendingRuleRequests.value > 0 || !!active.value), (running) => {
   const run = ++generation;
   clearTimeout(timer);
-  enableRuleInteraction(value);
-  active.value = undefined;
-  if (value) void poll(run);
+  if (running) void poll(run);
 }, { immediate: true });
 
 onBeforeUnmount(() => {

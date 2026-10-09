@@ -212,6 +212,11 @@ def test_real_chromium_input_resumes_js_with_cookies_and_cleans_up(monkeypatch, 
                 assert (await client.post(f"/api/webview/verifications/{sid}", json={"code": " "})).status_code == 400
                 frame = (await client.get(f"/api/webview/sessions/{sid}/frame")).json()
                 assert base64.b64decode(frame["image"].split(",")[1]).startswith(b"\xff\xd8")
+                # Return the image element, not a 1000x720 browser page.
+                from PIL import Image
+                import io
+                with Image.open(io.BytesIO(base64.b64decode(frame["image"].split(",")[1]))) as captcha_frame:
+                    assert captcha_frame.width < 500 and captcha_frame.height < 300
                 # Use the same remote keyboard API as the UI, then submit the Chromium form.
                 assert (await client.post(f"/api/webview/sessions/{sid}/input", json={"type": "text", "text": "A42"})).status_code == 200
                 assert (await client.post(f"/api/webview/sessions/{sid}/input", json={"type": "key", "key": "Enter"})).status_code == 200

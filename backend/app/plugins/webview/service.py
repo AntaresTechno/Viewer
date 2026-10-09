@@ -453,7 +453,15 @@ img{display:block;max-width:900px;max-height:420px;margin:24px 0}input,button{fo
             if not pages:
                 raise WebViewError("网页已关闭", 410)
             session.page = pages[-1]
-            data = await session.page.screenshot(type="jpeg", quality=75, timeout=5000)
+            if sid in self._verifications:
+                captcha = session.page.locator("#captcha")
+                ready = await captcha.evaluate("img => img.complete && img.naturalWidth > 0")
+                if not ready:
+                    return {"image": "", "url": session.page.url,
+                            "title": "图片验证码", "loading": True}
+                data = await captcha.screenshot(type="jpeg", quality=90, timeout=5000)
+            else:
+                data = await session.page.screenshot(type="jpeg", quality=75, timeout=5000)
             return {"image": "data:image/jpeg;base64," + base64.b64encode(data).decode(),
                     "url": session.page.url, "title": await session.page.title()}
 

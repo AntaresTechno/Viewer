@@ -461,8 +461,9 @@ def create_router(ctx: "PluginContext") -> APIRouter:
         db: AsyncSession = Depends(get_db),
     ):
         stmt = select(BookSourceRow).where(BookSourceRow.enabled)
-        if body.source_ids:
+        if body.source_ids is not None:
             stmt = stmt.where(BookSourceRow.id.in_(body.source_ids))
+        total_sources = await db.scalar(select(func.count()).select_from(stmt.subquery()))
         stmt = stmt.order_by(BookSourceRow.custom_order, BookSourceRow.id)
         rows = (await db.execute(stmt.limit(60))).scalars().all()
 
@@ -503,7 +504,8 @@ def create_router(ctx: "PluginContext") -> APIRouter:
                     errors.append(item)
                 else:
                     flat.append(item)
-        return {"items": flat[:200], "errors": errors}
+        return {"items": flat[:200], "errors": errors,
+                "sourceCount": len(rows), "totalSources": total_sources, "sourceLimit": 60}
 
     # --------------------------------------------------------------- explore
     @router.get("/explore/kinds")
