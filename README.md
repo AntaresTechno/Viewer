@@ -86,6 +86,7 @@ viewer/
 - [书源、订阅源与规则引擎](docs/sources-and-engines.md)
 - [API、认证与权限](docs/api-and-permissions.md)
 - [构建、测试与运维](docs/operations.md)
+- [UI/UX 优化与 yckceo 200 源复测](docs/UIUX优化与yckceo200复测-2026-10-09.md)
 
 ## 开发验证
 
