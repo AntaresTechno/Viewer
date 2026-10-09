@@ -129,6 +129,8 @@ async def main():
                 data = {"name": f"书籍 {id}", "tocUrl": f"toc-{id}"}
             elif path == "/books/chapters":
                 data = {"chapters": [], "cached": True}
+            elif path == "/books/toc":
+                data = {"chapters": [], "cached": False}
             elif path == "/books/progress":
                 data = {"progress": None}
             elif path == "/rss/sources":

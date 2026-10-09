@@ -1170,10 +1170,12 @@ export const api = {
     const r = await http.get(`/books/chapters?${params.toString()}`);
     return r.data as { chapters: Chapter[]; cached: boolean };
   },
-  toc: async (sourceUrl: string, tocUrl: string) => {
+  toc: async (sourceUrl: string, tocUrl: string, bookUrl = "", name = "") => {
     const params = new URLSearchParams({
       source_url: sourceUrl,
       toc_url: tocUrl,
+      book_url: bookUrl,
+      name,
     });
     const r = await http.get(`/books/toc?${params.toString()}`);
     return r.data as { chapters: Chapter[]; cached: boolean };
