@@ -6,9 +6,8 @@ from ..legado_rule.net import StrResponse
 
 class ViewerBrowserHost:
     def request_verification_code(self, image_url, *, source, base_url):
-        from ..legado_rule.exceptions import RuleError
         from ..legado_rule.analyze_url import AnalyzeUrl
-        from ..plugins.webview.service import service, WebViewError
+        from ..legado_rule.exceptions import RuleError
         from .rule_interaction import interaction
 
         scope = interaction.get()
@@ -16,6 +15,7 @@ class ViewerBrowserHost:
             raise RuleError("图片验证码需要在有权限的前端操作中人工输入")
         if not self.enabled():
             raise RuleError("图片验证码需要启用 WebView 插件")
+        from ..plugins.webview.service import WebViewError, service
         spec = AnalyzeUrl(image_url, base_url=base_url, source=source).spec()
         scope.waiting.set()
         try:

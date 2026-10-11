@@ -24,25 +24,29 @@ npm run build
 
 ```bash
 cd backend
-python -m pytest -q
+python -m ruff check app tests
+python scripts/pytest_isolated.py -q
 ```
 
 定向测试：
 
 ```bash
-python -m pytest tests/test_engine_plugins.py -q
-python -m pytest tests/test_protocol_plugins.py -q
+python scripts/pytest_isolated.py tests/test_engine_plugins.py -q
+python scripts/pytest_isolated.py tests/test_protocol_plugins.py -q
 ```
 
 前端：
 
 ```bash
 cd frontend
+npm test
 npm run build
 npm run test:media
 ```
 
 生产构建先运行 `vue-tsc` 类型检查，再验证打包和 Vue 模板编译。可用 `npm run typecheck` 单独检查类型；`npm run test:media` 验证切集并发、进度恢复与保存顺序。
+
+后端隔离入口将书源状态和 pytest 临时数据放入本轮独立目录，避免测试读写生产来源会话。真实 Chromium 回归需设置 `VIEWER_TEST_BROWSER_PATH`；WebView 集成测试还需设置 `VIEWER_TEST_WEBVIEW=1`。代码及插件契约见[代码约定](coding-conventions.md)和[插件开发](plugins.md)。
 
 ## 健康检查
 

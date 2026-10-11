@@ -334,6 +334,7 @@ class WebViewService:
     async def _verification_code(self, scope, spec, name: str):
         """Keep the rule suspended until this exact Chromium session is settled."""
         from dataclasses import replace
+
         from ...services.rule_interaction import VERIFICATION_WAIT_SECONDS
 
         validate_url(spec.url)

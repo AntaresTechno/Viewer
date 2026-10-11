@@ -82,19 +82,21 @@ viewer/
 - [系统架构](docs/architecture.md)
 - [配置参考](docs/configuration.md)
 - [插件开发](docs/plugins.md)
+- [代码约定](docs/coding-conventions.md)
 - [协议桥与 Legado 协议](docs/protocols.md)
 - [书源、订阅源与规则引擎](docs/sources-and-engines.md)
 - [API、认证与权限](docs/api-and-permissions.md)
 - [构建、测试与运维](docs/operations.md)
-- [UI/UX 优化与 yckceo 200 源复测](docs/UIUX优化与yckceo200复测-2026-10-09.md)
 
 ## 开发验证
 
 ```powershell
 cd backend
-.\.venv\Scripts\python.exe -m pytest -q
+.\.venv\Scripts\python.exe -m ruff check app tests
+.\.venv\Scripts\python.exe scripts\pytest_isolated.py -q
 
 cd ..\frontend
+npm test
 npm run build
 ```
 

@@ -5,6 +5,7 @@ queue sequentially (one book at a time), resolves the real toc url via
 ``book_info``, stores chapters into ``book_chapters`` and refreshes shelf
 metadata. Failures are recorded on the job row for UI display.
 """
+
 from __future__ import annotations
 
 import asyncio
@@ -39,11 +40,25 @@ class TocQueue:
         self.ensure_worker()
         self._q.put_nowait(job_id)
 
+    async def shutdown(self) -> None:
+        worker, self._worker = self._worker, None
+        if worker is not None:
+            worker.cancel()
+            await asyncio.gather(worker, return_exceptions=True)
+        # Persisted unfinished jobs remain available for the next lifecycle.
+        while not self._q.empty():
+            job_id = self._q.get_nowait()
+            await _mark_error(job_id, "后端已停止，请重新刷新目录")
+            self._q.task_done()
+
     async def _run(self) -> None:
         while True:
             job_id = await self._q.get()
             try:
                 await process_job(job_id)
+            except asyncio.CancelledError:
+                await _mark_error(job_id, "后端已停止，请重新刷新目录")
+                raise
             except Exception as exc:  # noqa: BLE001 - worker must never die
                 try:
                     await _mark_error(job_id, f"{type(exc).__name__}: {exc}")
@@ -112,16 +127,18 @@ async def process_job(job_id: int) -> None:
             )
         )
         ref = await session.scalar(
-            select(BookRef).where(
+            select(BookRef)
+            .where(
                 BookRef.source_url == source_url,
                 BookRef.book_url == book_url,
-            ).limit(1)
+            )
+            .limit(1)
         )
 
         def _seed(attr: str, ref_attr: str) -> str:
             v = (getattr(shelf, attr, "") or "") if shelf is not None else ""
             if not v and ref is not None:
-                v = (getattr(ref, ref_attr, "") or "")
+                v = getattr(ref, ref_attr, "") or ""
             return v
 
         book = {
@@ -162,10 +179,13 @@ async def process_job(job_id: int) -> None:
             )
         )
         prev_last = await session.scalar(
-            select(BookChapter).where(
+            select(BookChapter)
+            .where(
                 BookChapter.source_url == source_url,
                 BookChapter.book_url == book_url,
-            ).order_by(BookChapter.idx.desc(), BookChapter.id.desc()).limit(1)
+            )
+            .order_by(BookChapter.idx.desc(), BookChapter.id.desc())
+            .limit(1)
         )
         await session.execute(
             delete(BookChapter).where(
@@ -174,26 +194,34 @@ async def process_job(job_id: int) -> None:
             )
         )
         for i, ch in enumerate(chapters):
-            session.add(BookChapter(
-                source_url=source_url,
-                book_url=book_url,
-                idx=int(ch.get("index", i)),
-                title=str(ch.get("title") or ""),
-                url=str(ch.get("url") or ""),
-                base_url=str(ch.get("baseUrl") or toc_url),
-                is_volume=bool(ch.get("isVolume")),
-                is_vip=bool(ch.get("isVip")),
-                is_pay=bool(ch.get("isPay")),
-                update_time=str(ch.get("updateTime") or ""),
-                variable_map=str(ch.get("variableMap") or ""),
-            ))
-        # refresh shelf metadata for every user holding this book
-        shelves = (await session.execute(
-            select(ShelfItem).where(
-                ShelfItem.source_url == source_url,
-                ShelfItem.book_url == book_url,
+            session.add(
+                BookChapter(
+                    source_url=source_url,
+                    book_url=book_url,
+                    idx=int(ch.get("index", i)),
+                    title=str(ch.get("title") or ""),
+                    url=str(ch.get("url") or ""),
+                    base_url=str(ch.get("baseUrl") or toc_url),
+                    is_volume=bool(ch.get("isVolume")),
+                    is_vip=bool(ch.get("isVip")),
+                    is_pay=bool(ch.get("isPay")),
+                    update_time=str(ch.get("updateTime") or ""),
+                    variable_map=str(ch.get("variableMap") or ""),
+                )
             )
-        )).scalars().all()
+        # refresh shelf metadata for every user holding this book
+        shelves = (
+            (
+                await session.execute(
+                    select(ShelfItem).where(
+                        ShelfItem.source_url == source_url,
+                        ShelfItem.book_url == book_url,
+                    )
+                )
+            )
+            .scalars()
+            .all()
+        )
         # 目录解析期间书籍变量可能被规则更新（tocUrl 变更、token 刷新等），
         # 写回书架行，供正文/预取/下载延续。
         book_vars = str((info or {}).get("variableMap") or "")
@@ -201,8 +229,9 @@ async def process_job(job_id: int) -> None:
             for it in shelves:
                 if (it.variable_map or "") != book_vars:
                     it.variable_map = book_vars
-        last_chapter = str(info.get("lastChapter") or "").strip() \
-            or (chapters[-1]["title"] if chapters else "")
+        last_chapter = str(info.get("lastChapter") or "").strip() or (
+            chapters[-1]["title"] if chapters else ""
+        )
 
         # 更新检测：仅当此前已有目录且章节数或最新一章发生变化才算书源更新
         # （首次抓取是初始填充，不应当作「有更新」打扰用户）
@@ -210,9 +239,11 @@ async def process_job(job_id: int) -> None:
         new_last_url = str(chapters[-1].get("url") or "") if chapters else ""
         source_changed = bool(prev_count) and (
             prev_count != len(chapters)
-            or (prev_last is not None
+            or (
+                prev_last is not None
                 and (prev_last.title or "", prev_last.url or "")
-                != (new_last_title, new_last_url))
+                != (new_last_title, new_last_url)
+            )
         )
         now = utcnow()
         for it in shelves:
@@ -225,12 +256,18 @@ async def process_job(job_id: int) -> None:
                 it.updated_at = now
                 it.has_update = True
         # 同步回填书籍短链档案：阅读器/详情页即可全缓存展示（含简介）
-        refs = (await session.execute(
-            select(BookRef).where(
-                BookRef.source_url == source_url,
-                BookRef.book_url == book_url,
+        refs = (
+            (
+                await session.execute(
+                    select(BookRef).where(
+                        BookRef.source_url == source_url,
+                        BookRef.book_url == book_url,
+                    )
+                )
             )
-        )).scalars().all()
+            .scalars()
+            .all()
+        )
         for ref in refs:
             ref.toc_url = toc_url
             for key in ("intro", "kind"):
@@ -274,9 +311,11 @@ async def _prune_history(session: AsyncSession) -> None:
 async def latest_job_map(session: AsyncSession) -> dict[tuple[str, str], TocJob]:
     """Newest job per (source_url, book_url), for shelf status display."""
     out: dict[tuple[str, str], TocJob] = {}
-    rows = (await session.execute(
-        select(TocJob).order_by(TocJob.id.desc()).limit(_JOB_HISTORY_LIMIT)
-    )).scalars()
+    rows = (
+        await session.execute(
+            select(TocJob).order_by(TocJob.id.desc()).limit(_JOB_HISTORY_LIMIT)
+        )
+    ).scalars()
     for j in rows:
         key = (j.source_url, j.book_url)
         if key not in out:

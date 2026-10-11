@@ -1,11 +1,14 @@
 """roles 插件 — 权限组（角色）管理与权限目录查询。"""
 
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, Annotated
 
 from fastapi import APIRouter, Depends, HTTPException
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, StringConstraints
 from sqlalchemy import select
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
+
+from ...services.accounts import check_delegation
 
 if TYPE_CHECKING:
     from ...plugins.registry import PluginContext
@@ -35,12 +38,20 @@ def create_router(ctx: "PluginContext") -> APIRouter:
     router = APIRouter(tags=["roles"])
 
     class RoleBody(BaseModel):
-        name: str = Field(min_length=1, max_length=64)
-        description: str = ""
-        permissions: list[str] = []
+        name: Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=64)]
+        description: str = Field(default="", max_length=256)
+        permissions: list[str] = Field(default_factory=list, max_length=500)
 
     class IdsBody(BaseModel):
-        ids: list[int]
+        ids: list[int] = Field(min_length=1, max_length=500)
+
+    def validate_permissions(current, permissions: list[str]) -> list[str]:
+        keys = {key for key, _ in all_permission_keys()}
+        allowed = keys | {f"{key.split('.')[0]}.*" for key in keys} | {"*"}
+        if any(key not in allowed for key in permissions):
+            raise HTTPException(400, "包含未知权限")
+        check_delegation(*current, permissions)
+        return list(dict.fromkeys(permissions))
 
     def _pub(r: Role) -> dict:
         return {
@@ -83,14 +94,19 @@ def create_router(ctx: "PluginContext") -> APIRouter:
         current=Depends(require_perm("roles.manage")),
         db: AsyncSession = Depends(get_db),
     ):
+        permissions = validate_permissions(current, body.permissions)
         if await db.scalar(select(Role).where(Role.name == body.name)):
             raise HTTPException(400, "权限组名称已存在")
         r = Role(
             name=body.name, description=body.description,
-            permissions=body.permissions, is_system=False,
+            permissions=permissions, is_system=False,
         )
         db.add(r)
-        await db.commit()
+        try:
+            await db.commit()
+        except IntegrityError:
+            await db.rollback()
+            raise HTTPException(409, "权限组名称已存在") from None
         await db.refresh(r)
         return _pub(r)
 
@@ -104,8 +120,10 @@ def create_router(ctx: "PluginContext") -> APIRouter:
         r = await db.get(Role, role_id)
         if not r:
             raise HTTPException(404, "权限组不存在")
-        if r.is_system and body.name != r.name:
-            raise HTTPException(400, "系统内置权限组不可改名")
+        if r.is_system:
+            raise HTTPException(400, "系统内置权限组不可修改")
+        check_delegation(*current, r.permissions or [])
+        permissions = validate_permissions(current, body.permissions)
         dup = await db.scalar(
             select(Role).where(Role.name == body.name, Role.id != role_id)
         )
@@ -113,8 +131,12 @@ def create_router(ctx: "PluginContext") -> APIRouter:
             raise HTTPException(400, "权限组名称已存在")
         r.name = body.name
         r.description = body.description
-        r.permissions = body.permissions
-        await db.commit()
+        r.permissions = permissions
+        try:
+            await db.commit()
+        except IntegrityError:
+            await db.rollback()
+            raise HTTPException(409, "权限组名称已存在") from None
         return _pub(r)
 
     @router.delete("/{role_id}")
@@ -128,6 +150,7 @@ def create_router(ctx: "PluginContext") -> APIRouter:
             raise HTTPException(404, "权限组不存在")
         if r.is_system:
             raise HTTPException(400, "系统内置权限组不可删除")
+        check_delegation(*current, r.permissions or [])
         users = (await db.execute(select(User))).scalars().all()
         for u in users:
             if role_id in (u.role_ids or []):
@@ -148,6 +171,8 @@ def create_router(ctx: "PluginContext") -> APIRouter:
         ).scalars().all()
         if any(role.is_system for role in rows):
             raise HTTPException(400, "系统内置权限组不可批量删除")
+        for role in rows:
+            check_delegation(*current, role.permissions or [])
         users = (await db.execute(select(User))).scalars().all()
         for user in users:
             if ids.intersection(user.role_ids or []):

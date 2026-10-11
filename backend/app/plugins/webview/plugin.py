@@ -3,6 +3,11 @@ from typing import TYPE_CHECKING, Literal
 
 from fastapi import APIRouter
 
+
+async def shutdown():
+    from .service import service
+    await service.shutdown()
+
 if TYPE_CHECKING:
     from ..registry import PluginContext
 

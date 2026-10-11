@@ -6,6 +6,9 @@ import { api, errMsg } from "@/api/client";
 import type { PluginItem } from "@/api/client";
 import { showAlert, showConfirm } from "@/services/appDialog";
 import BatchActionBar from "@/components/admin/BatchActionBar.vue";
+import { useAuth } from "@/stores/auth";
+const auth = useAuth();
+const toggleBusy = ref(new Set<string>());
 
 const items = ref<PluginItem[]>([]);
 const loading = ref(true);
@@ -39,8 +42,10 @@ const sections = computed(() => ([
 
 async function load() {
   loading.value = true;
+  error.value = "";
   try {
     items.value = (await api.pluginsList()).items;
+    await auth.refreshCapabilities();
     const known = new Set(items.value.map((item) => item.name));
     selectedNames.value = selectedNames.value.filter((name) => known.has(name));
   } catch (e) {
@@ -56,15 +61,16 @@ function openUi(p: PluginItem) {
 }
 
 async function toggle(p: PluginItem, on: boolean) {
-  if (!p.canToggle) return;
+  if (!p.canToggle || toggleBusy.value.has(p.name) || batchBusy.value) return;
+  toggleBusy.value.add(p.name);
   try {
-    await api.pluginToggle(p.name, on);
-    p.enabled = on;
-    if (!on) {
-      await showAlert("已停用：重启后端后生效");
-    }
+    const result = await api.pluginToggle(p.name, on);
+    await load();
+    if (result.note) await showAlert(result.note);
   } catch (e) {
     await showAlert(errMsg(e));
+  } finally {
+    toggleBusy.value.delete(p.name);
   }
 }
 
@@ -130,18 +136,18 @@ function orderedSelection(enabled: boolean): PluginItem[] {
 async function batchToggle(enabled: boolean) {
   if (!selectedNames.value.length || batchBusy.value) return;
   if (!enabled && !await showConfirm(
-    `停用选中的 ${selectedNames.value.length} 个组件？部分更改需重启后端生效。`,
+    `停用选中的 ${selectedNames.value.length} 个组件？对应入口和接口将停止提供。`,
     { title: "批量停用组件", confirmText: "停用", danger: true },
   )) return;
   batchBusy.value = true;
   try {
     for (const item of orderedSelection(enabled)) {
       if (item.enabled === enabled) continue;
-      await api.pluginToggle(item.name, enabled);
+      const result = await api.pluginToggle(item.name, enabled);
+      if (result.note) await showAlert(result.note);
       item.enabled = enabled;
     }
     selectedNames.value = [];
-    if (!enabled) await showAlert("所选组件已停用；需要重启的更改将在后端重启后生效。");
     await load();
   } catch (e) {
     await load();
@@ -208,17 +214,20 @@ async function batchToggle(enabled: boolean) {
               <MiuixSwitch
                 v-if="p.canToggle"
                 :model-value="p.enabled"
+                :disabled="batchBusy || toggleBusy.has(p.name)"
+                :aria-label="`启用组件 ${p.title}`"
                 @update:model-value="(v: boolean) => toggle(p, v)"
               />
               <span v-else class="fixed">固定启用</span>
             </div>
             <p class="desc">{{ p.description }}</p>
+            <p v-if="p.enabled && p.active === false" class="deps">尚未加载，重启后端后启用</p>
             <p v-if="p.requires?.length" class="deps" :class="{ missing: p.missingDependencies?.length }">
               前置：{{ p.requires.join("、") }}
               <span v-if="p.missingDependencies?.length">（未启用：{{ p.missingDependencies.join("、") }}）</span>
             </p>
             <div v-if="p.ui" class="plugin-actions">
-              <MiuixButton :disabled="!p.enabled" @click="openUi(p)">
+              <MiuixButton :disabled="!p.enabled || p.active === false" @click="openUi(p)">
                 打开{{ p.ui.title }}
               </MiuixButton>
             </div>

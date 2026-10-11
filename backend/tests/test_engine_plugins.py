@@ -27,7 +27,7 @@ class TestEngineRegistry:
         assert info.plugin_name == "engine_legado"
         assert info.title
 
-    def test_get_engine_instance_and_fallback(self):
+    def test_get_engine_instance_and_missing_key(self):
         ctx = PluginContext(settings=None)
         eng = get_engine("legado", ctx)
         # interface contract required by the books plugin
@@ -35,8 +35,10 @@ class TestEngineRegistry:
             assert callable(getattr(eng, op, None)), op
         # same instance is cached
         assert get_engine("legado", ctx) is eng
-        # unknown key falls back to legado
-        assert get_engine("does-not-exist", ctx) is eng
+        assert get_engine(None, ctx) is eng
+        # Removed or misspelled engines must not silently execute another engine.
+        with pytest.raises(KeyError, match="no source engine"):
+            get_engine("does-not-exist", ctx)
         assert type(eng).__name__ == "LegadoEngine"
 
     def test_disabled_plugin_blocks_engine(self):

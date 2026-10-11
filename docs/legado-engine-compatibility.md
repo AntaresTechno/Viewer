@@ -1,20 +1,12 @@
-# Legado 引擎兼容性（2026-10-07）
-
-2026-10-09 UI/UX 与新抽样更新：修复 `java.htmlFormat`，将 Jsoup 解析结果建模为 Document，并补齐共享 DOM 的节点创建、文本追加、移动及替换。重新采集 200 个原始书源，同批两次完整无代理检测；最终 18 个阅读样本链路通过，2 个正文通过但详情报错，仍有 9 个规则/执行错误。后端 677 项通过、1 项跳过，前端 53 项通过及构建通过；搜索、发现、验证码及真实详情目录已通过浏览器实操。契约边界、全部失败及证据见 [本轮报告](UIUX优化与yckceo200复测-2026-10-09.md)。下文旧轮次保留各自冻结结果。
-
-2026-10-09 人工验证码更新：`java.getVerificationCode` 已接入 Chromium WebView 图片输入窗口，支持当前前端操作等待、原脚本恢复、Cookie 同步、取消和超时；后台抽检不会启动交互窗口。使用条件、隔离及边界见 [人工验证码说明](人工验证码Chromium交互-2026-10-09.md)。后端验证 673 项通过、1 项跳过，前端 53 项通过及构建通过；以下直连抽检保留修复该能力之前的冻结结果。
-
-2026-10-09 直连复测更新：补齐省略终点的目录区间、Jsoup 1.16.2 `Parser.unescapeEntities`、Hutool `SymmetricCrypto`/`DES` 声明成员及 `SecretKey` 继承，规范化请求头值。使用新种子从 yckceo 官方镜像采集 200 个原始阅读书源，同批修复前后共 400 次检测均强制程序级直连；后端验证 667 项通过、1 项因缺少本地实源 fixture 跳过，已启用真实 Chromium。图片验证码人工输入和未声明的 Java 成员仍有缺口，线上可读数量不等于契约覆盖率。逐源结果、修复依据与未解决问题见 [直连抽检与修复报告](yckceo200直连复测与修复-2026-10-09.md)。
-
-2026-10-09 继续完善：新增 RSA KeyFactory/Signature 与密钥规范、Android TextUtils 常用成员，以及共享 Jsoup DOM、嵌套选择器、节点类型传递和目录排序契约；修复时间毫秒与请求选项解析。`startBrowser/startBrowserAwait` 已接到显式宿主验证接口，默认宿主仍要求人工登录，尚未提供完整交互式验证窗口。同一批 200 个原始书源及 yckceo 10 源的最终复测、已实现 API 和剩余边界见 [兼容层完善报告](兼容层完善与200书源复测-2026-10-09.md)。下面历史测试结果不覆盖本次新增能力。
-
-dev3 更新：Java 类调用已迁移到显式注册的 Python/QuickJS 桥，包含构造器和方法重载、会话对象句柄、数组引用及 Java 异常。无需 JVM，也不能加载任意 Java 类；已注册成员及实测边界见 [无 JVM 桥接报告](dev3无JVM桥接与书源实测-2026-10-09.md)。
+# Legado 引擎兼容性
 
 基准是本仓库 `legado-with-MD3-main` 中的 AnalyzeRule、AnalyzeUrl、WebBook、JsExtensions 和 BackstageWebView 源码。Viewer 采用 Python、QuickJS、lxml/jsonpath-ng 与 Chromium，实现对应规则契约；没有运行原版 Android 引擎，也没有取得全量等价认证。
 
-2026-10-09 更新：已移除站点降级适配和跨域会话复制，补齐 Java 原语、缓存、列表与 URL 对象契约，拆出显式浏览器宿主接口。当前实测结果、规范检查及未实现能力见 [最新审查报告](Legado兼容层审查与书源实测-2026-10-09.md)。下面保留 2026-10-07 的历史验证范围。
+Java 类调用由 Python/QuickJS 显式注册桥分派，支持构造器、方法重载、会话对象句柄、数组引用与 Java 异常。Jsoup 共享 DOM 支持节点创建、文本追加、移动与替换；密码和密钥工具包含已注册的 RSA、Hutool 与对称加密成员。
 
-## 本次补齐
+`java.getVerificationCode` 可在当前前端请求中等待验证码输入并恢复脚本，支持取消和超时；后台抽检不会等待人工交互。
+
+## 已实现契约
 
 | 能力 | 对齐行为 | 验证 |
 | --- | --- | --- |
@@ -37,8 +29,6 @@ dev3 更新：Java 类调用已迁移到显式注册的 Python/QuickJS 桥，包
 
 新增契约测试位于 `backend/tests/test_webview_rules.py`、`backend/tests/test_java_tool_objects.py`。其中真实浏览器测试通过 `VIEWER_TEST_BROWSER_PATH` 指定本地 Chromium，未配置时会跳过，不能把跳过视为验证成功。测试仅使用本地 HTTP/HTML、隔离状态和临时数据库。
 
-2026-10-07 补齐及线上实测修复后验证：受影响的 26 个测试文件共 **335 项通过，无跳过**，包括上述两个新测试文件、规则/请求/变量/加密测试、RSS 与媒体适配、发现与登录及真实 Chromium 检查。该记录不是 MD3 原引擎执行的全量差分结果。
-
 ## 仍有边界
 
 - QuickJS 的 Rhino 方言补偿与 JavaImporter/Packages 只覆盖已实现的对象，不能加载任意 Java/Android 类。复杂作用域、Java 正则、Jsoup、Jayway JSONPath 的全部边界尚未完成差分测试。
@@ -49,4 +39,4 @@ dev3 更新：Java 类调用已迁移到显式注册的 Python/QuickJS 桥，包
 - getFile 目前提供 exists/length/getPath/getAbsolutePath/toString，未暴露 java.io.File 的全部方法；RAR/7z 工具依赖可选库与外部解压程序。
 - 主题/阅读配置和部分宿主交互仍是默认值或日志行为；购买动作、事件回调没有完整宿主流程。
 
-线上抽测结果见 [书源详情、目录与正文实测](书源详情目录正文实测-2026-10-07.md)。后续兼容性判断仍应使用同一输入、同一模拟响应在两边执行的差分证据。接口数量、上述测试通过率与真实书源站点可用率是不同指标。
+兼容性判断应使用相同输入与模拟响应进行差分测试；历史线上检测保留为 JSON 记录，不能作为当前站点可用性的保证。

@@ -72,10 +72,12 @@ def register_handler(owner: str, schemes: set[str] | tuple[str, ...],
 
 
 def handler_catalog() -> list[dict[str, str]]:
+    from ..registry import plugin_enabled
     with _lock:
         return [
             {"scheme": scheme, "handler": item.owner}
             for scheme, item in sorted(_handlers.items())
+            if plugin_enabled(item.owner)
         ]
 
 
@@ -96,7 +98,8 @@ def resolve_uri(uri: str) -> ProtocolAction:
         raise ProtocolBridgeError("协议名无效")
     with _lock:
         handler = _handlers.get(scheme)
-    if handler is None:
+    from ..registry import plugin_enabled
+    if handler is None or not plugin_enabled(handler.owner):
         raise ProtocolBridgeError(f"没有插件处理 {scheme}:// 协议")
     action = handler.resolver(parsed)
     if action is None:

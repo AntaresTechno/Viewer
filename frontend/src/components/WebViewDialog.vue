@@ -168,7 +168,22 @@ async function reload() {
 }
 
 async function finish(cancel = false) {
-  if (busy.value) return;
+  if (busy.value) {
+    if (!image.value) {
+      // Escape can cancel opening. The watcher disposes any late session.
+      generation++;
+      frameVersion++;
+      clearTimeout(timer);
+      const active = session.value;
+      session.value = undefined;
+      busy.value = false;
+      dialog.value?.close();
+      emit("update:modelValue", false);
+      if (active) void dispose(active.id).catch(() => {});
+      else if (props.verification) void dispose(props.verification.id).catch(() => {});
+    }
+    return;
+  }
   const run = generation;
   const active = session.value;
   frameVersion++;

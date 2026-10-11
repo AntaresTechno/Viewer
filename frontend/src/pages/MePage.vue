@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { onMounted, ref } from "vue";
+import { computed, onMounted, ref } from "vue";
 import { useRouter } from "vue-router";
 import {
   MiuixButton,
@@ -22,45 +22,83 @@ const email = ref(auth.user?.email ?? "");
 const bio = ref(auth.user?.bio ?? "");
 const hue = ref(auth.user?.avatar_hue ?? 217);
 const profileMsg = ref("");
+const profileError = ref("");
+const profileBusy = ref(false);
+const profileDirty = computed(() => displayName.value !== (auth.user?.display_name ?? "")
+  || email.value !== (auth.user?.email ?? "") || bio.value !== (auth.user?.bio ?? "")
+  || Math.round(hue.value) !== (auth.user?.avatar_hue ?? 217));
 
 const oldPw = ref("");
 const newPw = ref("");
+const confirmPw = ref("");
+const passwordBusy = ref(false);
 const pwMsg = ref("");
 const pwError = ref("");
 
-onMounted(() => void auth.refreshMe());
+onMounted(async () => {
+  const initial = JSON.stringify([displayName.value, email.value, bio.value, hue.value]);
+  await auth.refreshMe();
+  if (initial === JSON.stringify([displayName.value, email.value, bio.value, hue.value])) resetProfile();
+});
+
+function resetProfile() {
+  displayName.value = auth.user?.display_name ?? "";
+  email.value = auth.user?.email ?? "";
+  bio.value = auth.user?.bio ?? "";
+  hue.value = auth.user?.avatar_hue ?? 217;
+  profileMsg.value = "";
+  profileError.value = "";
+}
 
 async function saveProfile() {
+  if (profileBusy.value) return;
   profileMsg.value = "";
+  profileError.value = "";
+  if (displayName.value.length > 64 || email.value.length > 128 || bio.value.length > 2000) {
+    profileError.value = "昵称最多 64 个字符，邮箱最多 128 个字符，简介最多 2000 个字符";
+    return;
+  }
+  profileBusy.value = true;
+  const token = auth.token;
   try {
-    await api.updateProfile({
-      display_name: displayName.value,
-      email: email.value,
+    const user = await api.updateProfile({
+      display_name: displayName.value.trim(),
+      email: email.value.trim(),
       bio: bio.value,
       avatar_hue: Math.round(hue.value),
     });
-    await auth.refreshMe();
+    if (auth.token !== token) return;
+    auth.setUser({ ...auth.user, ...user });
+    resetProfile();
     profileMsg.value = "已保存";
   } catch (e) {
-    profileMsg.value = errMsg(e);
-  }
+    profileError.value = errMsg(e);
+  } finally { profileBusy.value = false; }
 }
 
 async function savePassword() {
+  if (passwordBusy.value) return;
   pwError.value = "";
   pwMsg.value = "";
   if (newPw.value.length < 6) {
     pwError.value = "新密码至少 6 位";
     return;
   }
+  if (!oldPw.value) { pwError.value = "请输入当前密码"; return; }
+  if (newPw.value !== confirmPw.value) { pwError.value = "两次输入的新密码不一致"; return; }
+  passwordBusy.value = true;
+  const token = auth.token;
   try {
-    await api.changePassword(oldPw.value, newPw.value);
+    const result = await api.changePassword(oldPw.value, newPw.value);
+    if (auth.token !== token) return;
+    auth.setToken(result.token);
     oldPw.value = "";
     newPw.value = "";
-    pwMsg.value = "密码已更新";
+    confirmPw.value = "";
+    pwMsg.value = "密码已更新，其他会话需要重新登录";
   } catch (e) {
     pwError.value = errMsg(e);
-  }
+  } finally { passwordBusy.value = false; }
 }
 
 async function logout() {
@@ -74,7 +112,7 @@ async function logout() {
   <div class="page-me">
     <div class="page-head">
       <div>
-        <h2 class="page-title">我的</h2>
+        <h2 class="page-title">个人中心</h2>
         <p class="page-sub">账户、外观与安全设置</p>
       </div>
     </div>
@@ -84,7 +122,7 @@ async function logout() {
       <div class="head">
         <div
           class="big-avatar"
-          :style="{ background: `hsl(${auth.user?.avatar_hue ?? 217}, 45%, 60%)` }"
+          :style="{ background: `hsl(${Math.round(hue)}, 40%, 42%)` }"
         >
           {{ auth.user?.display_name?.slice(0, 1)?.toUpperCase() }}
         </div>
@@ -105,20 +143,22 @@ async function logout() {
     <MiuixCard class="card" :show-indication="false">
       <h3>资料</h3>
       <div class="grid">
-        <label>昵称<MiuixInput v-model="displayName" single-line /></label>
-        <label>邮箱<MiuixInput v-model="email" single-line /></label>
+        <label>昵称<MiuixInput v-model="displayName" :disabled="profileBusy" single-line /></label>
+        <label>邮箱<MiuixInput v-model="email" :disabled="profileBusy" single-line /></label>
       </div>
-      <label class="bio-label">个人简介</label>
-      <textarea v-model="bio" rows="3" />
+      <label for="profile-bio" class="bio-label">个人简介 <span class="muted">{{ bio.length }} / 2000</span></label>
+      <textarea id="profile-bio" v-model="bio" rows="3" maxlength="2000" :disabled="profileBusy" />
       <div class="hue-row">
         <span>头像色相</span>
-        <MiuixSlider v-model="hue" :min="0" :max="360" style="flex:1" />
+        <MiuixSlider v-model="hue" :disabled="profileBusy" :min="0" :max="360" style="flex:1" />
         <span class="mono">{{ Math.round(hue) }}°</span>
       </div>
       <div class="row-actions">
-        <MiuixButton type="primary" @click="saveProfile">保存资料</MiuixButton>
-        <span v-if="profileMsg" class="ok">{{ profileMsg }}</span>
+        <MiuixButton type="primary" :disabled="profileBusy || !profileDirty" @click="saveProfile">{{ profileBusy ? '保存中…' : '保存资料' }}</MiuixButton>
+        <MiuixButton :disabled="profileBusy || !profileDirty" @click="resetProfile">撤销修改</MiuixButton>
       </div>
+      <div v-if="profileMsg" class="feedback" role="status">{{ profileMsg }}</div>
+      <div v-if="profileError" class="feedback error" role="alert">{{ profileError }}</div>
     </MiuixCard>
 
     <!-- 外观 -->
@@ -130,14 +170,16 @@ async function logout() {
     <!-- 安全 -->
     <MiuixCard class="card" :show-indication="false">
       <h3>修改密码</h3>
+      <p class="sub">更新密码后，其他设备的登录会话会失效。</p>
       <div class="col">
-        <PasswordField v-model="oldPw" label="当前密码" />
-        <PasswordField v-model="newPw" label="新密码（至少 6 位）" />
+        <PasswordField v-model="oldPw" :disabled="passwordBusy" label="当前密码" />
+        <PasswordField v-model="newPw" :disabled="passwordBusy" label="新密码（至少 6 位）" autocomplete="new-password" />
+        <PasswordField v-model="confirmPw" :disabled="passwordBusy" label="确认新密码" autocomplete="new-password" />
         <div class="row-actions">
-          <MiuixButton type="primary" @click="savePassword">更新密码</MiuixButton>
-          <span v-if="pwMsg" class="ok">{{ pwMsg }}</span>
-          <span v-if="pwError" class="err">{{ pwError }}</span>
+          <MiuixButton type="primary" :disabled="passwordBusy || !oldPw || !newPw || !confirmPw" @click="savePassword">{{ passwordBusy ? '更新中…' : '更新密码' }}</MiuixButton>
         </div>
+        <div v-if="pwMsg" class="feedback" role="status">{{ pwMsg }}</div>
+        <div v-if="pwError" class="feedback error" role="alert">{{ pwError }}</div>
       </div>
     </MiuixCard>
 
@@ -288,7 +330,9 @@ textarea {
   display: flex;
   align-items: center;
   gap: 12px;
+  flex-wrap: wrap;
 }
+.row-actions + .feedback { margin-top: 14px; margin-bottom: 0; }
 .col {
   display: flex;
   flex-direction: column;

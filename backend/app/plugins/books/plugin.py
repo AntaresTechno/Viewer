@@ -347,6 +347,7 @@ def create_router(ctx: "PluginContext") -> APIRouter:
                     "sources": counts.get(e.key, 0),
                 }
                 for e in all_engines()
+                if plugin_enabled(e.plugin_name)
             ]
         }
 

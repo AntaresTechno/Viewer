@@ -28,11 +28,14 @@ def verify_password(password: str, stored: str) -> bool:
         return False
 
 
-def create_access_token(user_id: int, username: str, is_superuser: bool) -> str:
+def create_access_token(
+    user_id: int, username: str, is_superuser: bool, token_version: int = 0,
+) -> str:
     payload = {
         "sub": str(user_id),
         "name": username,
         "su": is_superuser,
+        "ver": token_version,
         "iat": int(datetime.now(timezone.utc).timestamp()),
         "exp": datetime.now(timezone.utc)
         + timedelta(minutes=settings.token_expire_minutes),

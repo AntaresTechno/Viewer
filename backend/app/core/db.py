@@ -45,6 +45,12 @@ async def _migrate_sqlite(conn) -> None:
     """Tiny additive-column migrations for pre-existing dev databases."""
     from sqlalchemy import text
 
+    res = await conn.execute(text("PRAGMA table_info(users)"))
+    user_cols = {row[1] for row in res.fetchall()}
+    if user_cols and "token_version" not in user_cols:
+        await conn.execute(text(
+            "ALTER TABLE users ADD COLUMN token_version INTEGER NOT NULL DEFAULT 0"))
+
     # Media BookSources also carry book/chapter variables and separate toc URLs.
     for table in ("media_library_items", "media_units"):
         res = await conn.execute(text(f"PRAGMA table_info({table})"))
@@ -198,7 +204,9 @@ async def init_db() -> None:
         by_name = {r.name: r for r in existing}
         for name, (desc, perms) in roles.items():
             if name not in by_name:
-                session.add(Role(name=name, description=desc, permissions=perms))
+                session.add(Role(name=name, description=desc, permissions=perms, is_system=True))
+            else:
+                by_name[name].is_system = True
 
         # 一次性为旧库补种后加的默认权限（只跑一次，之后以界面编辑为准）
         seeded = await session.get(AppKV, "seeded_default_perms")

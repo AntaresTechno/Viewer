@@ -13,8 +13,8 @@ from app.models import Base, BookSourceRow
 def test_explicit_scope_and_limit_metadata(monkeypatch):
     from app.core import deps
     from app.core.db import get_db
-    from app.plugins.books import plugin
     from app.plugins import registry
+    from app.plugins.books import plugin
 
     async def user():
         return SimpleNamespace(id=1), ["books.search"]

@@ -5,6 +5,7 @@
 - 单条失败只记录，不终止整轮；
 - 检测新增/变化后更新所有持有该条目的用户副本的 has_update。
 """
+
 from __future__ import annotations
 
 import logging
@@ -19,20 +20,35 @@ log = logging.getLogger("viewer.media_refresh")
 async def refresh_all_media() -> dict:
     """刷新所有被收藏媒体条目的 units / 更新指纹。"""
     from ..core.db import get_session_factory
+    from ..plugins.registry import plugin_enabled
+
+    if not plugin_enabled("media"):
+        return {"items": 0, "refreshed": 0, "changed": 0}
 
     factory = get_session_factory()
     async with factory() as db:
         items = (await db.execute(select(MediaLibraryItem))).scalars().all()
         source_ids = {i.source_id for i in items}
-        sources = {
-            s.id: s for s in (await db.execute(
-                select(MediaSourceRow).where(MediaSourceRow.id.in_(source_ids))
-            )).scalars().all()
-        } if source_ids else {}
+        sources = (
+            {
+                s.id: s
+                for s in (
+                    await db.execute(
+                        select(MediaSourceRow).where(MediaSourceRow.id.in_(source_ids))
+                    )
+                )
+                .scalars()
+                .all()
+            }
+            if source_ids
+            else {}
+        )
         # 按 (source_id, item_key) 去重
         seen: set[tuple[int, str]] = set()
         changed = refreshed = 0
         for it in items:
+            if not plugin_enabled("media"):
+                break
             source = sources.get(it.source_id)
             if source is None or not source.enabled:
                 continue
@@ -89,14 +105,23 @@ async def _refresh_shared(db, source: MediaSourceRow, item: MediaLibraryItem) ->
             log.debug("legacy fingerprint failed: %r", exc)
 
     # 更新所有持有该条目的用户副本
-    copies = (await db.execute(select(MediaLibraryItem).where(
-        MediaLibraryItem.source_id == source.id,
-        MediaLibraryItem.item_key == item.item_key,
-    ))).scalars().all()
+    copies = (
+        (
+            await db.execute(
+                select(MediaLibraryItem).where(
+                    MediaLibraryItem.source_id == source.id,
+                    MediaLibraryItem.item_key == item.item_key,
+                )
+            )
+        )
+        .scalars()
+        .all()
+    )
     for copy in copies:
         content_changed = fp and copy.content_fingerprint != fp
-        unit_changed = new_total != copy.total_units or \
-            (new_latest and new_latest != copy.latest_unit)
+        unit_changed = new_total != copy.total_units or (
+            new_latest and new_latest != copy.latest_unit
+        )
         if copy.content_fingerprint != fp:
             copy.content_fingerprint = fp
         if new_latest:
@@ -110,6 +135,7 @@ async def _refresh_shared(db, source: MediaSourceRow, item: MediaLibraryItem) ->
 
 
 async def _reached_latest(db, library_item_id: int) -> bool:
-    progress = await db.scalar(select(MediaProgress).where(
-        MediaProgress.library_item_id == library_item_id))
+    progress = await db.scalar(
+        select(MediaProgress).where(MediaProgress.library_item_id == library_item_id)
+    )
     return bool(progress and progress.completed)

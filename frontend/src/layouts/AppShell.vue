@@ -5,7 +5,10 @@ import { MiuixIconButton, useTheme as useMiuixTheme } from "miuix-vue";
 import { useAuth } from "@/stores/auth";
 import { useThemeStore } from "@/stores/theme";
 import { api } from "@/api/client";
+import { applyCapabilities, beginCapabilitiesRefresh } from "@/services/pluginAvailability";
 import AppearancePanel from "@/components/AppearancePanel.vue";
+import AdminNavigation from "@/components/admin/AdminNavigation.vue";
+import { adminHome } from "@/services/adminNavigation";
 import { showConfirm } from "@/services/appDialog";
 
 /**
@@ -156,7 +159,7 @@ const nav: NavItem[] = [
     label: "管理",
     to: "/admin",
     icon: "admin",
-    show: () => auth.can("dashboard.read"),
+    show: () => !!adminHome(key => auth.can(key), auth.isSuperuser),
     match: (p) => p.startsWith("/admin"),
   },
   {
@@ -346,6 +349,7 @@ const thumbStyle = computed(() => ({
 
 function go(to: string) {
   closeMobileMenu();
+  if (to === "/admin") to = adminHome(key => auth.can(key), auth.isSuperuser) ?? "/me";
   if (route.path !== to) router.push(to);
 }
 
@@ -404,7 +408,8 @@ const connTitle = computed(() =>
 async function checkConn(showChecking = false) {
   if (showChecking) conn.value = "checking";
   try {
-    await api.health();
+    const ticket = beginCapabilitiesRefresh();
+    applyCapabilities(await api.health(), ticket);
     conn.value = "online";
   } catch {
     conn.value = "offline";
@@ -547,7 +552,8 @@ function onConnVisibility() {
     </aside>
 
     <!-- ======================= 内容区 ======================= -->
-    <main class="main">
+    <main class="main" :class="{ 'management-area': route.path.startsWith('/admin') || route.path === '/me' }">
+      <AdminNavigation v-if="route.path === '/admin' || route.path.startsWith('/admin/')" />
       <router-view v-slot="{ Component, route: childRoute }">
         <Transition name="page" mode="out-in">
           <component :is="Component" :key="childRoute.path.startsWith('/book/') ? childRoute.fullPath : undefined" />

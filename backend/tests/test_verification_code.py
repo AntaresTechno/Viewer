@@ -1,7 +1,6 @@
 """Human input resumes the original JS; no real site/captcha is automated."""
 import asyncio
 import base64
-import json
 import os
 import threading
 import types
@@ -18,9 +17,14 @@ from app.legado_rule.exceptions import RuleError
 from app.legado_rule.js_bridge import JavaBridge, JsEvaluator, RuleJSError
 from app.plugins import registry
 from app.plugins.webview import service as service_module
-from app.plugins.webview.service import WebViewService, WebViewError, Verification
+from app.plugins.webview.service import Verification, WebViewError, WebViewService
 from app.services.legado_browser_host import ViewerBrowserHost
-from app.services.rule_interaction import Interaction, InteractionMiddleware, interaction, with_human_timeout
+from app.services.rule_interaction import (
+    Interaction,
+    InteractionMiddleware,
+    interaction,
+    with_human_timeout,
+)
 
 
 def test_verification_bridge_preserves_input_and_port_arguments(monkeypatch):
@@ -190,8 +194,8 @@ def test_real_chromium_input_resumes_js_with_cookies_and_cleans_up(monkeypatch, 
                     pending = (await client.get("/api/webview/verifications")).json()["items"]
                     if pending:
                         sid = pending[0]["id"]
-                        async def ready():
-                            page = service._sessions[sid].page
+                        async def ready(session_id=sid):
+                            page = service._sessions[session_id].page
                             for _ in range(100):
                                 if await page.evaluate("typeof viewerSubmitCode === 'function' && !document.querySelector('#loading')"):
                                     return
@@ -213,8 +217,9 @@ def test_real_chromium_input_resumes_js_with_cookies_and_cleans_up(monkeypatch, 
                 frame = (await client.get(f"/api/webview/sessions/{sid}/frame")).json()
                 assert base64.b64decode(frame["image"].split(",")[1]).startswith(b"\xff\xd8")
                 # Return the image element, not a 1000x720 browser page.
-                from PIL import Image
                 import io
+
+                from PIL import Image
                 with Image.open(io.BytesIO(base64.b64decode(frame["image"].split(",")[1]))) as captcha_frame:
                     assert captcha_frame.width < 500 and captcha_frame.height < 300
                 # Use the same remote keyboard API as the UI, then submit the Chromium form.

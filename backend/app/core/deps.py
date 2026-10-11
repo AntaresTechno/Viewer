@@ -35,8 +35,16 @@ async def resolve_user(
     payload = decode_token(token)
     if not payload:
         return None
-    user = await db.get(User, int(payload["sub"]))
+    try:
+        user_id = int(payload["sub"])
+    except (KeyError, ValueError, TypeError):
+        return None
+    user = await db.get(User, user_id)
     if user is None or not user.is_active:
+        return None
+    if payload.get("name") != user.username:
+        return None
+    if payload.get("ver", 0) != user.token_version:
         return None
     perms: set[str] = set()
     for rid in user.role_ids or []:
