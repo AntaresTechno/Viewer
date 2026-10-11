@@ -83,7 +83,9 @@ def classify(message):
 
 
 def failure(exc):
-    return {"status": "fail", "failure": classify(exc), "exception": type(exc).__name__,
+    from app.services.compatibility_evidence import category
+
+    return {"evidenceCategory": category(exc),"status": "fail", "failure": classify(exc), "exception": type(exc).__name__,
             "error": re.sub(r'https?://[^\s]+', '[URL]', str(exc))[:500],
             "trace": [{"file": Path(frame.filename).name, "line": frame.lineno,
                        "function": frame.name} for frame in traceback.extract_tb(exc.__traceback__)[-8:]]}
@@ -167,7 +169,8 @@ def worker(out, key, no_proxy=False):
     network = install_direct_http() if no_proxy else {"mode": "source-configured"}
     from app.services.legado_browser_host import configure_legado_host
     configure_legado_host()
-    from playwright.async_api import Browser as AsyncBrowser, BrowserType as AsyncBrowserType
+    from playwright.async_api import Browser as AsyncBrowser
+    from playwright.async_api import BrowserType as AsyncBrowserType
     from playwright.sync_api import Browser, BrowserType
 
     from app.core.config import settings

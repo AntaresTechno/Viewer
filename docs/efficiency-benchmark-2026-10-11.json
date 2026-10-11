@@ -1,0 +1,42 @@
+{
+  "baseline": "3b64860",
+  "load": {
+    "covers_per_burst": 24,
+    "cold_bursts": 2,
+    "read_delay_ms": 4,
+    "scan_delay_ms": 5,
+    "search_delays_ms": [
+      250,
+      15,
+      80,
+      150
+    ]
+  },
+  "search": {
+    "baseline_first_result_ms": 265.37,
+    "current_first_result_ms": 26.93
+  },
+  "images": {
+    "baseline": {
+      "connections": 48,
+      "eviction_scans": 48,
+      "max_loop_lag_ms": 440.0,
+      "cold_burst_ms": 701.94
+    },
+    "current": {
+      "connections": 24,
+      "eviction_scans": 9,
+      "max_loop_lag_ms": 70.0,
+      "cold_burst_ms": 116.87
+    }
+  },
+  "shelf": {
+    "database_chapters": 20000,
+    "shelf_books": 5,
+    "baseline_groups_returned": 500,
+    "current_groups_returned": 5,
+    "note": "No index added; groups returned are not a claim about physical rows scanned."
+  },
+  "platform": "win32",
+  "python": "3.12.14"
+}

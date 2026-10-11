@@ -1,0 +1,14 @@
+/* Opaque surfaces preserve legibility when color-mix is unavailable. */
+@supports not (color: color-mix(in srgb, red, blue)) {
+  :root[data-design], :root {
+    --app-nav-rail-container: var(--m-color-surface-container);
+    --app-chrome-background: var(--m-color-surface);
+    --app-chrome-edge: var(--m-color-divider-line);
+    --app-popover-background: var(--m-color-surface-container-high);
+    --app-auth-panel-background: var(--m-color-surface);
+    --app-auth-panel-border: var(--m-color-outline-variant);
+    --app-auth-orb-primary: transparent;
+    --app-auth-orb-tertiary: transparent;
+  }
+  :focus-visible { outline-color: var(--m-color-primary); }
+}

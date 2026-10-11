@@ -12,8 +12,8 @@ Windows：
 
 ```bash
 cd frontend
-npm install
-npm run build
+pnpm install --frozen-lockfile
+pnpm run build
 ```
 
 构建产物位于 `frontend/dist`。生产后端检测到该目录后会同时托管静态资源与 Vue 路由回退。
@@ -39,12 +39,12 @@ python scripts/pytest_isolated.py tests/test_protocol_plugins.py -q
 
 ```bash
 cd frontend
-npm test
-npm run build
-npm run test:media
+pnpm run test
+pnpm run build
+pnpm run test:media
 ```
 
-生产构建先运行 `vue-tsc` 类型检查，再验证打包和 Vue 模板编译。可用 `npm run typecheck` 单独检查类型；`npm run test:media` 验证切集并发、进度恢复与保存顺序。
+生产构建先运行 `vue-tsc` 类型检查，再验证打包和 Vue 模板编译。可用 `pnpm run typecheck` 单独检查类型；`pnpm run test:media` 验证切集并发、进度恢复与保存顺序。
 
 后端隔离入口将书源状态和 pytest 临时数据放入本轮独立目录，避免测试读写生产来源会话。真实 Chromium 回归需设置 `VIEWER_TEST_BROWSER_PATH`；WebView 集成测试还需设置 `VIEWER_TEST_WEBVIEW=1`。代码及插件契约见[代码约定](coding-conventions.md)和[插件开发](plugins.md)。
 
@@ -109,7 +109,7 @@ API 路由在应用创建时挂载。安装、启用或停用带 API 的插件�
 
 ### 生产页面没有更新
 
-重新执行 `npm run build`，确认 `frontend/dist/index.html` 的时间已更新，再重启后端并刷新浏览器缓存。
+重新执行 `build.bat` 或 `sh build.sh`，确认 `frontend/dist/index.html` 的时间已更新，再重启后端并刷新浏览器缓存。
 
 ### 来源显示空结果
 
@@ -122,3 +122,33 @@ API 路由在应用创建时挂载。安装、启用或停用带 API 的插件�
 ### 测试无法创建临时目录
 
 确认测试用户对仓库缓存目录和系统临时目录有写权限。目录权限错误属于运行环境问题，应更换可写路径或修复 ACL，不要以管理员权限长期运行应用规避。
+
+
+## 锁定依赖与诊断
+
+前端只使用 pnpm 11.24.0、`pnpm-lock.yaml` 和 `pnpm-workspace.yaml` 中的安装脚本白名单。后端输入保留 `requirements.txt` 与 `requirements-dev.txt`，运行/开发锁分别为 `requirements.lock.txt`、`requirements-dev.lock.txt`，通过 uv 校验哈希安装。执行 `uv run --no-project --python 3.12 viewer.py lock` 可在已验证版本约束下重新生成锁；升级版本应另行验证。
+
+跨平台入口 `viewer.py` 提供 `sync`、`build`、`start` 和 `doctor`。依赖同步检查锁文件指纹和环境完整性，安装失败不写成功标记。生产构建写入 `dist/.viewer-build.json`；启动发现源码变化会提示重新构建，也可 `start --rebuild`。
+
+```bash
+uv run --no-project --python 3.12 viewer.py doctor
+uv run --no-project --python 3.12 viewer.py sync dev
+```
+
+`doctor` 只读检查工具版本、端口、目录权限、后端依赖、Chromium 平台、路径和版本；Linux 额外列出 `ldd` 系统库信息。不会安装依赖、创建数据库或下载浏览器。Chromium 继续独立下载和缓存；`VIEWER_BROWSER_REVISION` 指定构建时，不会回退到其他构建。
+
+## 离线和浏览器回归
+
+```bash
+# 将 python 替换为 backend/.venv/bin/python 或 Windows 的 backend/.venv/Scripts/python.exe
+python backend/scripts/pytest_isolated.py backend/tests -q
+python backend/scripts/replay_compatibility.py --output backend/.tmp/compatibility-replay.json
+python backend/scripts/benchmark_efficiency.py --output backend/.tmp/efficiency-benchmark.json
+python -m playwright install chromium firefox webkit
+python frontend/tests/run_browser_regressions.py --browser firefox
+python frontend/tests/run_browser_regressions.py --browser webkit --device "iPhone 13"
+```
+
+浏览器回归启动独立 Vite 和本地 SSE 服务，覆盖真实分块传输、断流、重复搜索、窄屏阅读、验证弹窗和媒体播放。Chrome/Edge 可用 `--browser chrome` / `--browser msedge`；设备参数只模拟视口和浏览器上下文，不能视为真实 Android/iOS 验收。
+
+`.github/workflows/validation.yml` 配置 Windows、Linux x64、macOS Intel/Apple Silicon 及浏览器矩阵。CI 未运行或跳过的检查不计为通过。本轮本机结果见[交付记录](efficiency-compatibility-2026-10-11.md)。

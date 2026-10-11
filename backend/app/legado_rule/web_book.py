@@ -12,6 +12,7 @@ import re
 import time
 from typing import Any
 
+from ..services.rule_work import to_thread
 from .analyze_rule import AnalyzeRule
 from .analyze_url import AnalyzeUrl, get_absolute_url
 from .exceptions import FetchError, RuleError
@@ -104,7 +105,7 @@ async def fetch_str(analyze_url: AnalyzeUrl, *, content_web_js: str | None = Non
         if not host.enabled():
             return StrResponse(spec.url, "", status=0, error="该 URL 需要启用 WebView 插件")
         await _rate_limiter.acquire(spec.source_key, spec.concurrent_rate)
-        resp = await asyncio.to_thread(host.render_request, spec,
+        resp = await to_thread(host.render_request, spec,
             content_web_js=content_web_js or "", source_regex=source_regex or "")
     else:
         resp = await fetch(
@@ -123,10 +124,10 @@ async def fetch_str(analyze_url: AnalyzeUrl, *, content_web_js: str | None = Non
     if spec.body_js and not spec.web_view and not spec.type and resp.error is None:
         # bodyJs 以 AnalyzeUrl 完整上下文求值：java 桥可调用（md5Encode、
         # ajax 等）、jsLib 可见，绑定 result/baseUrl/source/book/key。
-        ev = await asyncio.to_thread(analyze_url.eval_body_js, resp.body)
+        ev = await to_thread(analyze_url.eval_body_js, resp.body)
         resp.body = "" if ev is None else str(ev)
     if resp.error is None:
-        await asyncio.to_thread(
+        await to_thread(
             _apply_login_check_js, analyze_url.source or {}, analyze_url, resp
         )
     return resp
@@ -232,7 +233,7 @@ async def _fetch_book_list(
     """
     if not url:
         raise RuleError("书源未配置列表/搜索地址")
-    aurl = await asyncio.to_thread(AnalyzeUrl,
+    aurl = await to_thread(AnalyzeUrl,
         url,
         key=key,
         page=page,
@@ -247,7 +248,7 @@ async def _fetch_book_list(
                        kind="search" if is_search else "explore")
     # 规则求值可能内嵌同步 java.ajax，放到线程池执行，
     # 避免阻塞事件循环拖慢所有并发请求。
-    return await asyncio.to_thread(
+    return await to_thread(
         _parse_book_list, source, rules, res.url, res.body,
         is_search=is_search,
     )
@@ -604,7 +605,7 @@ def _apply_book_info_rules(source: dict, book: dict, body: str,
 
 async def book_info(source: dict, book: dict) -> dict:
     book_url = book.get("bookUrl") or ""
-    aurl = await asyncio.to_thread(AnalyzeUrl,
+    aurl = await to_thread(AnalyzeUrl,
         book_url,
         base_url=source.get("bookSourceUrl", ""),
         source=source,
@@ -613,7 +614,7 @@ async def book_info(source: dict, book: dict) -> dict:
     res = await fetch_str(aurl)
     if res.error or not res.ok:
         raise FetchError(res.error or (f"上游 HTTP {res.status}" if res.status else "上游无法连接"), res.status)
-    return await asyncio.to_thread(
+    return await to_thread(
         _apply_book_info_rules, source, book, res.body, res.url)
 
 
@@ -748,7 +749,7 @@ async def get_toc(source: dict, book: dict, toc_url: str) -> list[dict]:
     # 触发副作用）；在首个目录请求前运行，写入的变量对本次请求生效。
     pre_update_js = str(rule_toc.get("preUpdateJs") or "").strip()
     if pre_update_js:
-        await asyncio.to_thread(
+        await to_thread(
             _run_pre_update_js, source, book, pre_update_js, toc_url
         )
 
@@ -756,12 +757,12 @@ async def get_toc(source: dict, book: dict, toc_url: str) -> list[dict]:
     seen_pages = [toc_url]
     limit = _settings().toc_page_limit
 
-    first = await asyncio.to_thread(AnalyzeUrl, toc_url, base_url=toc_url.split(",")[0],
+    first = await to_thread(AnalyzeUrl, toc_url, base_url=toc_url.split(",")[0],
                        source=source, rule_data=book)
     res = await fetch_str(first)
     if res.error or not res.ok:
         raise FetchError(res.error or (f"上游 HTTP {res.status}" if res.status else "上游无法连接"), res.status)
-    page_chs, nxt = await asyncio.to_thread(
+    page_chs, nxt = await to_thread(
         _parse_toc_page_sync, source, book, rule_toc, list_rule,
         res.url, res.body, res.url, True,
     )
@@ -778,12 +779,12 @@ async def get_toc(source: dict, book: dict, toc_url: str) -> list[dict]:
                 break
             guard += 1
             seen_pages.append(nu)
-            aurl = await asyncio.to_thread(AnalyzeUrl, nu, base_url=nu.split(",")[0], source=source,
+            aurl = await to_thread(AnalyzeUrl, nu, base_url=nu.split(",")[0], source=source,
                               rule_data=book)
             r2 = await fetch_str(aurl)
             if r2.error:
                 break
-            page_chs, nxt = await asyncio.to_thread(
+            page_chs, nxt = await to_thread(
                 _parse_toc_page_sync, source, book, rule_toc, list_rule,
                 r2.url, r2.body, r2.url, True,
             )
@@ -797,12 +798,12 @@ async def get_toc(source: dict, book: dict, toc_url: str) -> list[dict]:
 
             async def one(u: str, sem: asyncio.Semaphore = sem) -> list[dict]:
                 async with sem:
-                    a3 = await asyncio.to_thread(AnalyzeUrl, u, base_url=u.split(",")[0], source=source,
+                    a3 = await to_thread(AnalyzeUrl, u, base_url=u.split(",")[0], source=source,
                                     rule_data=book)
                     r3 = await fetch_str(a3)
                     if r3.error:
                         return []
-                    chs, _ = await asyncio.to_thread(
+                    chs, _ = await to_thread(
                         _parse_toc_page_sync, source, book, rule_toc,
                         list_rule, r3.url, r3.body, r3.url, False,
                     )
@@ -830,7 +831,7 @@ async def get_toc(source: dict, book: dict, toc_url: str) -> list[dict]:
         deduped.reverse()
     for i, ch in enumerate(deduped):
         ch["index"] = i
-    await asyncio.to_thread(_apply_toc_format_js, rule_toc, deduped)
+    await to_thread(_apply_toc_format_js, rule_toc, deduped)
     return deduped
 
 
@@ -861,7 +862,7 @@ async def get_content(source: dict, book: dict, chapter: dict,
     chapter_url = chapter.get("url") or ""
     # chapter urls may be relative; resolve against the toc page they came from
     request_base = base_url or str(chapter.get("baseUrl") or "") or chapter_url.split(",")[0]
-    aurl = await asyncio.to_thread(AnalyzeUrl, chapter_url, base_url=request_base,
+    aurl = await to_thread(AnalyzeUrl, chapter_url, base_url=request_base,
                       source=source, rule_data=book, chapter=chapter)
     if not aurl.url.startswith(("http://", "https://")):
         # legado BookChapter.url 保留相对路径，取用时 getAbsoluteURL() 以
@@ -895,7 +896,7 @@ async def get_content(source: dict, book: dict, chapter: dict,
             nxt = [u for u in got if u and u != redirect]
         return text, nxt
 
-    text1, nxt1 = await asyncio.to_thread(parse_page, res.url, res.body, res.url, True)
+    text1, nxt1 = await to_thread(parse_page, res.url, res.body, res.url, True)
     texts.append(text1)
     page_count = 1
 
@@ -919,12 +920,12 @@ async def get_content(source: dict, book: dict, chapter: dict,
                     get_absolute_url(base_for_abs, next_chapter_url):
                 break
             visited.append(next_url)
-            a2 = await asyncio.to_thread(AnalyzeUrl, next_url, base_url=next_url.split(",")[0],
+            a2 = await to_thread(AnalyzeUrl, next_url, base_url=next_url.split(",")[0],
                             source=source, rule_data=book, chapter=chapter)
             r2 = await fetch_str(a2)
             if r2.error:
                 break
-            t2, n2 = await asyncio.to_thread(parse_page, r2.url, r2.body, r2.url, True)
+            t2, n2 = await to_thread(parse_page, r2.url, r2.body, r2.url, True)
             append(t2)
             next_url = n2[0] if n2 else ""
     elif len(nxt1) > 1:
@@ -934,12 +935,12 @@ async def get_content(source: dict, book: dict, chapter: dict,
 
         async def one(u: str) -> str:
             async with sem:
-                a3 = await asyncio.to_thread(AnalyzeUrl, u, base_url=u.split(",")[0], source=source,
+                a3 = await to_thread(AnalyzeUrl, u, base_url=u.split(",")[0], source=source,
                                 rule_data=book, chapter=chapter)
                 r3 = await fetch_str(a3)
                 if r3.error:
                     return ""
-                t3, _ = await asyncio.to_thread(parse_page, r3.url, r3.body, r3.url, False)
+                t3, _ = await to_thread(parse_page, r3.url, r3.body, r3.url, False)
                 return t3
 
         for t in await asyncio.gather(*[one(u) for u in fresh]):
@@ -950,12 +951,12 @@ async def get_content(source: dict, book: dict, chapter: dict,
     sub_rule = str(rule_content.get("subContent") or "").strip()
     if sub_rule and first_page_ar:
         try:
-            raw_sub = await asyncio.to_thread(first_page_ar[0].get_string, sub_rule, unescape=False)
+            raw_sub = await to_thread(first_page_ar[0].get_string, sub_rule, unescape=False)
         except Exception:  # noqa: BLE001 - 副文失败不影响主正文
             raw_sub = ""
         sub = (raw_sub or "").strip()
         if sub.lower().startswith("http"):
-            a_sub = await asyncio.to_thread(AnalyzeUrl, sub, base_url=res.url, source=source,
+            a_sub = await to_thread(AnalyzeUrl, sub, base_url=res.url, source=source,
                                rule_data=book, chapter=chapter)
             r_sub = await fetch_str(a_sub)
             sub = "" if r_sub.error else (r_sub.body or "").strip()
@@ -977,7 +978,7 @@ async def get_content(source: dict, book: dict, chapter: dict,
     title_rule = str(rule_content.get("title") or "").strip()
     if title_rule and first_page_ar:
         try:
-            new_title = await asyncio.to_thread(first_page_ar[0].get_string, title_rule)
+            new_title = await to_thread(first_page_ar[0].get_string, title_rule)
         except Exception:  # noqa: BLE001 - 标题失败不影响正文
             new_title = ""
         if new_title and new_title.strip():
@@ -994,7 +995,7 @@ async def get_content(source: dict, book: dict, chapter: dict,
         ar.next_chapter_url = next_chapter_url
         ar.set_content(content_str)
         try:
-            content_str = await asyncio.to_thread(ar.get_string, replace_regex)
+            content_str = await to_thread(ar.get_string, replace_regex)
         except Exception:  # noqa: BLE001
             pass
         content_str = "\n".join(

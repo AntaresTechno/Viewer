@@ -24,6 +24,7 @@ def downloads(monkeypatch, tmp_path):
     monkeypatch.setattr(runtime, "DATA_DIR", tmp_path)
     monkeypatch.setattr(runtime, "snapshot_platform", lambda: ("Win_x64", "chrome-win.zip", "chrome-win/chrome.exe"))
     monkeypatch.setattr(settings, "browser_executable_path", "")
+    monkeypatch.setattr(settings, "browser_revision", "")
     monkeypatch.setattr(settings, "browser_download_timeout", 600)
     monkeypatch.setattr(settings, "browser_download_base_url", "https://chromium.test")
     state = {"requests": [], "zip": archive_bytes({"chrome-win/chrome.exe": b"browser", "chrome-win/resources.pak": b"resources"})}
@@ -119,6 +120,26 @@ def test_explicit_path_skips_download_and_validates_file(downloads, monkeypatch)
     with pytest.raises(runtime.ChromiumInstallError, match="不存在"):
         runtime.chromium_path()
     assert state["requests"] == []
+
+
+def test_pinned_build_never_uses_other_cached_build(downloads, monkeypatch):
+    state, root = downloads
+    runtime.chromium_path()
+    state["requests"].clear()
+    monkeypatch.setattr(settings, "browser_revision", "7654321")
+    assert runtime.chromium_path() == str(root / "chromium/Win_x64/7654321/chrome-win/chrome.exe")
+    assert state["requests"] == ["/Win_x64/7654321/chrome-win.zip"]
+
+
+def test_missing_pinned_build_errors_without_fallback(downloads, monkeypatch):
+    state, _ = downloads
+    runtime.chromium_path()
+    state["requests"].clear()
+    state["status"] = 404
+    monkeypatch.setattr(settings, "browser_revision", "7654321")
+    with pytest.raises(runtime.ChromiumInstallError, match="404"):
+        runtime.chromium_path()
+    assert state["requests"] == ["/Win_x64/7654321/chrome-win.zip"]
 
 
 @pytest.mark.parametrize("system,machine,expected", [

@@ -8,7 +8,7 @@ from urllib.parse import urlsplit
 
 from fastapi import APIRouter, Depends, File, HTTPException, Request, UploadFile
 from pydantic import BaseModel, Field
-from sqlalchemy import delete, func, or_, select
+from sqlalchemy import delete, func, or_, select, tuple_
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from ...legado_rule.exceptions import FetchError
@@ -73,7 +73,7 @@ def create_router(ctx: "PluginContext") -> APIRouter:
         ShelfItem,
     )
     from ...plugins.registry import engine_keys, get_engine, plugin_enabled
-    from ...services import content_cache
+    from ...services import background, chapter_state, content_cache
     from ...services.book_source_import import (
         BookSourceImportError,
         has_explore,
@@ -157,77 +157,6 @@ def create_router(ctx: "PluginContext") -> APIRouter:
         if shelf is not None and shelf.variable_map:
             book["variableMap"] = shelf.variable_map
         return book
-
-    async def _load_chapter_state(
-        db: AsyncSession, source_url: str, book_url: str, url: str,
-        title: str = "", is_volume: bool = False,
-    ) -> dict:
-        """按「源+书+章」装配章节级状态（legado BookChapter 实体）。"""
-        chapter: dict = {
-            "url": url, "title": title, "isVolume": is_volume,
-            "bookUrl": book_url or "",
-        }
-        if not (book_url and url):
-            return chapter
-        row = await db.scalar(
-            select(BookChapter).where(
-                BookChapter.source_url == source_url,
-                BookChapter.book_url == book_url,
-                BookChapter.url == url,
-            ).limit(1)
-        )
-        if row is not None:
-            if row.variable_map:
-                chapter["variableMap"] = row.variable_map
-            if row.is_pay:
-                chapter["isPay"] = True
-            if row.update_time:
-                chapter["updateTime"] = row.update_time
-            chapter["index"] = row.idx
-        return chapter
-
-    async def _save_chapter_variables(
-        db: AsyncSession, source_url: str, book_url: str, url: str,
-        variable_map: str,
-    ) -> None:
-        """正文解析期间章节变量发生变化时写回（token 刷新类书源依赖它）。"""
-        if not (book_url and url) or not variable_map:
-            return
-        row = await db.scalar(
-            select(BookChapter).where(
-                BookChapter.source_url == source_url,
-                BookChapter.book_url == book_url,
-                BookChapter.url == url,
-            ).limit(1)
-        )
-        if row is not None and (row.variable_map or "") != variable_map:
-            row.variable_map = variable_map
-            await db.commit()
-
-    async def _persist_chapter_state(
-        db: AsyncSession, source_url: str, book_url: str, url: str,
-        chapter: dict,
-    ) -> None:
-        """正文抓取后回写章节状态：variableMap + ruleContent.title 改写的
-        标题（MD3 BookContent 直接 update bookChapter，标题对下一次访问
-        与前端展示生效）。"""
-        await _save_chapter_variables(
-            db, source_url, book_url, url,
-            str(chapter.get("variableMap") or ""),
-        )
-        new_title = str(chapter.get("title") or "").strip()
-        if not (book_url and url) or not new_title:
-            return
-        row = await db.scalar(
-            select(BookChapter).where(
-                BookChapter.source_url == source_url,
-                BookChapter.book_url == book_url,
-                BookChapter.url == url,
-            ).limit(1)
-        )
-        if row is not None and (row.title or "") != new_title:
-            row.title = new_title
-            await db.commit()
 
     # ------------------------------------------------------- source admin
     @router.get("/sources")
@@ -455,58 +384,70 @@ def create_router(ctx: "PluginContext") -> APIRouter:
         page: int = 1
         source_ids: list[int] | None = None
 
-    @router.post("/search")
-    async def search(
-        body: SearchBody,
-        current=Depends(require_perm("books.search")),
-        db: AsyncSession = Depends(get_db),
-    ):
+    async def _search_rows(body: SearchBody, db: AsyncSession):
         stmt = select(BookSourceRow).where(BookSourceRow.enabled)
         if body.source_ids is not None:
             stmt = stmt.where(BookSourceRow.id.in_(body.source_ids))
-        total_sources = await db.scalar(select(func.count()).select_from(stmt.subquery()))
-        stmt = stmt.order_by(BookSourceRow.custom_order, BookSourceRow.id)
-        rows = (await db.execute(stmt.limit(60))).scalars().all()
+        total = await db.scalar(select(func.count()).select_from(stmt.subquery()))
+        rows = (await db.execute(stmt.order_by(BookSourceRow.custom_order, BookSourceRow.id).limit(60))).scalars().all()
+        snapshots = [{"raw": row.raw_json, "engine": getattr(row, "engine", None),
+                      "url": row.source_url, "name": row.source_name} for row in rows]
+        await db.commit()
+        return snapshots, {"sourceCount": len(rows), "totalSources": total, "sourceLimit": 60}
 
-        sem = asyncio.Semaphore(settings.search_concurrency)
+    @router.post("/search")
+    async def search(body: SearchBody, request: Request, current=Depends(require_perm("books.search")), db: AsyncSession = Depends(get_db)):
+        from contextlib import aclosing
 
-        async def run_one(row: BookSourceRow) -> list[dict]:
-            src = json.loads(row.raw_json)
+        from ...services.search import events
+        rows, metadata = await _search_rows(body, db)
+        async def collect():
+            async with aclosing(events(rows, metadata, body.key, body.page, _engine_for)) as iterator:
+                async for event, data in iterator:
+                    if event == "done":
+                        return data
+        task = asyncio.create_task(collect())
+        try:
+            while not task.done():
+                if await request.is_disconnected():
+                    raise HTTPException(499, "客户端已取消搜索")
+                await asyncio.wait({task}, timeout=.2)
+            return await task
+        finally:
+            if not task.done():
+                task.cancel()
+            await asyncio.gather(task, return_exceptions=True)
+
+    @router.post("/search/stream")
+    async def search_stream(body: SearchBody, current=Depends(require_perm("books.search")), db: AsyncSession = Depends(get_db)):
+        from fastapi.responses import StreamingResponse
+
+        from ...services.search import events
+        rows, metadata = await _search_rows(body, db)
+        async def stream():
+            iterator = events(rows, metadata, body.key, body.page, _engine_for)
+            pending = None
             try:
-                eng = _engine_for(getattr(row, "engine", None))
-            except HTTPException as exc:
-                return [{
-                    "_error": True,
-                    "origin": row.source_url,
-                    "originName": row.source_name,
-                    "message": str(exc.detail),
-                }]
-            async with sem:
-                try:
-                    from ...services.rule_interaction import with_human_timeout
-                    return await with_human_timeout(
-                        eng.search_book(src, body.key, max(1, body.page)),
-                        seconds=25,
-                    )
-                except Exception as exc:  # noqa: BLE001
-                    return [{
-                        "_error": True,
-                        "origin": row.source_url,
-                        "originName": row.source_name,
-                        "message": f"{type(exc).__name__}: {exc}",
-                    }]
-
-        results = await asyncio.gather(*[run_one(r) for r in rows])
-        flat: list[dict] = []
-        errors: list[dict] = []
-        for group in results:
-            for item in group:
-                if item.get("_error"):
-                    errors.append(item)
-                else:
-                    flat.append(item)
-        return {"items": flat[:200], "errors": errors,
-                "sourceCount": len(rows), "totalSources": total_sources, "sourceLimit": 60}
+                while True:
+                    if pending is None:
+                        pending = asyncio.create_task(anext(iterator))
+                    done, _ = await asyncio.wait({pending}, timeout=15)
+                    if not done:
+                        yield ": heartbeat\n\n"
+                        continue
+                    try:
+                        event, data = await pending
+                    except StopAsyncIteration:
+                        break
+                    pending = None
+                    yield f"event: {event}\ndata: {json.dumps(data, ensure_ascii=False)}\n\n"
+            finally:
+                if pending is not None:
+                    pending.cancel()
+                    await asyncio.gather(pending, return_exceptions=True)
+                await iterator.aclose()
+        return StreamingResponse(stream(), media_type="text/event-stream",
+                                 headers={"Cache-Control": "no-store", "X-Accel-Buffering": "no"})
 
     # --------------------------------------------------------------- explore
     @router.get("/explore/kinds")
@@ -668,12 +609,12 @@ def create_router(ctx: "PluginContext") -> APIRouter:
         src = json.loads(row.raw_json)
         eng = _engine_for(getattr(row, "engine", None))
         book = await _load_book_state(db, source_url, book_url, name=name)
-        chapter = await _load_chapter_state(
-            db, source_url, book_url, url, title=title, is_volume=is_volume,
+        chapter = await chapter_state.load(
+            source_url, book_url, url, title=title, isVolume=is_volume,
         )
         key = content_cache.cache_key(
             source_url, url, base=base, title=title,
-            next_chapter_url=next_chapter_url, is_volume=is_volume,
+            next_chapter_url=next_chapter_url, is_volume=is_volume, book_url=book_url, source=src,
         )
 
         # 阅读器展示提示：ruleContent.imageStyle（DEFAULT/FULL/TEXT/SINGLE，
@@ -690,13 +631,7 @@ def create_router(ctx: "PluginContext") -> APIRouter:
             from ...services import content_purify
 
             async def _fetch_engine() -> str:
-                text = await eng.get_content(
-                    src, book, chapter, next_chapter_url or None,
-                    base_url=base or None,
-                )
-                await _persist_chapter_state(
-                    db, source_url, book_url, url, chapter,
-                )
+                text = await chapter_state.fetch(eng, src, book, chapter, next_chapter_url or None, base_url=base or None)
                 return text
 
             async def _fetch_raw() -> str:
@@ -765,14 +700,10 @@ def create_router(ctx: "PluginContext") -> APIRouter:
                     "imageStyle": image_style}
 
         async def _fetch_raw() -> str:
-            text = await eng.get_content(
-                src, book, chapter, next_chapter_url or None, base_url=base or None
-            )
-            await _persist_chapter_state(
-                db, source_url, book_url, url, chapter,
-            )
+            text = await chapter_state.fetch(eng, src, book, chapter, next_chapter_url or None, base_url=base or None)
             return text
 
+        await db.commit()  # Release the read transaction before network work.
         try:
             text, _cached = await content_cache.get_or_fetch(key, _fetch_raw)
         except FetchError as exc:
@@ -844,25 +775,17 @@ def create_router(ctx: "PluginContext") -> APIRouter:
                 continue
             key = content_cache.cache_key(
                 body.source_url, it.url, base=it.base, title=it.title,
-                next_chapter_url=nxt, is_volume=it.isVolume,
+                next_chapter_url=nxt, is_volume=it.isVolume, book_url=body.book_url, source=src,
             )
 
             async def _factory(it=it, nxt=nxt) -> str:
-                chapter = await _load_chapter_state(
-                    db, body.source_url, body.book_url, it.url,
-                    title=it.title, is_volume=it.isVolume,
+                chapter = await chapter_state.load(
+                    body.source_url, body.book_url, it.url,
+                    title=it.title, isVolume=it.isVolume,
                 ) if body.book_url else {
                     "url": it.url, "title": it.title, "isVolume": it.isVolume,
                 }
-                text = await eng.get_content(
-                    src, book, chapter,
-                    nxt or None, base_url=it.base or None,
-                )
-                if body.book_url:
-                    await _persist_chapter_state(
-                        db, body.source_url, body.book_url, it.url, chapter,
-                    )
-                return text
+                return await chapter_state.fetch(eng, src, book, chapter, nxt or None, base_url=it.base or None)
 
             if await content_cache.spawn_prefetch(key, _factory):
                 queued += 1
@@ -1168,7 +1091,8 @@ def create_router(ctx: "PluginContext") -> APIRouter:
             )
         ).scalars().all()
         prog_map = {p.book_url: p for p in prog_rows}
-        jobs = await latest_job_map(db)
+        shelf_pairs = {(it.source_url, it.book_url) for it in rows}
+        jobs = await latest_job_map(db, shelf_pairs)
         chap_counts: dict[tuple[str, str], int] = {
             (r[0], r[1]): r[2]
             for r in (
@@ -1177,7 +1101,7 @@ def create_router(ctx: "PluginContext") -> APIRouter:
                         BookChapter.source_url,
                         BookChapter.book_url,
                         func.count(BookChapter.id),
-                    ).group_by(BookChapter.source_url, BookChapter.book_url)
+                    ).where(tuple_(BookChapter.source_url, BookChapter.book_url).in_(shelf_pairs)).group_by(BookChapter.source_url, BookChapter.book_url)
                 )
             ).all()
         }
@@ -1564,6 +1488,7 @@ def create_router(ctx: "PluginContext") -> APIRouter:
 
     async def _run_download(job: dict) -> None:
         """后台预下载整本：目录章节按可调并发逐章抓取正文写入本地书库。"""
+        from ...services import chapter_state as chapter_state_service
         factory = get_session_factory()
         src_url, book_url = job["sourceUrl"], job["bookUrl"]
         job["status"] = "running"
@@ -1590,31 +1515,34 @@ def create_router(ctx: "PluginContext") -> APIRouter:
                     s, src_url, book_url, name=job["name"],
                     author=job["author"], cover=job["cover"],
                 )
-                if not chapters:
-                    try:
-                        info = await eng.book_info(src, dict(book))
-                    except Exception:  # noqa: BLE001
-                        info = dict(book)
-                    toc_url = str(info.get("tocUrl") or "").strip() or book_url
-                    parsed = await eng.get_toc(src, info, toc_url)
-                    chapters = [
-                        BookChapter(
-                            source_url=src_url, book_url=book_url,
-                            idx=int(ch.get("index", i)),
-                            title=str(ch.get("title") or ""),
-                            url=str(ch.get("url") or ""),
-                            base_url=str(ch.get("baseUrl") or toc_url),
-                            is_volume=bool(ch.get("isVolume")),
-                            is_vip=bool(ch.get("isVip")),
-                            is_pay=bool(ch.get("isPay")),
-                            update_time=str(ch.get("updateTime") or ""),
-                            variable_map=str(ch.get("variableMap") or ""),
-                        )
-                        for i, ch in enumerate(parsed)
-                    ]
-                    s.add_all(chapters)
-                    await s.commit()
+            if not chapters:
+                try:
+                    info = await eng.book_info(src, dict(book))
+                except Exception:  # noqa: BLE001
+                    info = dict(book)
+                book = {**book, **info}
+                toc_url = str(info.get("tocUrl") or "").strip() or book_url
+                parsed = await eng.get_toc(src, info, toc_url)
+                chapters = [
+                    BookChapter(
+                        source_url=src_url, book_url=book_url,
+                        idx=int(ch.get("index", i)),
+                        title=str(ch.get("title") or ""),
+                        url=str(ch.get("url") or ""),
+                        base_url=str(ch.get("baseUrl") or toc_url),
+                        is_volume=bool(ch.get("isVolume")),
+                        is_vip=bool(ch.get("isVip")),
+                        is_pay=bool(ch.get("isPay")),
+                        update_time=str(ch.get("updateTime") or ""),
+                        variable_map=str(ch.get("variableMap") or ""),
+                    )
+                    for i, ch in enumerate(parsed)
+                ]
+                async with factory() as toc_session:
+                    toc_session.add_all(chapters)
+                    await toc_session.commit()
 
+            async with factory() as s:
                 rules = (await s.execute(
                     select(ReplaceRule).where(ReplaceRule.is_active)
                 )).scalars().all()
@@ -1658,14 +1586,7 @@ def create_router(ctx: "PluginContext") -> APIRouter:
                             chapter_state["isPay"] = True
                         if ch.update_time:
                             chapter_state["updateTime"] = ch.update_time
-                        raw = await eng.get_content(
-                            src, dict(book), chapter_state,
-                            nxt, base_url=ch.base_url or None,
-                        )
-                        new_vars = str(chapter_state.get("variableMap") or "")
-                        if new_vars and new_vars != (ch.variable_map or ""):
-                            ch.variable_map = new_vars
-                            await chk.commit()
+                        raw = await chapter_state_service.fetch(eng, src, book, chapter_state, nxt, base_url=ch.base_url or None)
                     except Exception as exc:  # noqa: BLE001 - 单章失败不中断整本
                         job["error"] = f"第{job['done'] + 1}章「{ch.title}」失败：{type(exc).__name__}"
                         return
@@ -1681,6 +1602,7 @@ def create_router(ctx: "PluginContext") -> APIRouter:
                             raw, list(rules),
                             book_name=job["name"], source_url=src_url, source_name=src_name,
                         )
+                    saved_state = await chapter_state_service.load(src_url, book_url, ch.url)
                     async with factory() as s2:
                         have = await s2.scalar(select(BookChapterContent).where(
                             BookChapterContent.source_url == src_url,
@@ -1689,8 +1611,11 @@ def create_router(ctx: "PluginContext") -> APIRouter:
                         if have is None:
                             s2.add(BookChapterContent(
                                 source_url=src_url, book_url=book_url,
-                                url=ch.url, title=ch.title or "", content=text,
+                                url=ch.url, title=saved_state.get("title", ch.title) or "", content=text,
                             ))
+                        else:
+                            have.title = saved_state.get("title", ch.title) or ""
+                            have.content = text
                         await s2.commit()
                     job["done"] = job["done"] + 1
 
@@ -1700,8 +1625,12 @@ def create_router(ctx: "PluginContext") -> APIRouter:
                 _one(ch, chapters[i + 1].url if i + 1 < len(chapters) else None)
                 for i, ch in enumerate(chapters)
             ))
-            job["status"] = "done"
+            job["status"] = "error" if job["error"] else "done"
             job["current"] = ""
+        except asyncio.CancelledError:
+            job["status"] = "error"
+            job["error"] = "后端已停止，可重新下载未完成章节"
+            raise
         except Exception as exc:  # noqa: BLE001
             job["status"] = "error"
             job["error"] = f"{type(exc).__name__}: {exc}"
@@ -1721,7 +1650,7 @@ def create_router(ctx: "PluginContext") -> APIRouter:
         if concurrency and concurrency > 0:
             job["concurrency"] = int(concurrency)
         _DL_JOBS[key] = job
-        asyncio.get_running_loop().create_task(_run_download(job))
+        background.spawn(_run_download(job), background=True)
         return job
 
     @router.post("/library/download")

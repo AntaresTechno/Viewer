@@ -624,7 +624,7 @@ function onConnVisibility() {
 
 <style scoped>
 .shell {
-  min-height: 100dvh;
+  min-height: 100vh; min-height: 100dvh;
   display: flex;
 }
 
@@ -632,7 +632,7 @@ function onConnVisibility() {
 .rail {
   position: sticky;
   top: 0;
-  height: 100dvh;
+  height: 100vh; height: 100dvh;
   width: 232px;
   flex: none;
   display: flex;
@@ -982,7 +982,7 @@ function onConnVisibility() {
   padding: 0;
   width: min(320px, calc(100vw - 40px));
   max-width: none;
-  height: 100dvh;
+  height: 100vh; height: 100dvh;
   max-height: none;
   border: 0;
   border-radius: 0 var(--app-shape-xl) var(--app-shape-xl) 0;

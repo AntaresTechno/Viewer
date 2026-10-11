@@ -157,7 +157,7 @@ onBeforeUnmount(() => {
 </template>
 <style scoped>
 .browser-overlay { position: fixed; inset: 0; z-index: 5000; background: #0008; display: flex; align-items: center; justify-content: center; padding: 16px; }
-.browser-dialog { width: min(1160px, 100%); max-height: calc(100dvh - 32px); overflow: auto; background: var(--app-color-surface, #fff); color: var(--app-color-text, #222); border-radius: 20px; box-shadow: 0 16px 60px #0003; }
+.browser-dialog { width: min(1160px, 100%); max-height: calc(100vh - 32px); max-height: calc(100dvh - 32px); overflow: auto; background: var(--app-color-surface, #fff); color: var(--app-color-text, #222); border-radius: 20px; box-shadow: 0 16px 60px #0003; }
 header { display: flex; align-items: center; justify-content: space-between; padding: 16px 20px; gap: 12px; }
 h3 { font-size: 18px; margin: 0; }
 .close { font-size: 28px; background: transparent; border: 0; color: inherit; cursor: pointer; }

@@ -32,7 +32,7 @@ frontend/dist/
 dist/
 *.local
 .vite/
-# build.bat / start.bat 会把 npm 缓存写到仓库根目录 .cache/
+# 启动入口使用项目内 uv、浏览器测试与依赖指纹缓存
 .cache/
 # pnpm 构建产物存储
 .pnpm-store/

@@ -893,7 +893,7 @@ watch(focused, () => { const ratio = getRatio(); void restoreRatio(ratio); });
   </div>
 </template>
 <style scoped>
-.reader-page { position:relative; height:100dvh; display:flex; flex-direction:column; overflow:hidden; }
+.reader-page { position:relative; height:100vh; height:100dvh; display:flex; flex-direction:column; overflow:hidden; }
 .reader-bar { display:flex; align-items:center; gap:4px; padding:8px 20px; padding-top:calc(8px + env(safe-area-inset-top)); border-bottom:1px solid var(--read-line); background:var(--read-panel); }
 .reader-heading { flex:1; min-width:0; display:grid; gap:4px; padding:0 12px; }
 .reader-heading strong { font-size:14px; font-weight:600; overflow:hidden; white-space:nowrap; text-overflow:ellipsis; }

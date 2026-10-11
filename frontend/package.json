@@ -9,7 +9,7 @@
     "test": "node --test --test-concurrency=1 tests/*.test.mjs",
     "test:media": "node --test tests/mediaPlayback.test.mjs tests/mediaStream.test.mjs",
     "test:readers": "node --test tests/readers.test.mjs",
-    "build": "npm run typecheck && vite build",
+    "build": "pnpm run typecheck && vite build",
     "preview": "vite preview"
   },
   "dependencies": {
@@ -28,8 +28,9 @@
     "vite": "^6.0.7",
     "vue-tsc": "^2.2.12"
   },
-  "allowScripts": {
-    "esbuild@0.25.12": true,
-    "vue-demi@0.14.10": true
+  "packageManager": "pnpm@11.24.0",
+  "engines": {
+    "node": ">=22",
+    "pnpm": "11.24.0"
   }
 }

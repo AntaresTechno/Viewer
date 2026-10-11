@@ -2,8 +2,6 @@
 from __future__ import annotations
 
 import asyncio
-import shutil
-import uuid
 from pathlib import Path
 
 import pytest
@@ -13,13 +11,9 @@ from app.services import image_cache as ic
 
 
 @pytest.fixture()
-def cache_dir(monkeypatch) -> Path:
-    """Private cache dir; pytest tmp_path is unusable here (cross-process ACL)."""
-    p = Path(r"D:\Project\antares\.cache\ic-tests") / uuid.uuid4().hex[:8]
-    p.mkdir(parents=True, exist_ok=True)
-    monkeypatch.setattr(ic, "CACHE_DIR", p)
-    yield p
-    shutil.rmtree(p, ignore_errors=True)
+def cache_dir(monkeypatch, tmp_path) -> Path:
+    monkeypatch.setattr(ic, "CACHE_DIR", tmp_path)
+    return tmp_path
 
 
 def _fetcher(calls: list[str], body: bytes = b"\xff\xd8fake", ctype: str = "image/jpeg"):

@@ -62,11 +62,13 @@ def test_missing_template_value_does_js_var_lookup():
 def test_fanqie_name_rule_shape_smoke(monkeypatch):
     """番茄真实 bookName 规则的骨架不再产生 SyntaxError。"""
     import json
+    from pathlib import Path
 
+    import pytest
 
-    p = __import__("pathlib").Path(r"D:\Project\antares\viewer\fq0826_e50d60ac.json")
+    p = Path(__file__).resolve().parents[2] / "fq0826_e50d60ac.json"
     if not p.exists():
-        return
+        pytest.skip("optional local source snapshot is unavailable")
     data = json.loads(p.read_text(encoding="utf-8"))
     src = data[0] if isinstance(data, list) else data
     rules = src.get("ruleExplore") or src.get("ruleSearch") or {}
@@ -74,7 +76,7 @@ def test_fanqie_name_rule_shape_smoke(monkeypatch):
         rules = json.loads(rules)
     name_rule = rules.get("name") or ""
     if not name_rule:
-        return
+        pytest.skip("local source snapshot has no name rule")
     monkeypatch.setattr(js_bridge, "_engine_name", None)
     ar = AnalyzeRule(source=src, base_url="http://host/")
     ar.set_content(dict(ELEMENT), base_url="http://host/")

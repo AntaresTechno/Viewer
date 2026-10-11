@@ -74,7 +74,9 @@ def chromium_path() -> str:
     cache = DATA_DIR / "chromium" / folder
     with _INSTALL_LOCK:
         cache.mkdir(parents=True, exist_ok=True)
-        installed = sorted((p for p in cache.iterdir() if p.is_dir() and p.name.isdecimal()),
+        pinned = settings.browser_revision
+        installed = sorted((p for p in cache.iterdir() if p.is_dir() and p.name.isdecimal()
+                            and (not pinned or p.name == pinned)),
                            key=lambda p: int(p.name), reverse=True)
         for build in installed:
             if (build / ".complete").is_file() and (build / executable).is_file():
@@ -85,9 +87,11 @@ def chromium_path() -> str:
         log.info("首次启动：正在下载开源 Chromium（%s）", folder)
         try:
             with httpx.Client(follow_redirects=True, timeout=httpx.Timeout(30, connect=15)) as client:
-                response = client.get(f"{base}/{folder}/LAST_CHANGE")
-                response.raise_for_status()
-                revision = response.text.strip()
+                revision = pinned
+                if not revision:
+                    response = client.get(f"{base}/{folder}/LAST_CHANGE")
+                    response.raise_for_status()
+                    revision = response.text.strip()
                 if not re.fullmatch(r"[0-9]+", revision):
                     raise ChromiumInstallError("Chromium 下载源返回了无效构建编号")
                 with tempfile.TemporaryDirectory(prefix=".install-", dir=cache) as temporary:

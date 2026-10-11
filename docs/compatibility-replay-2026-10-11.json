@@ -1,0 +1,119 @@
+{
+  "fixture_sha256": "a01cbe461e17d757c1f2f745dfd9b92ba3e7b579150f40e5cd0cb36d6823b447",
+  "scope": "frozen local regressions, no live network or original Android runtime",
+  "categories": {
+    "network": 0,
+    "http": 0,
+    "verification_limit": 0,
+    "upstream_data": 0,
+    "legal_empty": 2,
+    "engine_difference": 0,
+    "unconfirmed_difference": 0,
+    "compatible": 9
+  },
+  "results": [
+    {
+      "id": "url-post-options",
+      "passed": true,
+      "category": "compatible",
+      "actual": {
+        "url": "https://s.example.com/api",
+        "method": "POST",
+        "body": "kw=%E5%87%A1%E4%BA%BA&pg=3"
+      },
+      "expected": {
+        "url": "https://s.example.com/api",
+        "method": "POST",
+        "body": "kw=%E5%87%A1%E4%BA%BA&pg=3"
+      }
+    },
+    {
+      "id": "url-comma-preserved",
+      "passed": true,
+      "category": "compatible",
+      "actual": {
+        "url": "https://s.example.com/a,b",
+        "method": "HEAD",
+        "headers": {
+          "X-Test": "one"
+        }
+      },
+      "expected": {
+        "url": "https://s.example.com/a,b",
+        "method": "HEAD",
+        "headers": {
+          "X-Test": "one"
+        }
+      }
+    },
+    {
+      "id": "json-name-fallback",
+      "passed": true,
+      "category": "compatible",
+      "actual": "书名",
+      "expected": "书名"
+    },
+    {
+      "id": "json-template-in-js",
+      "passed": true,
+      "category": "compatible",
+      "actual": "盗墓【1】",
+      "expected": "盗墓【1】"
+    },
+    {
+      "id": "regex-empty-match",
+      "passed": true,
+      "category": "legal_empty",
+      "actual": "",
+      "expected": ""
+    },
+    {
+      "id": "regex-groups",
+      "passed": true,
+      "category": "compatible",
+      "actual": "123-abc",
+      "expected": "123-abc"
+    },
+    {
+      "id": "jsoup-unquoted-colon",
+      "passed": true,
+      "category": "compatible",
+      "actual": "字段值",
+      "expected": "字段值"
+    },
+    {
+      "id": "jsoup-sibling-index",
+      "passed": true,
+      "category": "compatible",
+      "actual": "one\ntwo",
+      "expected": "one\ntwo"
+    },
+    {
+      "id": "jsonpath-length",
+      "passed": true,
+      "category": "compatible",
+      "actual": "3",
+      "expected": "3"
+    },
+    {
+      "id": "jsonpath-filter",
+      "passed": true,
+      "category": "compatible",
+      "actual": [
+        "2",
+        "3"
+      ],
+      "expected": [
+        "2",
+        "3"
+      ]
+    },
+    {
+      "id": "jsonpath-legal-empty",
+      "passed": true,
+      "category": "legal_empty",
+      "actual": [],
+      "expected": []
+    }
+  ]
+}

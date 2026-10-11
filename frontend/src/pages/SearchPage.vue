@@ -200,11 +200,27 @@ async function doSearch() {
     submittedRoute = router.resolve(location).fullPath;
     await router.replace(location);
     if (!isCurrent()) return;
-    const r = await api.searchBooks(keyword, 1, scope, currentController.signal);
-    if (!isCurrent()) return;
-    results.value = r.items;
-    errors.value = r.errors;
-    if (r.sourceCount !== undefined) searchedScope.value = `本次请求 ${r.sourceCount} / ${r.totalSources ?? r.sourceCount} 个书源${r.totalSources && r.totalSources > r.sourceCount ? `（单次最多 ${r.sourceLimit} 个，可勾选指定来源）` : ''}`;
+    const groups = new Map<number, { items: BookResult[]; errors: typeof errors.value }>();
+    let metadata = { sourceCount: 0, totalSources: 0, sourceLimit: 60 };
+    await api.searchBooksStream(keyword, 1, scope, currentController.signal, ({ event, data }) => {
+      if (!isCurrent()) return;
+      if (event === "start") {
+        metadata = data;
+        searchedScope.value = `已完成 0 / ${metadata.sourceCount} 个书源`;
+      }
+      if (event === "source") {
+        groups.set(data.index, data);
+        const ordered = [...groups.entries()].sort(([a], [b]) => a - b).map(([, value]) => value);
+        results.value = ordered.flatMap((value) => value.items).slice(0, 200);
+        errors.value = ordered.flatMap((value) => value.errors);
+        searchedScope.value = `已完成 ${data.completed} / ${metadata.sourceCount} 个书源`;
+      }
+      if (event === "done") {
+        results.value = data.items;
+        errors.value = data.errors;
+        searchedScope.value = `本次请求 ${data.sourceCount} / ${data.totalSources} 个书源${data.totalSources > data.sourceCount ? `（单次最多 ${data.sourceLimit} 个，可勾选指定来源）` : ""}`;
+      }
+    });
   } catch (e) {
     if (isCurrent()) searchError.value = errMsg(e);
   } finally {
@@ -298,7 +314,7 @@ function onSearchEnter(event: KeyboardEvent) {
       <MiuixButton v-if="!scopeUnavailable" @click="doSearch">重试</MiuixButton>
     </div>
 
-    <SourceFailures v-if="errors.length && !searching" :errors="errors" />
+    <SourceFailures v-if="errors.length" :errors="errors" />
 
     <div class="cover-grid">
       <article v-for="group in resultGroups" :key="JSON.stringify([group[0].name, group[0].author || ''])" class="result-group">

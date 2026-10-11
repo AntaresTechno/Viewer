@@ -8,6 +8,7 @@ Run:  backend\\.venv\\Scripts\\python.exe -m pytest backend/tests -q
 from __future__ import annotations
 
 import json
+import os
 import socket
 import sys
 from pathlib import Path
@@ -73,8 +74,9 @@ def _signer_ok() -> bool:
         return False
 
 
-NET_OK = _net_ok()
-SIGNER_OK = _signer_ok()
+LIVE_SOURCES = os.getenv("VIEWER_TEST_LIVE_SOURCES") == "1"
+NET_OK = LIVE_SOURCES and _net_ok()
+SIGNER_OK = NET_OK and _signer_ok()
 requires_net = pytest.mark.skipif(
     not NET_OK, reason="番茄 API 不可达（离线环境跳过）"
 )

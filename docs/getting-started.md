@@ -2,122 +2,82 @@
 
 ## 环境要求
 
-- Python 3.12。
-- Node.js 与 npm，用于安装和构建前端。
-- Windows 一键脚本还需要 `uv` 位于 `PATH`。
-- 可写的 `backend/data` 目录；默认 SQLite 数据库保存在这里。
+- uv 位于 PATH；启动入口使用 Python 3.12，缺失时由 uv 下载。
+- Node.js >=22（本轮验证 24.18.0）与 **pnpm 11.24.0**。
+- 可写的 backend/data、.cache 和 .pnpm-store；SQLite 默认保存在 backend/data/viewer.db。
+- Linux x64、Windows、macOS Intel/Apple Silicon。浏览器渲染另需 Chromium 系统运行库。
 
-## Windows 一键启动
+## 启动
 
-在仓库根目录执行：
+Windows 在仓库根目录执行：
 
 ```powershell
 .\start.bat
-```
-
-脚本会完成以下工作：
-
-1. 使用 uv 创建 `backend/.venv`。
-2. 安装 `backend/requirements.txt`。
-3. 在缺少 `frontend/dist` 时调用 `build.bat` 构建前端。
-4. 在 `0.0.0.0:8000` 启动 Uvicorn。
-5. 用默认浏览器打开 `http://127.0.0.1:8000`。
-
-开发模式会同时启动 Vite 和带自动重载的后端：
-
-```powershell
 .\start.bat dev
+.\build.bat
 ```
 
-Vite 监听 `0.0.0.0:5173`，并把 `/api` 代理到 `127.0.0.1:8000`。
-
-## macOS 与 Linux
-
-在仓库根目录执行：
+Linux / macOS：
 
 ```bash
-python3.12 -m venv backend/.venv
-source backend/.venv/bin/activate
-python -m pip install -r backend/requirements.txt
-
-cd frontend
-npm install
-npm run build
-
-cd ../backend
-python -m uvicorn app.main:app --host 0.0.0.0 --port 8000
+sh start.sh
+sh start.sh dev
+sh build.sh
 ```
 
-前端构建完成后由 FastAPI 从 `frontend/dist` 提供静态文件和单页应用回退。
+共用入口为 viewer.py，支持端口与监听地址：
+
+```bash
+uv run --no-project --python 3.12 viewer.py start --host 127.0.0.1 --port 8000
+uv run --no-project --python 3.12 viewer.py sync dev
+uv run --no-project --python 3.12 viewer.py doctor
+```
+
+生产地址 http://127.0.0.1:8000/；开发地址 http://127.0.0.1:5173/。
+开发入口同时管理 Vite 与 Uvicorn，退出时清理 Vite 子进程；自定义后端端口也会用于 Vite 代理。
+
+脚本按 requirements.lock.txt / requirements-dev.lock.txt 安装完整哈希锁定依赖；
+前端只使用 pnpm-lock.yaml，安装脚本白名单集中在 pnpm-workspace.yaml。
+依赖锁指纹改变或环境检查不完整时重新同步，失败不写入新的成功记录。
+已有开发环境在生产启动时继续保留开发依赖。生产构建在 dist/.viewer-build.json 记录指纹；
+源码、public 或构建配置变化时，启动提示重新构建，可使用 start 的 --rebuild 参数。
 
 ## 手动开发
 
-终端一：
+先在仓库根目录运行 viewer.py sync dev。后端使用 backend/.venv/Scripts/python.exe
+（Windows）或 backend/.venv/bin/python（Linux/macOS），工作目录为 backend：
 
 ```bash
-cd backend
 python -m uvicorn app.main:app --host 0.0.0.0 --port 8000 --reload
 ```
 
-终端二：
+另一个终端：
 
 ```bash
 cd frontend
-npm install
-npm run dev
+pnpm install --frozen-lockfile
+pnpm run dev
 ```
 
-访问 `http://127.0.0.1:5173`。
+## 独立 Chromium
 
-## WebView 可选运行环境
+普通 HTTP 书源无需浏览器。生产浏览器渲染使用独立 Chromium；首次使用下载到
+backend/data/chromium，之后复用完整缓存。Playwright 已包含于运行锁，不需要另外安装
+requirements-webview.txt 或 Playwright 自带 Chromium。
 
-普通 HTTP 书源无需浏览器。WebView 插件与主线浏览器功能共用独立 Chromium：首次使用时自动下载到 `backend/data/chromium`，已有缓存会直接复用。也可通过 `VIEWER_BROWSER_EXECUTABLE_PATH` 指定已安装的 Chromium 可执行文件。
+- VIEWER_BROWSER_EXECUTABLE_PATH：显式可执行文件，优先于自动下载。
+- VIEWER_BROWSER_DOWNLOAD_BASE_URL：保持官方快照目录结构的镜像。
+- VIEWER_BROWSER_REVISION：可选数字构建编号；只复用或下载指定版本，缺失报错，绝不换版本。
+- Linux 需系统库；可用 python -m playwright install-deps chromium 安装。
+- 无桌面环境的服务器使用 VIEWER_BROWSER_LOGIN_HEADLESS=true。
 
-主依赖已包含 Playwright。精简环境如未安装该依赖，可在仓库根目录执行：
+doctor 只读检查工具、端口、目录访问权限、Chromium 平台/路径/版本，
+Linux 有浏览器时还运行 ldd 检查动态库；不会下载浏览器或访问数据库。
 
-```powershell
-uv pip install --python backend/.venv/Scripts/python.exe -r backend/requirements-webview.txt
-```
+## 首次登录
 
-macOS / Linux 使用已激活的后端 Python 环境：
+空数据库会创建默认管理员 admin / view123456，首次登录后修改密码。
+可在首次启动前通过 backend/.env 设置 VIEWER_FIRST_ADMIN_USERNAME 和
+VIEWER_FIRST_ADMIN_PASSWORD；这些变量不会覆盖已有账号。
 
-```bash
-python -m pip install -r backend/requirements-webview.txt
-# Linux 如缺少系统库：python -m playwright install-deps chromium
-```
-
-安装后重启后端，在管理 → 插件 → WebView 打开插件界面并检查 Chromium。自动下载失败时，可配置下载镜像（见配置说明）或显式指定浏览器路径。普通 HTTP 来源仍可使用。
-
-## 首次启动
-
-数据库初始化会自动创建表、系统权限组和第一个管理员。代码中的默认值为：
-
-```text
-用户名：admin
-密码：view123456
-```
-
-首次登录后应立即修改密码。若要在空数据库创建不同的管理员，请在第一次启动前设置：
-
-```dotenv
-VIEWER_FIRST_ADMIN_USERNAME=owner
-VIEWER_FIRST_ADMIN_PASSWORD=使用一个足够长的随机密码
-```
-
-这些变量只影响“数据库中尚无任何用户”的初始化过程，不会覆盖现有账号。
-
-## 基本验收
-
-启动后检查：
-
-```bash
-curl http://127.0.0.1:8000/api/health
-```
-
-响应应包含 `status: "ok"` 和组件启用状态。随后打开：
-
-- `/`：Viewer 前端。
-- `/docs`：FastAPI 交互式接口文档。
-- `/api/health`：无需登录的健康检查。
-
-如果生产入口只显示接口错误或旧页面，先重新运行前端构建并重启后端。
+配置说明见 [配置参考](configuration.md)，验证与诊断见 [运维](operations.md)。

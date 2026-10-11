@@ -120,3 +120,20 @@ curl -X POST http://127.0.0.1:8000/api/protocol-bridge/resolve \
 ```
 
 协议解析只返回待确认动作。真正导入时还会在执行端点重新验证来源地址，并根据内容动态检查权限：普通书源需要 `books.sources.manage`，普通订阅源需要 `rss.manage`，漫画、音频和视频源需要 `media.sources.manage`。混合文件需要同时拥有其中实际涉及的权限。
+
+
+## 渐进搜索
+
+`POST /api/books/search/stream` 使用与 `/api/books/search` 相同的 JSON 请求体：`key`、`page`、可选 `source_ids`。两者均要求 `books.search` 权限和 Bearer Token；人工验证沿用 `X-Viewer-Interaction` 登记。浏览器通过带认证头的 `fetch` 读取 SSE。
+
+| 事件 | JSON 数据 |
+| --- | --- |
+| `start` | `sourceCount`、`totalSources`、`sourceLimit` |
+| `source` | `index`（从 0 开始的原来源序号）、`completed`、`items`、`errors` |
+| `done` | 与一次性接口相同的完整 `items`、`errors` 和开始元数据 |
+
+每次最多选择 60 个启用源，按来源配置顺序执行和聚合。单请求默认 6 并发，进程默认 12 并发，等待来源按请求轮询。单源普通预算 25 秒，人工验证暂停预算计时。`source` 按完成顺序到达，客户端按 `index` 排序；`done` 按原来源顺序截取最多 200 条，不能按事件到达顺序永久截断。
+
+服务每 15 秒发送 `: heartbeat` 注释，响应设置 `Cache-Control: no-store` 和 `X-Accel-Buffering: no`。反向代理也应关闭该路径的响应缓冲，并允许长连接。断开连接或重复搜索会取消排队和后续请求；已经执行的同步线程退出前继续占用并发名额。正文、图片的共享抓取有独立生命周期，单个等待者取消不会取消其他等待者。
+
+客户端必须收到 `done` 才认定搜索完成。断流保留已显示的结果并提供手动重试；离页或重新搜索取消旧请求，迟到事件不会更新当前状态。

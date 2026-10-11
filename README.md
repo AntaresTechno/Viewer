@@ -87,6 +87,7 @@ viewer/
 - [书源、订阅源与规则引擎](docs/sources-and-engines.md)
 - [API、认证与权限](docs/api-and-permissions.md)
 - [构建、测试与运维](docs/operations.md)
+- [效率与兼容性迭代交付记录](docs/efficiency-compatibility-2026-10-11.md)
 
 ## 开发验证
 
@@ -96,8 +97,8 @@ cd backend
 .\.venv\Scripts\python.exe scripts\pytest_isolated.py -q
 
 cd ..\frontend
-npm test
-npm run build
+pnpm run test
+pnpm run build
 ```
 
 ## 参考项目与设计资料
@@ -110,7 +111,7 @@ Viewer 与上述项目不存在隶属或官方合作关系。引用或适配的�
 
 ## 第三方依赖
 
-以下仅列出项目清单中的直接依赖；传递依赖及实际解析版本以 `frontend/package-lock.json`、`frontend/pnpm-lock.yaml` 和安装环境为准。
+以下仅列出项目清单中的直接依赖；传递依赖及实际解析版本以 `frontend/pnpm-lock.yaml`、`backend/requirements.lock.txt` 和 `backend/requirements-dev.lock.txt` 为准。
 
 ### 前端运行时
 

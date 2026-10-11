@@ -1,5 +1,6 @@
 /** Typed API client for the Viewer backend. */
 import axios from "axios";
+import { readSSE } from "@/utils/sse";
 import { applyCapabilities } from "@/services/pluginAvailability";
 import { readStorage, writeStorage } from "@/utils/storage";
 import { interactionClient, interactionEnabled, beginRuleRequest, endRuleRequest } from "@/services/ruleInteraction";
@@ -596,15 +597,27 @@ http.interceptors.response.use(
   (r) => { endRuleRequest(r.config); return r; },
   (err) => {
     endRuleRequest(err?.config);
-    if (err?.response?.status === 401 && !["/login", "/register"].includes(location.pathname)) {
-      writeStorage("viewer_token", null);
-      writeStorage("viewer_user", null);
-      const next = location.pathname + location.search + location.hash;
-      location.href = `/login?next=${encodeURIComponent(next)}`;
-    }
+    if (err?.response?.status === 401) handleUnauthorized();
     return Promise.reject(err);
   },
 );
+
+function handleUnauthorized() {
+  if (["/login", "/register"].includes(location.pathname)) return;
+  writeStorage("viewer_token", null);
+  writeStorage("viewer_user", null);
+  const next = location.pathname + location.search + location.hash;
+  location.href = `/login?next=${encodeURIComponent(next)}`;
+}
+
+export interface SearchMetadata { sourceCount: number; totalSources: number; sourceLimit: number }
+export interface SearchResult extends SearchMetadata {
+  items: BookResult[]; errors: { message: string; originName?: string }[];
+}
+export type SearchEvent =
+  | { event: "start"; data: SearchMetadata }
+  | { event: "source"; data: { index: number; completed: number; items: BookResult[]; errors: SearchResult["errors"] } }
+  | { event: "done"; data: SearchResult };
 
 export function errMsg(e: unknown): string {
   const anyErr = e as { response?: { data?: { detail?: unknown } } };
@@ -614,6 +627,7 @@ export function errMsg(e: unknown): string {
     const first = d[0] as { msg?: string };
     return first?.msg ?? "请求失败";
   }
+  if (e instanceof Error && e.message) return e.message;
   return "网络错误";
 }
 
@@ -1044,6 +1058,35 @@ export const api = {
       source_ids: sourceIds,
     }, { signal });
     return r.data;
+  },
+  searchBooksStream: async (
+    key: string, page: number, sourceIds: number[] | undefined,
+    signal: AbortSignal, receive: (event: SearchEvent) => void,
+  ) => {
+    const request = {};
+    const token = readStorage("viewer_token");
+    const headers: Record<string, string> = { "Content-Type": "application/json", Accept: "text/event-stream" };
+    if (token) headers.Authorization = `Bearer ${token}`;
+    if (token && interactionEnabled) {
+      headers["X-Viewer-Interaction"] = interactionClient;
+      beginRuleRequest(request);
+    }
+    try {
+      const response = await fetch("/api/books/search/stream", {
+        method: "POST", headers, signal,
+        body: JSON.stringify({ key, page, source_ids: sourceIds }),
+      });
+      if (response.status === 401) handleUnauthorized();
+      if (!response.ok) {
+        const data = await response.json().catch(() => ({}));
+        throw new Error(typeof data.detail === "string" ? data.detail : `搜索失败（HTTP ${response.status}）`);
+      }
+      await readSSE(response, (event, data) => {
+        if (["start", "source", "done"].includes(event)) receive({ event, data } as SearchEvent);
+      });
+    } finally {
+      endRuleRequest(request);
+    }
   },
   bookInfo: async (
     sourceUrl: string,

@@ -1,0 +1,99 @@
+name: Viewer validation
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  platform:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-latest, ubuntu-latest, macos-15-intel, macos-15]
+    runs-on: ${{ matrix.os }}
+    env:
+      BACKEND_PY: ${{ runner.os == 'Windows' && 'backend/.venv/Scripts/python.exe' || 'backend/.venv/bin/python' }}
+      VIEWER_TEST_WEBVIEW: '1'
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v6
+        with:
+          version: 0.12.7
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 11.24.0
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+      - run: uv run --no-project --python 3.12 viewer.py sync dev
+      - name: Install Chromium system libraries
+        if: runner.os == 'Linux'
+        run: '"$BACKEND_PY" -m playwright install-deps chromium'
+      - name: Cache standalone Chromium for integration tests
+        env:
+          PYTHONPATH: backend
+        run: '"$BACKEND_PY" -c "from app.services.chromium_runtime import chromium_path; print(''VIEWER_TEST_BROWSER_PATH='' + chromium_path())" >> "$GITHUB_ENV"'
+      - run: '"$BACKEND_PY" backend/scripts/pytest_isolated.py backend/tests -q --junitxml=backend/.tmp/platform-results.xml'
+      - run: '"$BACKEND_PY" backend/scripts/replay_compatibility.py --output backend/.tmp/compatibility-replay.json'
+      - run: pnpm --dir frontend run test
+      - run: uv run --no-project --python 3.12 viewer.py build
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: validation-${{ matrix.os }}
+          path: |
+            backend/.tmp/*results.xml
+            backend/.tmp/compatibility-replay.json
+  browser:
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - browser: chromium
+            install: chromium
+            device: ''
+          - browser: firefox
+            install: firefox
+            device: ''
+          - browser: webkit
+            install: webkit
+            device: ''
+          - browser: chrome
+            install: chrome
+            device: ''
+          - browser: msedge
+            install: msedge
+            device: ''
+          - browser: chromium
+            install: chromium
+            device: Pixel 5
+          - browser: webkit
+            install: webkit
+            device: iPhone 13
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v6
+        with:
+          version: 0.12.7
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 11.24.0
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+      - run: uv run --no-project --python 3.12 viewer.py sync dev
+      - run: backend/.venv/bin/python -m playwright install --with-deps ${{ matrix.install }}
+      - run: backend/.venv/bin/python frontend/tests/run_browser_regressions.py --browser ${{ matrix.browser }}
+        if: matrix.device == ''
+      - run: backend/.venv/bin/python frontend/tests/run_browser_regressions.py --browser ${{ matrix.browser }} --device "${{ matrix.device }}"
+        if: matrix.device != ''
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: browser-${{ matrix.browser }}-${{ matrix.device || 'desktop' }}
+          path: frontend/.tmp-ui-regressions

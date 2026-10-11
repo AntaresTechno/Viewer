@@ -40,6 +40,7 @@ VIEWER_JS_AJAX_TIMEOUT=45
 | `VIEWER_BROWSER_EXECUTABLE_PATH` | 空 | 指定已有浏览器程序；设置后跳过自动下载 |
 | `VIEWER_BROWSER_DOWNLOAD_BASE_URL` | `https://storage.googleapis.com/chromium-browser-snapshots` | 官方 Chromium 构建源；可替换为具有相同目录结构的镜像 |
 | `VIEWER_BROWSER_DOWNLOAD_TIMEOUT` | `600` | 首次下载超时，单位秒 |
+| `VIEWER_BROWSER_REVISION` | 空 | 可选指定数字构建编号；缺失时报错，不回退其他缓存版本 |
 | `VIEWER_BROWSER_LOGIN_HEADLESS` | `false` | 登录浏览器是否无窗口运行；仍可操作页面内浏览器画面 |
 | `VIEWER_BROWSER_SESSION_MINUTES` | `15` | 登录会话有效期，单位分钟 |
 | `VIEWER_BROWSER_RENDER_TIMEOUT` | `30` | 规则 WebView 页面渲染超时，单位秒 |
@@ -57,7 +58,8 @@ VIEWER_JS_AJAX_TIMEOUT=45
 | `VIEWER_CONTENT_PAGE_LIMIT` | `30` | 正文连续翻页上限 |
 | `VIEWER_SEARCH_PER_SOURCE_LIMIT` | `20` | 每个书源的搜索结果上限 |
 | `VIEWER_PARSER_CONCURRENCY` | `4` | 解析器多页并发上限 |
-| `VIEWER_SEARCH_CONCURRENCY` | `6` | 跨书源搜索并发数 |
+| `VIEWER_SEARCH_CONCURRENCY` | `6` | 单请求跨书源搜索并发数 |
+| `VIEWER_SEARCH_GLOBAL_CONCURRENCY` | `12` | 全进程普通搜索并发上限；取消的同步线程退出前继续占用预算 |
 | `VIEWER_PREFETCH_CONCURRENCY` | `3` | 阅读器正文预取并发数 |
 | `VIEWER_LIBRARY_DOWNLOAD_CONCURRENCY` | `4` | 整书下载章节并发数 |
 | `VIEWER_REPLACE_REGEX_TIMEOUT` | `5` | 单条净化正则超时，单位秒 |

@@ -29,8 +29,8 @@ cd backend
 .\.venv\Scripts\python.exe -m ruff check app tests
 .\.venv\Scripts\python.exe scripts\pytest_isolated.py -q
 cd ..\frontend
-npm test
-npm run build
+pnpm run test
+pnpm run build
 ```
 
 真实书源测试保存来源对象哈希、代码指纹、执行条件与各阶段结果；区分自动检测和浏览器人工操作，不能把昨天的成功计入今天。测试库、书源状态和缓存独立存放，报告不包含认证信息或正文。

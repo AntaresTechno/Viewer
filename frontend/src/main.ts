@@ -9,6 +9,7 @@ import "./theme/design.css"; // 分层主题入口：contract / implementations 
 import "./styles/base.css"; // 共享工具类
 import "./styles/reading.css";
 import "./styles/management.css";
+import "./styles/compatibility.css";
 
 const pinia = createPinia();
 const app = createApp(App).use(pinia).use(router);

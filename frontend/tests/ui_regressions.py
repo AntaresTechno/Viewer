@@ -5,16 +5,18 @@ Run from the repository root:
 Requires a Vite server on http://127.0.0.1:5173 (UI_BASE_URL overrides it).
 """
 import asyncio
+import io
 import json
 import os
 import re
+import wave
 from pathlib import Path
-from urllib.parse import urlparse, parse_qs
+from urllib.parse import parse_qs, urlparse
 
 from playwright.async_api import async_playwright, expect
 
 ROOT = Path(__file__).resolve().parents[2]
-OUT = ROOT / "frontend/.tmp-ui-regressions"
+OUT = Path(os.environ.get("UI_OUTPUT", ROOT / "frontend/.tmp-ui-regressions"))
 USER = {"id": 999, "username": "ui-test", "display_name": "UI 测试", "is_superuser": True, "permissions": ["*"]}
 SOURCES = [{"id": i, "sourceUrl": f"https://fixture-{i}.invalid", "sourceName": f"测试书源 {i}", "enabled": True,
             "hasExplore": True, "sourceGroup": "测试", "sourceType": 0} for i in range(1, 801)]
@@ -31,12 +33,23 @@ async def main():
         candidates = sorted((ROOT / "backend/data/chromium/Win_x64").glob("*/chrome-win/chrome.exe"),
                             key=lambda p: int(p.parents[1].name))
         chrome = os.environ.get("UI_CHROMIUM_EXECUTABLE") or (str(candidates[-1]) if candidates else None)
-        browser = await pw.chromium.launch(executable_path=chrome, headless=True)
-        context = await browser.new_context(viewport={"width": 1280, "height": 800})
+        engine = os.environ.get("UI_BROWSER", "chromium")
+        channel = os.environ.get("UI_BROWSER_CHANNEL") or None
+        options = {"headless": True}
+        if engine == "chromium":
+            options.update(channel=channel, executable_path=None if channel else chrome)
+        browser = await getattr(pw, engine).launch(**options)
+        print(f"BROWSER {os.environ.get('UI_BROWSER_CHANNEL') or engine} {browser.version}; device={os.environ.get('UI_DEVICE') or 'desktop'}")
+        device = os.environ.get("UI_DEVICE")
+        context = await browser.new_context(**(pw.devices[device] if device else {"viewport": {"width": 1280, "height": 800}}))
         await context.add_init_script(f"if (!sessionStorage.getItem('ui_seeded')) {{ localStorage.setItem('viewer_token', 'fixture'); localStorage.setItem('viewer_user', {json.dumps(json.dumps(USER))}); sessionStorage.setItem('ui_seeded', '1'); }}")
         requests, errors = [], []
         failures = {"search": False, "units": True, "library": False, "article": True, "session": False, "book": False}
         webview = {"opened": 0, "closed": [], "frames": {}, "reloaded": set()}
+        pcm = io.BytesIO()
+        with wave.open(pcm, "wb") as sound:
+            sound.setparams((1, 2, 8000, 0, "NONE", "not compressed"))
+            sound.writeframes(b"\0\0" * 8000 * 8)
 
         async def fixture(route):
             req = route.request
@@ -49,6 +62,12 @@ async def main():
             requests.append((path, q, body))
             data = {}
             status = 200
+            if path == "/media-test.wav":
+                if os.environ.get("UI_STREAM_FIXTURE"):
+                    await route.continue_()
+                    return
+                await route.fulfill(status=200, content_type="audio/wav", body=pcm.getvalue())
+                return
             if path == "/auth/me":
                 if failures["session"] and req.headers.get("authorization") == "Bearer fixture":
                     status, data = 401, {"detail": "会话已过期"}
@@ -59,13 +78,18 @@ async def main():
                 data = {"token": "renewed", "user": USER}
             elif path == "/books/sources":
                 data = {"items": SOURCES, "groups": ["测试"]}
-            elif path == "/books/search":
+            elif path == "/books/search/stream":
                 key = body["key"]
                 await asyncio.sleep(.7 if key == "旧搜索" else .06)
-                if failures["search"]:
+                if failures["session"] and req.headers.get("authorization") == "Bearer fixture":
+                    status, data = 401, {"detail": "会话已过期"}
+                elif failures["search"]:
                     status, data = 503, {"detail": "搜索暂时失败"}
                 else:
                     data = {"items": [{"name": key, "author": "作者", "bookUrl": key, "origin": SOURCES[0]["sourceUrl"]}], "errors": []}
+                    if os.environ.get("UI_STREAM_FIXTURE"):
+                        await route.continue_()
+                        return
             elif path == "/media/library":
                 kind = q.get("kind", ["video"])[0]
                 await asyncio.sleep(.6 if kind == "comic" else .05)
@@ -78,8 +102,14 @@ async def main():
                     status, data = 503, {"detail": "目录暂时失败"}
                 else:
                     data = {"items": [{"unitKey": "first", "index": 0, "title": "第一集"}]}
+            elif path == "/media/library/3/units/first/resolve":
+                data = {"mode": "native", "kind": "audio", "streams": [{"url": "/api/media-test.wav", "mime": "audio/wav"}]}
+            elif path == "/media/library/3/progress":
+                data = {"progress": body}
             elif path.startswith("/media/library/"):
                 data = media(int(path.split("/")[3]))
+                if path == "/media/library/3":
+                    data["mediaKind"] = "audio"
             elif path == "/books/explore/kinds":
                 data = {"items": [{"title": "分类甲", "url": "a", "type": "url"}, {"title": "分类乙", "url": "b", "type": "url"},
                                   {"title": "登录测试", "type": "button", "action": "fixture"}]}
@@ -128,7 +158,10 @@ async def main():
                 await asyncio.sleep(.5)
                 data = {"name": f"书籍 {id}", "tocUrl": f"toc-{id}"}
             elif path == "/books/chapters":
-                data = {"chapters": [], "cached": True}
+                data = {"chapters": [{"index": 0, "title": "阅读回归章节", "url": "chapter-1"}]
+                        if q.get("book_url") == ["book-3"] else [], "cached": True}
+            elif path == "/books/content":
+                data = {"content": "\n".join(["本地阅读回归正文，检查窄屏排版和滚动区域。"] * 30)}
             elif path == "/books/toc":
                 data = {"chapters": [], "cached": False}
             elif path == "/books/progress":
@@ -150,7 +183,18 @@ async def main():
                 else:
                     await asyncio.sleep(.1)
                     data = {"id": 2, "title": "文章rss-2", "content": "<p>测试正文</p>", "pubDate": "", "favorite": False, "link": "https://fixture.invalid"}
-            await route.fulfill(status=status, json=data)
+            if path == "/books/search/stream" and status == 200:
+                metadata = {"sourceCount": 1, "totalSources": 1, "sourceLimit": 60}
+                events = [("start", metadata), ("source", {"index": 0, "completed": 1, **data}), ("done", {**data, **metadata})]
+                stream = "".join(f"event: {event}\ndata: {json.dumps(value, ensure_ascii=False)}\n\n" for event, value in events)
+                await route.fulfill(status=200, content_type="text/event-stream", body=stream)
+            else:
+                await route.fulfill(status=status, json=data, headers={
+                    "Access-Control-Allow-Origin": f"{url.scheme}://{url.netloc}",
+                    "Access-Control-Allow-Credentials": "true",
+                    "Access-Control-Allow-Headers": "Authorization, Content-Type, X-Viewer-Interaction",
+                    "Access-Control-Allow-Methods": "GET, POST, PUT, DELETE, OPTIONS",
+                })
 
         await context.route("**/api/**", fixture)
         page = await context.new_page()
@@ -168,7 +212,7 @@ async def main():
         await field.fill("正在组字")
         await field.dispatch_event("keydown", {"key": "Enter", "code": "Enter", "isComposing": True})
         await asyncio.sleep(.1)
-        assert not [req for req in requests if req[0] == "/books/search"]
+        assert not [req for req in requests if req[0] == "/books/search/stream"]
         await field.fill("旧搜索")
         await field.press("Enter")
         await field.press("Enter")
@@ -176,7 +220,7 @@ async def main():
         await field.fill("新搜索")
         await field.press("Enter")
         await expect(page.locator(".ctile-name")).to_have_text("新搜索")
-        assert len([req for req in requests if req[0] == "/books/search" and req[2]["key"] == "旧搜索"]) == 1
+        assert len([req for req in requests if req[0] == "/books/search/stream" and req[2]["key"] == "旧搜索"]) == 1
         await asyncio.sleep(.8)
         await expect(page.locator(".ctile-name")).to_have_text("新搜索")
         failures["search"] = True
@@ -190,6 +234,18 @@ async def main():
         await expect(page.locator(".ctile-name")).to_have_text("失败搜索")
         await page.screenshot(path=str(OUT / "search-mobile.png"), full_page=True)
         print("PASS search race, failure, retry and mobile overflow")
+        if os.environ.get("UI_STREAM_FIXTURE"):
+            await field.fill("渐进搜索")
+            await field.press("Enter")
+            await expect(page.locator(".ctile-name")).to_have_text("渐进搜索")
+            await expect(page.get_by_text("已完成 1 / 2 个书源", exact=True)).to_be_visible()
+            await expect(page.get_by_role("button", name="取消", exact=True)).to_be_visible()
+            await expect(page.get_by_role("button", name="取消", exact=True)).to_have_count(0)
+            await field.fill("断流搜索")
+            await field.press("Enter")
+            await expect(page.get_by_text("搜索连接已中断，已收到的结果已保留，请重新搜索", exact=True)).to_be_visible()
+            await expect(page.locator(".ctile-name")).to_have_text("断流搜索")
+            print("PASS real incremental fetch stream and partial results after disconnect")
         await page.set_viewport_size({"width": 1280, "height": 800})
         await page.goto(base + "/media/comic?sort=viewed")
         await expect(page.get_by_role("button", name="最后阅读", exact=True)).to_have_class(re.compile("selected"))
@@ -270,7 +326,9 @@ async def main():
         await expect(webdialog.get_by_role("status")).to_be_visible()
         await page.keyboard.press("Escape")
         await expect(webdialog).to_have_count(0)
-        await asyncio.sleep(.6)
+        deadline = asyncio.get_running_loop().time() + 5
+        while webview["closed"] != ["1", "2"] and asyncio.get_running_loop().time() < deadline:
+            await asyncio.sleep(.05)
         assert webview["opened"] == 2 and webview["closed"] == ["1", "2"], webview
         await page.get_by_role("button", name="关闭", exact=True).click()
         print("PASS WebView mobile layout, stale frame after reload, save and cancelled opening cleanup")
@@ -305,8 +363,27 @@ async def main():
         await page.get_by_role("button", name="订阅 3", exact=False).click()
         await expect(page.get_by_role("link", name="在新窗口打开 ↗")).to_have_attribute("href", "https://fixture.invalid")
         print("PASS RSS source race and read state after content failure")
+        await navigate("/reader?id=3")
+        await expect(page.locator(".reader-page .para").first).to_be_visible()
+        for width in (390, 320):
+            await page.set_viewport_size({"width": width, "height": 844})
+            assert await page.evaluate("document.documentElement.scrollWidth <= innerWidth")
+            assert await page.locator(".reader-page").evaluate("el => Math.abs(el.getBoundingClientRect().height - innerHeight) < 2")
+        await page.screenshot(path=str(OUT / "novel-reader-mobile.png"), full_page=True)
+        print("PASS novel reader viewport height and narrow layout")
+        await navigate("/media/play/3")
+        audio = page.locator("audio")
+        await expect(audio).to_be_visible()
+        await page.wait_for_function("document.querySelector('audio')?.readyState >= 2")
+        await page.get_by_role("button", name="第一集", exact=True).click()
+        await audio.evaluate("el => el.play()")
+        await page.wait_for_function("document.querySelector('audio')?.currentTime > .1")
+        await audio.evaluate("el => { el.pause(); el.currentTime = 2; }")
+        await page.wait_for_function("Math.abs((document.querySelector('audio')?.currentTime ?? 0) - 2) < .1 && document.querySelector('audio')?.paused")
+        assert await page.evaluate("document.documentElement.scrollWidth <= innerWidth")
+        print("PASS native PCM audio decoding, playback, pause and seek")
         failures["session"] = True
-        await page.goto(base + "/search?q=回到此页")
+        await navigate("/search?q=回到此页")
         await expect(page).to_have_url(re.compile(r"/login\?next="))
         await page.locator("input").first.fill(" ui-test ")
         password = page.locator("input[type=password]")

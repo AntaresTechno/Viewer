@@ -35,6 +35,7 @@ class Settings(BaseSettings):
     browser_executable_path: str = ""
     browser_download_base_url: str = "https://storage.googleapis.com/chromium-browser-snapshots"
     browser_download_timeout: float = 600.0
+    browser_revision: str = Field(default="", pattern=r"^([0-9]+)?$")
     browser_login_headless: bool = False
     browser_session_minutes: int = 15
     browser_render_timeout: float = 30.0
@@ -57,7 +58,8 @@ class Settings(BaseSettings):
 
     # ---- 并发控制（"可调线程"） ----
     parser_concurrency: int = 4        # 解析器目录/正文多页并行的最大并发请求数
-    search_concurrency: int = 6        # 跨源搜索同时请求的书源数
+    search_concurrency: int = Field(default=6, ge=1)
+    search_global_concurrency: int = Field(default=12, ge=1)
     prefetch_concurrency: int = 3      # 阅读器内容预取的最大并发请求数
     library_download_concurrency: int = 4  # 整本预下载的最大并发章节数
 

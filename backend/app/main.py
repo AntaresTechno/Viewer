@@ -27,6 +27,11 @@ log = logging.getLogger(__name__)
 @asynccontextmanager
 async def lifespan(app: FastAPI):
     await init_db()
+    from .services import background
+    from .services.toc_queue import toc_queue
+
+    background.start()
+    await toc_queue.recover()
     # 每日自动刷新（书架目录更新检查 + WebDAV 自动备份）
     from .services import daily_refresh
 
@@ -35,17 +40,31 @@ async def lifespan(app: FastAPI):
         yield
     finally:
         await daily_refresh.stop()
+        await background.shutdown()
         from .plugins.registry import shutdown_component
         from .services.source_browser import source_browser
         from .services.toc_queue import toc_queue
 
         await toc_queue.shutdown()
+        from .services.rule_work import drain_all
+
+        await drain_all()
         for info in reversed(app.state.components):
             try:
                 await shutdown_component(info)
             except Exception:
                 log.exception("Component shutdown failed: %s", info.name)
         await source_browser.shutdown()
+        from .core.db import db
+        from .legado_rule.net import close_clients
+        from .services.image_cache import close_clients as close_image_clients
+
+        await close_image_clients()
+        await close_clients()
+        if db.engine is not None:
+            await db.engine.dispose()
+            db.engine = None
+            db.session_factory = None
 
 
 FRONTEND_DIST = Path(__file__).resolve().parents[2] / "frontend" / "dist"

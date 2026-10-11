@@ -261,6 +261,7 @@ async def process_chapter(
         return text, True
 
     # ---- 缓存未命中：获取内容 ----
+    await db.commit()  # Network work does not hold a database transaction.
     try:
         raw = await fetch_raw() if fetch_raw else ""
     except Exception:  # noqa: BLE001 - 断网兜底：旧净化结果 / 本地书库

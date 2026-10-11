@@ -12,12 +12,13 @@ import asyncio
 import json
 from collections.abc import Iterable
 
-from sqlalchemy import delete, func, select
+from sqlalchemy import delete, func, select, tuple_
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from ..core.db import get_session_factory
 from ..models import BookChapter, BookRef, BookSourceRow, ShelfItem, TocJob, utcnow
 from ..plugins.registry import PluginContext, get_engine
+from .background import spawn
 
 # keep this many finished job rows around for status display
 _JOB_HISTORY_LIMIT = 800
@@ -34,11 +35,28 @@ class TocQueue:
         if self._worker is not None and not self._worker.done():
             if self._worker.get_loop() is loop:
                 return
-        self._worker = loop.create_task(self._run())
+        self._worker = spawn(self._run(), background=True)
 
     def enqueue(self, job_id: int) -> None:
         self.ensure_worker()
         self._q.put_nowait(job_id)
+
+    async def recover(self) -> None:
+        """A crashed process cannot resume an in-progress engine invocation."""
+        self._q = asyncio.Queue()
+        async with get_session_factory()() as session:
+            rows = (await session.execute(select(TocJob).where(
+                TocJob.status.in_(("queued", "running"))).order_by(TocJob.id))).scalars().all()
+            queued = []
+            for row in rows:
+                if row.status == "running":
+                    row.status = "error"
+                    row.error = "上次目录刷新被中断，请重新刷新目录"
+                else:
+                    queued.append(row.id)
+            await session.commit()
+        for job_id in queued:
+            self.enqueue(job_id)
 
     async def shutdown(self) -> None:
         worker, self._worker = self._worker, None
@@ -304,18 +322,22 @@ async def _prune_history(session: AsyncSession) -> None:
         select(TocJob.id).order_by(TocJob.id.desc()).offset(_JOB_HISTORY_LIMIT).limit(1)
     )
     if threshold is not None:
-        await session.execute(delete(TocJob).where(TocJob.id < threshold))
+        latest = select(func.max(TocJob.id)).group_by(TocJob.source_url, TocJob.book_url)
+        await session.execute(delete(TocJob).where(
+            TocJob.id < threshold, TocJob.id.not_in(latest), TocJob.status.in_(("done", "error")),
+        ))
         await session.commit()
 
 
-async def latest_job_map(session: AsyncSession) -> dict[tuple[str, str], TocJob]:
+async def latest_job_map(session: AsyncSession, pairs: set[tuple[str, str]] | None = None) -> dict[tuple[str, str], TocJob]:
     """Newest job per (source_url, book_url), for shelf status display."""
     out: dict[tuple[str, str], TocJob] = {}
-    rows = (
-        await session.execute(
-            select(TocJob).order_by(TocJob.id.desc()).limit(_JOB_HISTORY_LIMIT)
-        )
-    ).scalars()
+    if pairs is not None and not pairs:
+        return out
+    latest = select(func.max(TocJob.id)).group_by(TocJob.source_url, TocJob.book_url)
+    if pairs is not None:
+        latest = latest.where(tuple_(TocJob.source_url, TocJob.book_url).in_(pairs))
+    rows = (await session.execute(select(TocJob).where(TocJob.id.in_(latest)))).scalars()
     for j in rows:
         key = (j.source_url, j.book_url)
         if key not in out:

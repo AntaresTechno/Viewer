@@ -1,0 +1,188 @@
+{
+  "schema": 1,
+  "baseline": "3b64860",
+  "provenance": "Frozen minimal raw inputs from existing regressions; no online responses or credentials. Upstream excerpts identify the contract for review, not Android differential execution.",
+  "upstream": {
+    "AnalyzeByJSonPath.kt": {
+      "path": "legado-with-MD3-main/app/src/main/java/io/legado/app/model/analyzeRule/AnalyzeByJSonPath.kt",
+      "sha256": "4d9e99a41586a27e21c329474702a65a2da26029a1739f22b156ac4ba1c71d59",
+      "start": 14,
+      "end": 25,
+      "excerpt": "\n        fun parse(json: Any): ReadContext {\n            return when (json) {\n                is ReadContext -> json\n                is String -> JsonPath.parse(json) //JsonPath.parse<String>(json)\n                else -> JsonPath.parse(json) //JsonPath.parse<Any>(json)\n            }\n        }\n    }\n\n    private var ctx: ReadContext = parse(json)\n"
+    },
+    "AnalyzeByJSoup.kt": {
+      "path": "legado-with-MD3-main/app/src/main/java/io/legado/app/model/analyzeRule/AnalyzeByJSoup.kt",
+      "sha256": "3116897cb5bbdb5632092ba355cce698b6ad1fa6eeca98b2fb375ff7fc33238d",
+      "start": 41,
+      "end": 68,
+      "excerpt": "     * 获取列表\n     */\n    internal fun getElements(rule: String) = getElements(element, rule)\n\n    /**\n     * 合并内容列表,得到内容\n     */\n    internal fun getString(ruleStr: String): String? {\n        if (ruleStr.isEmpty()) {\n            return null\n        }\n        val list = getStringList(ruleStr)\n        if (list.isEmpty()) {\n            return null\n        }\n        if (list.size == 1) {\n            return list.first()\n        }\n        return list.joinToString(\"\\n\")\n    }\n\n\n    /**\n     * 获取一个字符串\n     */\n    internal fun getString0(ruleStr: String) =\n        getStringList(ruleStr).let { if (it.isEmpty()) \"\" else it[0] }\n"
+    },
+    "AnalyzeRule.kt": {
+      "path": "legado-with-MD3-main/app/src/main/java/io/legado/app/model/analyzeRule/AnalyzeRule.kt",
+      "sha256": "045bdb889563aa023bfddcee872d2ac5a5bfd4b2e7486a20be4c4cf7ffe18b43",
+      "start": 480,
+      "end": 504,
+      "excerpt": "    private fun replaceRegex(result: String, rule: SourceRule): String {\n        if (rule.replaceRegex.isEmpty()) return result\n        val replaceRegex = rule.replaceRegex\n        val replacement = rule.replacement\n        val regex = compileRegexCache(replaceRegex)\n        if (rule.replaceFirst) {\n            /* ##match##replace### 获取第一个匹配到的结果并进行替换 */\n            if (regex != null) kotlin.runCatching {\n                val match = regex.find(result)\n                return if (match != null) {\n                    match.value.replaceFirst(regex, replacement)\n                } else {\n                    \"\"\n                }\n            }\n            return replacement\n        } else {\n            /* ##match##replace 替换*/\n            if (regex != null) kotlin.runCatching {\n                return result.replace(regex, replacement)\n            }\n            return result.replace(replaceRegex, replacement)\n        }\n    }\n"
+    },
+    "AnalyzeUrl.kt": {
+      "path": "legado-with-MD3-main/app/src/main/java/io/legado/app/model/analyzeRule/AnalyzeUrl.kt",
+      "sha256": "cbaa9949d38ab62840944c466f459425ebef953cbc82efb68d365c3b1b29779a",
+      "start": 219,
+      "end": 265,
+      "excerpt": "        val urlMatch = paramPattern.find(ruleUrl)\n        val urlNoOption =\n            if (urlMatch != null) ruleUrl.substring(0, urlMatch.range.first) else ruleUrl\n        url = NetworkUtils.getAbsoluteURL(baseUrl, urlNoOption)\n        NetworkUtils.getBaseUrl(url)?.let {\n            baseUrl = it\n        }\n        if (urlMatch != null) {\n            val urlOptionStr = ruleUrl.substring(urlMatch.range.last + 1)\n            var urlOption = GSONStrict.fromJsonObject<UrlOption>(urlOptionStr).getOrNull()\n            if (urlOption == null) {\n                urlOption = GSON.fromJsonObject<UrlOption>(urlOptionStr).getOrNull()\n                if (urlOption != null) {\n                    log(\"链接参数 JSON 格式不规范，请改为规范格式\")\n                }\n            }\n            urlOption?.let { option ->\n                option.getMethod()?.let {\n                    method = when (it.uppercase()) {\n                        \"POST\" -> RequestMethod.POST\n                        \"HEAD\" -> RequestMethod.HEAD\n                        else -> RequestMethod.GET\n                    }\n                }\n                option.getHeaderMap()?.forEach { entry ->\n                    headerMap[entry.key.toString()] = entry.value.toString()\n                }\n                option.getBody()?.let {\n                    body = it\n                }\n                type = option.getType()\n                charset = option.getCharset()\n                retry = option.getRetry()\n                useWebView = option.useWebView()\n                webJs = option.getWebJs()\n                bodyJs = option.getBodyJs()\n                dnsIp = option.getDnsIp()\n                option.getJs()?.let { jsStr ->\n                    evalJS(jsStr, url)?.toString()?.let {\n                        url = it\n                    }\n                }\n                serverID = option.getServerID()\n                webViewDelayTime = max(0, option.getWebViewDelayTime() ?: 0)\n            }\n        }\n        urlNoQuery = url"
+    }
+  },
+  "cases": [
+    {
+      "id": "url-post-options",
+      "kind": "url",
+      "origin": "tests/test_rule_engine.py::TestAnalyzeUrl.test_post_options",
+      "upstream": "AnalyzeUrl.kt",
+      "source": {
+        "enabledCookieJar": false
+      },
+      "rule": "https://s.example.com/api,{\"method\":\"POST\",\"body\":\"kw={{key}}&pg={{page}}\"}",
+      "key": "凡人",
+      "page": 3,
+      "response": "",
+      "expected": {
+        "url": "https://s.example.com/api",
+        "method": "POST",
+        "body": "kw=%E5%87%A1%E4%BA%BA&pg=3"
+      },
+      "confirmed_contract": false,
+      "payload_sha256": "62588cc35fdbf2c329e7fe158fe1cfbdeddd30053e5a0625b2f9ef2079206682"
+    },
+    {
+      "id": "url-comma-preserved",
+      "kind": "url",
+      "origin": "URL option delimiter contract",
+      "upstream": "AnalyzeUrl.kt",
+      "source": {
+        "enabledCookieJar": false
+      },
+      "rule": "https://s.example.com/a,b,{\"method\":\"HEAD\",\"headers\":{\"X-Test\":\"one\"}}",
+      "response": "",
+      "expected": {
+        "url": "https://s.example.com/a,b",
+        "method": "HEAD",
+        "headers": {
+          "X-Test": "one"
+        }
+      },
+      "confirmed_contract": false,
+      "payload_sha256": "7a02150cc3b2d7fae65df05e77455dc69b67d97d279de86dc1031ebe32ffe850"
+    },
+    {
+      "id": "json-name-fallback",
+      "kind": "string",
+      "origin": "tests/test_js_template_resolution.py",
+      "upstream": "AnalyzeRule.kt",
+      "source": {},
+      "response": "{\"title\":\"书名\",\"gender\":1}",
+      "rule": "$.book_name||$.title",
+      "expected": "书名",
+      "confirmed_contract": false,
+      "payload_sha256": "ff88e05a267e506ccd823a934621071900984ff44f536a12d12c0b10011490d4"
+    },
+    {
+      "id": "json-template-in-js",
+      "kind": "string",
+      "origin": "tests/test_js_template_resolution.py::test_resolve_js_template_in_get_string",
+      "upstream": "AnalyzeRule.kt",
+      "source": {},
+      "response": "{\"book_name\":\"盗墓\",\"gender\":1}",
+      "rule": "$.book_name@js:result ? result + '【' + String({{$.gender}}) + '】' : '';",
+      "expected": "盗墓【1】",
+      "confirmed_contract": false,
+      "payload_sha256": "f873025014811a6b05f765accad61809f1dc90e80d8450c8a9db211f62073d5b"
+    },
+    {
+      "id": "regex-empty-match",
+      "kind": "string",
+      "origin": "tests/test_rule_dialects.py::test_replace_first_no_match_returns_empty",
+      "upstream": "AnalyzeRule.kt",
+      "source": {},
+      "response": "abc123",
+      "rule": "##(x)+##$1##1",
+      "expected": "",
+      "confirmed_contract": true,
+      "payload_sha256": "2c2863cc20aeb6ad403820d1bbd62aea2879ce7467b0bb418684e4721329e3b8"
+    },
+    {
+      "id": "regex-groups",
+      "kind": "string",
+      "origin": "tests/test_rule_dialects.py::test_replace_regex_java_group_order",
+      "upstream": "AnalyzeRule.kt",
+      "source": {},
+      "response": "abc123",
+      "rule": "##([a-z]+)([0-9]+)##$2-$1",
+      "expected": "123-abc",
+      "confirmed_contract": true,
+      "payload_sha256": "ccb69f0d5e08ecded06ea76309639afd1232574ca08269868baf94234d04174f"
+    },
+    {
+      "id": "jsoup-unquoted-colon",
+      "kind": "string",
+      "origin": "tests/test_rule_engine.py::TestJSoup.test_unquoted_jsoup_meta_attribute_value",
+      "upstream": "AnalyzeByJSoup.kt",
+      "source": {},
+      "response": "<meta property=\"og:novel:category\" content=\"字段值\">",
+      "rule": "meta[property=og:novel:category]@content",
+      "expected": "字段值",
+      "confirmed_contract": false,
+      "payload_sha256": "2237461d759291e6faa544ddbe8a22db885d914aa0ed1b1f99261f4b46d72613"
+    },
+    {
+      "id": "jsoup-sibling-index",
+      "kind": "string",
+      "origin": "tests/test_rule_dialects.py::test_css_lt_gt_pseudo",
+      "upstream": "AnalyzeByJSoup.kt",
+      "source": {},
+      "response": "<ul><li>one</li><li>two</li><li>three</li></ul>",
+      "rule": "@css:li:lt(2)@text",
+      "expected": "one\ntwo",
+      "confirmed_contract": false,
+      "payload_sha256": "29ff6e03916f2cbcba43370a4e0f841f5f9a9bf4dcd8d739a4cc5a22ae7197fa"
+    },
+    {
+      "id": "jsonpath-length",
+      "kind": "string",
+      "origin": "tests/test_rule_dialects.py::test_jsonpath_length_function",
+      "upstream": "AnalyzeByJSonPath.kt",
+      "source": {},
+      "response": "{\"data\":{\"list\":[1,2,3]}}",
+      "rule": "$.data.list.length()",
+      "expected": "3",
+      "confirmed_contract": false,
+      "payload_sha256": "3d90c4259efa61d32ea94ace1516374094533c1abb1c3149530eca690281e3ee"
+    },
+    {
+      "id": "jsonpath-filter",
+      "kind": "list",
+      "origin": "tests/test_rule_dialects.py::test_jsonpath_filter_expressions",
+      "upstream": "AnalyzeByJSonPath.kt",
+      "source": {},
+      "response": "{\"items\":[{\"v\":1},{\"v\":2},{\"v\":3}]}",
+      "rule": "$.items[?(@.v >= 2)].v",
+      "expected": [
+        "2",
+        "3"
+      ],
+      "confirmed_contract": false,
+      "payload_sha256": "5ff6f1f30f024554de2a29159a9bd076586021ca25cc28e0dc4590550c83fa92"
+    },
+    {
+      "id": "jsonpath-legal-empty",
+      "kind": "list",
+      "origin": "JSONPath absent match contract",
+      "upstream": "AnalyzeByJSonPath.kt",
+      "source": {},
+      "response": "{\"items\":[]}",
+      "rule": "$.items[*].v",
+      "expected": [],
+      "confirmed_contract": false,
+      "payload_sha256": "c7806c48536718eb81329b0825703932b9888062ab7823c5824e5cf46194d1b3"
+    }
+  ]
+}

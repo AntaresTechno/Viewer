@@ -170,11 +170,13 @@ def start() -> None:
         await _loop(settings.daily_refresh_hour, immediate)
 
     try:
-        loop = asyncio.get_running_loop()
+        asyncio.get_running_loop()
     except RuntimeError:
         log.warning("daily_refresh.start() called without a running loop")
         return
-    _task = loop.create_task(_bootstrap())
+    from .background import spawn
+
+    _task = spawn(_bootstrap(), background=True)
 
 
 async def stop() -> None:

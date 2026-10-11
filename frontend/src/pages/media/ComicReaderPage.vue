@@ -154,7 +154,7 @@ onBeforeUnmount(() => { void reader.dispose(); cancelAnimationFrame(frame); docu
   </div>
 </template>
 <style scoped>
-.comic-reader { position:relative; height:100dvh; display:flex; flex-direction:column; overflow:hidden; }
+.comic-reader { position:relative; height:100vh; height:100dvh; display:flex; flex-direction:column; overflow:hidden; }
 .comic-bar { display:flex; align-items:center; gap:4px; padding:8px max(16px,env(safe-area-inset-right)) 8px max(16px,env(safe-area-inset-left)); padding-top:calc(8px + env(safe-area-inset-top)); border-bottom:1px solid var(--read-line); background:var(--read-panel); }
 .comic-heading { flex:1; min-width:0; display:grid; gap:3px; padding:0 12px; }
 .comic-heading strong { font-size:14px; font-weight:600; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
@@ -167,8 +167,8 @@ onBeforeUnmount(() => { void reader.dispose(); cancelAnimationFrame(frame); docu
 .comic-pages { display:flex; gap:4px; justify-content:center; width:calc(100% * var(--comic-zoom)); min-height:100%; margin:auto; }
 .comic-pages.rtl { flex-direction:row-reverse; }
 .comic-pages .comic-sheet { flex:1; max-width:860px; min-width:0; margin:0; }
-.screen .comic-pages .comic-sheet :deep(.comic-image) { height:calc((100dvh - 142px) * var(--comic-zoom)); }
-.focused .screen .comic-pages .comic-sheet :deep(.comic-image) { height:calc(100dvh * var(--comic-zoom)); }
+.screen .comic-pages .comic-sheet :deep(.comic-image) { height:calc((100vh - 142px) * var(--comic-zoom)); height:calc((100dvh - 142px) * var(--comic-zoom)); }
+.focused .screen .comic-pages .comic-sheet :deep(.comic-image) { height:calc(100vh * var(--comic-zoom)); height:calc(100dvh * var(--comic-zoom)); }
 .screen .comic-pages :deep(img) { width:100%; height:100%; object-fit:contain; }
 .comic-state { display:flex; min-height:100%; align-items:center; justify-content:center; flex-direction:column; gap:18px; padding:32px; box-sizing:border-box; color:var(--read-muted); font-size:14px; text-align:center; }
 .comic-spinner { width:28px; height:28px; border:2px solid var(--read-line); border-top-color:var(--read-accent); border-radius:50%; animation:spin 1s linear infinite; }

@@ -17,6 +17,8 @@ from dataclasses import dataclass, field
 import httpx
 
 from ..core.config import settings
+from ..services.http_clients import AsyncClient, SyncClient, cookie_scope
+from ..services.rule_work import check
 
 # <meta charset="utf8"> / content="text/html; charset=GBK" 一类的声明
 # （兼容无连字符的 utf8 写法与引号/空白变体）。
@@ -35,7 +37,7 @@ _async_clients: dict[int, tuple[asyncio.AbstractEventLoop, httpx.AsyncClient]] =
 _sync_client: httpx.Client | None = None
 _sync_lock = threading.Lock()
 # 每代理一条连接池（httpx 不支持按请求换代理）
-_async_proxy_clients: dict[str, httpx.AsyncClient] = {}
+_async_proxy_clients: dict[tuple[asyncio.AbstractEventLoop, str], httpx.AsyncClient] = {}
 _sync_proxy_clients: dict[str, httpx.Client] = {}
 _proxy_lock = threading.Lock()
 
@@ -95,6 +97,7 @@ class ConcurrentRateLimiter:
 
     async def acquire(self, key: str, rate: str, sleeper=None) -> None:
         while True:
+            check()
             wait = self._fetch_start(key, rate)
             if wait <= 0:
                 return
@@ -107,6 +110,7 @@ class ConcurrentRateLimiter:
 
     def acquire_blocking(self, key: str, rate: str, sleeper=None) -> None:
         while True:
+            check()
             wait = self._fetch_start(key, rate)
             if wait <= 0:
                 return
@@ -140,11 +144,11 @@ def _client_with_proxy(client_cls, proxy: str):
 
 
 def _proxy_async_client(proxy: str) -> httpx.AsyncClient:
-    key = proxy.strip()
+    key = (asyncio.get_running_loop(), proxy.strip())
     with _proxy_lock:
         client = _async_proxy_clients.get(key)
         if client is None:
-            client = _client_with_proxy(httpx.AsyncClient, key)
+            client = _client_with_proxy(AsyncClient, key[1])
             _async_proxy_clients[key] = client
         return client
 
@@ -154,7 +158,7 @@ def _proxy_sync_client(proxy: str) -> httpx.Client:
     with _proxy_lock:
         client = _sync_proxy_clients.get(key)
         if client is None:
-            client = _client_with_proxy(httpx.Client, key)
+            client = _client_with_proxy(SyncClient, key)
             _sync_proxy_clients[key] = client
         return client
 
@@ -171,7 +175,7 @@ def get_async_client() -> httpx.AsyncClient:
                 _async_clients.pop(key, None)
         except RuntimeError:
             _async_clients.pop(key, None)
-    client = httpx.AsyncClient(**_base_client_kwargs())
+    client = AsyncClient(**_base_client_kwargs())
     _async_clients[id(loop)] = (loop, client)
     return client
 
@@ -182,7 +186,7 @@ def get_sync_client() -> httpx.Client:
     if _sync_client is None:
         with _sync_lock:
             if _sync_client is None:
-                _sync_client = httpx.Client(**_base_client_kwargs())
+                _sync_client = SyncClient(**_base_client_kwargs())
     return _sync_client
 
 
@@ -314,6 +318,7 @@ async def fetch(
     data_uri = _DATA_URI_RE.match(url or "")
     for attempt in range(attempts):
         try:
+            check()
             if rate_key:
                 await _rate_limiter.acquire(rate_key, rate)
             if data_uri:
@@ -323,17 +328,17 @@ async def fetch(
                     200, {})
             merged = _merge_headers(headers)
             if cookie_jar:
-                merged = _attach_cookie(url, merged)
-            resp = await client.request(
-                method.upper(),
-                url,
-                headers=merged,
-                content=_encode_body(body, method, charset),
-                timeout=timeout or settings.request_timeout,
-                follow_redirects=follow_redirects,
-            )
+                merged = await asyncio.to_thread(_attach_cookie, url, merged)
+            check()
+            with cookie_scope(cookie_jar):
+                resp = await client.request(
+                    method.upper(), url, headers=merged,
+                    content=_encode_body(body, method, charset),
+                    timeout=timeout or settings.request_timeout,
+                    follow_redirects=follow_redirects,
+                )
             if cookie_jar:
-                _capture_cookies(resp)
+                await asyncio.to_thread(_capture_cookies, resp)
             return StrResponse(
                 str(resp.url), _hex_or_text(resp.content, resp_type, charset),
                 resp.status_code, dict(resp.headers))
@@ -391,6 +396,7 @@ def fetch_sync_ex(
     data_uri = _DATA_URI_RE.match(url or "")
     for _ in range(attempts):
         try:
+            check()
             if rate_key:
                 _rate_limiter.acquire_blocking(rate_key, rate)
             if data_uri:
@@ -401,14 +407,14 @@ def fetch_sync_ex(
             merged = _merge_headers(headers)
             if cookie_jar:
                 merged = _attach_cookie(url, merged)
-            resp = client.request(
-                method.upper(),
-                url,
-                headers=merged,
-                content=_encode_body(body, method, charset),
-                timeout=timeout or settings.request_timeout,
-                follow_redirects=follow_redirects,
-            )
+            check()
+            with cookie_scope(cookie_jar):
+                resp = client.request(
+                    method.upper(), url, headers=merged,
+                    content=_encode_body(body, method, charset),
+                    timeout=timeout or settings.request_timeout,
+                    follow_redirects=follow_redirects,
+                )
             if cookie_jar:
                 _capture_cookies(resp)
             return StrResponse(str(resp.url), _hex_or_text(resp.content, resp_type, charset),
@@ -434,12 +440,12 @@ def post_sync(
     if cookie_jar:
         merged = _attach_cookie(url, merged)
     try:
-        resp = get_sync_client().post(
-            url, headers=merged,
-            content=_encode_body(body, "POST", charset),
-            timeout=timeout or settings.request_timeout,
-            follow_redirects=follow_redirects,
-        )
+        check()
+        with cookie_scope(cookie_jar):
+            resp = get_sync_client().post(
+                url, headers=merged, content=_encode_body(body, "POST", charset),
+                timeout=timeout or settings.request_timeout, follow_redirects=follow_redirects,
+            )
         if cookie_jar:
             _capture_cookies(resp)
         return StrResponse(str(resp.url), decode_body(resp.content), resp.status_code,
@@ -454,3 +460,23 @@ def run_async(coro):
     except RuntimeError:
         return asyncio.run(coro)
     raise RuntimeError("run_async called inside a running event loop")
+
+
+async def close_clients() -> None:
+    """Close clients on their owning loop before it is stopped."""
+    global _sync_client
+    loop = asyncio.get_running_loop()
+    entry = _async_clients.pop(id(loop), None)
+    if entry is not None:
+        await entry[1].aclose()
+    for key, client in list(_async_proxy_clients.items()):
+        if key[0] is loop:
+            _async_proxy_clients.pop(key, None)
+            await client.aclose()
+    clients = list(_sync_proxy_clients.values())
+    _sync_proxy_clients.clear()
+    if _sync_client is not None:
+        clients.append(_sync_client)
+        _sync_client = None
+    for client in clients:
+        await asyncio.to_thread(client.close)
