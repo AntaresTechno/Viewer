@@ -1,8 +1,12 @@
-# Legado 引擎兼容性（2026-10-07）
+# Legado 引擎兼容性
 
 基准是本仓库 `legado-with-MD3-main` 中的 AnalyzeRule、AnalyzeUrl、WebBook、JsExtensions 和 BackstageWebView 源码。Viewer 采用 Python、QuickJS、lxml/jsonpath-ng 与 Chromium，实现对应规则契约；没有运行原版 Android 引擎，也没有取得全量等价认证。
 
-## 本次补齐
+Java 类调用由 Python/QuickJS 显式注册桥分派，支持构造器、方法重载、会话对象句柄、数组引用与 Java 异常。Jsoup 共享 DOM 支持节点创建、文本追加、移动与替换；密码和密钥工具包含已注册的 RSA、Hutool 与对称加密成员。
+
+`java.getVerificationCode` 可在当前前端请求中等待验证码输入并恢复脚本，支持取消和超时；后台抽检不会等待人工交互。
+
+## 已实现契约
 
 | 能力 | 对齐行为 | 验证 |
 | --- | --- | --- |
@@ -25,16 +29,14 @@
 
 新增契约测试位于 `backend/tests/test_webview_rules.py`、`backend/tests/test_java_tool_objects.py`。其中真实浏览器测试通过 `VIEWER_TEST_BROWSER_PATH` 指定本地 Chromium，未配置时会跳过，不能把跳过视为验证成功。测试仅使用本地 HTTP/HTML、隔离状态和临时数据库。
 
-2026-10-07 补齐及线上实测修复后验证：受影响的 26 个测试文件共 **335 项通过，无跳过**，包括上述两个新测试文件、规则/请求/变量/加密测试、RSS 与媒体适配、发现与登录及真实 Chromium 检查。该记录不是 MD3 原引擎执行的全量差分结果。
-
 ## 仍有边界
 
 - QuickJS 的 Rhino 方言补偿与 JavaImporter/Packages 只覆盖已实现的对象，不能加载任意 Java/Android 类。复杂作用域、Java 正则、Jsoup、Jayway JSONPath 的全部边界尚未完成差分测试。
-- startBrowser/startBrowserAwait、验证码输入和 Android 页面跳转没有自动接到脚本调用链。现有源认证浏览器仍由用户在登录界面显式打开。
+- startBrowser/startBrowserAwait 的完整交互式页面验证和 Android 页面跳转尚未自动接到脚本调用链。图片验证码输入已接入当前前端请求；后台任务仍不可等待人工输入。现有源认证浏览器仍由用户在登录界面显式打开。
 - `cacheFirst` 参数可以传入，但独立浏览器上下文未提供 MD3 的持久 WebView HTTP 缓存。浏览器渲染、POST 请求指纹和 Android WebView 内核也不保证逐字节一致。
 - 导航嗅探当前覆盖 Chromium 可路由的 HTTP(S) 请求，Android 自定义协议跳转尚未对齐。
 - ajaxTestAll 返回可读取的响应对象，但原版所有网络异常分类码尚未逐项对齐；默认超时策略仍由 Viewer 配置决定。
 - getFile 目前提供 exists/length/getPath/getAbsolutePath/toString，未暴露 java.io.File 的全部方法；RAR/7z 工具依赖可选库与外部解压程序。
 - 主题/阅读配置和部分宿主交互仍是默认值或日志行为；购买动作、事件回调没有完整宿主流程。
 
-线上抽测结果见 [书源详情、目录与正文实测](书源详情目录正文实测-2026-10-07.md)。后续兼容性判断仍应使用同一输入、同一模拟响应在两边执行的差分证据。接口数量、上述测试通过率与真实书源站点可用率是不同指标。
+兼容性判断应使用相同输入与模拟响应进行差分测试；历史线上检测保留为 JSON 记录，不能作为当前站点可用性的保证。

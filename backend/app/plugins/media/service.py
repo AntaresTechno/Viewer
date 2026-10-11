@@ -3,7 +3,6 @@ from __future__ import annotations
 
 import logging
 from datetime import datetime, timezone
-from typing import Any
 
 from fastapi import HTTPException
 from sqlalchemy import delete, select
@@ -425,16 +424,17 @@ async def resolve_unit(db: AsyncSession, user_id: int, library_id: int, unit_key
         if shelf is not None and shelf.variable_map:
             item["variableMap"] = shelf.variable_map
     try:
-        from .resolve_cache import resolve_cached
         import json
+
+        from .resolve_cache import resolve_cached
         key = (row.id, source.id, str(source.updated_at), row.item_url, unit_key,
                ax_unit.get("locator"), ax_unit.get("title"), ax_unit.get("index"),
                json.dumps(row.rule_data_json or {}, sort_keys=True),
                json.dumps(ax_unit.get("rule_data") or {}, sort_keys=True))
         resolved = await resolve_cached(key, lambda: adapter_for(
             normalize_source_dict(source)).resolve_unit(item, ax_unit), refresh=refresh)
-    except MediaNotResolvable:
-        raise HTTPException(409, "该源条目需使用兼容播放器")
+    except MediaNotResolvable as exc:
+        raise HTTPException(409, "该源条目需使用兼容播放器") from exc
     return resolved, row, source
 
 
@@ -469,7 +469,7 @@ async def overview(db: AsyncSession, user_id: int) -> dict:
     )
     update_items = [r for r in lib_rows if r.has_update]
     added_items = sorted(lib_rows, key=lambda r: r.created_at, reverse=True)
-    seen = max(1, len(lib_rows))
+    max(1, len(lib_rows))
 
     def view_item(r: MediaLibraryItem):
         p = progresses.get(r.id)

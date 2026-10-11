@@ -12,7 +12,6 @@ import sys
 from pathlib import Path
 from urllib.parse import urlsplit
 
-
 _APP_ID = "io.viewer.protocolbridge"
 _APP_NAME = "Viewer Protocol Bridge"
 

@@ -271,7 +271,6 @@ class TestTemplates:
         ar = make_ar(HTML)
         val = ar.get_string("<js>java.md5Encode('abc').slice(0,4)</js>")
         assert val == "9001"  # md5('abc')=90015098..., first 4 chars
-        page_val = None
 
 
 class TestJsStringListElementWise:
@@ -294,7 +293,7 @@ class TestJsStringListElementWise:
         )
         ar = make_ar(html)
         got = ar.get_string_list(rule) or []
-        joined = ", ".join(got)
+        ", ".join(got)
         # 每段字段修掉前缀后逐个经过 JS；原本逗号替换空格不再抛出 not a function
         assert all("：" not in x for x in got)
         assert any(x != "" for x in got)

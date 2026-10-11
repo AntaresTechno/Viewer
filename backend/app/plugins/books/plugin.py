@@ -59,9 +59,8 @@ _TOC_TTL = 1800
 
 def create_router(ctx: "PluginContext") -> APIRouter:
     from ...core.config import settings
-    from ...core.deps import get_current_user, require_perm
     from ...core.db import get_db, get_session_factory
-    from ...core.deps import resolve_user
+    from ...core.deps import get_current_user, require_perm, resolve_user
     from ...legado_rule.net import fetch as net_fetch
     from ...models import (
         BookAsset,
@@ -72,18 +71,21 @@ def create_router(ctx: "PluginContext") -> APIRouter:
         ReadProgress,
         ReplaceRule,
         ShelfItem,
-        TocJob,
     )
     from ...plugins.registry import engine_keys, get_engine, plugin_enabled
     from ...services import content_cache
     from ...services.book_source_import import (
         BookSourceImportError,
+        has_explore,
         import_book_sources,
         parse_book_source_json,
-        has_explore,
     )
     from ...services.local_book_import import (
-        MAX_FILE_SIZE, LocalBookError, check_local_access, import_local_book, is_local,
+        MAX_FILE_SIZE,
+        LocalBookError,
+        check_local_access,
+        import_local_book,
+        is_local,
     )
 
     async def local_access_guard(request: Request, current=Depends(get_current_user)):
@@ -345,6 +347,7 @@ def create_router(ctx: "PluginContext") -> APIRouter:
                     "sources": counts.get(e.key, 0),
                 }
                 for e in all_engines()
+                if plugin_enabled(e.plugin_name)
             ]
         }
 
@@ -459,8 +462,9 @@ def create_router(ctx: "PluginContext") -> APIRouter:
         db: AsyncSession = Depends(get_db),
     ):
         stmt = select(BookSourceRow).where(BookSourceRow.enabled)
-        if body.source_ids:
+        if body.source_ids is not None:
             stmt = stmt.where(BookSourceRow.id.in_(body.source_ids))
+        total_sources = await db.scalar(select(func.count()).select_from(stmt.subquery()))
         stmt = stmt.order_by(BookSourceRow.custom_order, BookSourceRow.id)
         rows = (await db.execute(stmt.limit(60))).scalars().all()
 
@@ -479,9 +483,10 @@ def create_router(ctx: "PluginContext") -> APIRouter:
                 }]
             async with sem:
                 try:
-                    return await asyncio.wait_for(
+                    from ...services.rule_interaction import with_human_timeout
+                    return await with_human_timeout(
                         eng.search_book(src, body.key, max(1, body.page)),
-                        timeout=25,
+                        seconds=25,
                     )
                 except Exception as exc:  # noqa: BLE001
                     return [{
@@ -500,7 +505,8 @@ def create_router(ctx: "PluginContext") -> APIRouter:
                     errors.append(item)
                 else:
                     flat.append(item)
-        return {"items": flat[:200], "errors": errors}
+        return {"items": flat[:200], "errors": errors,
+                "sourceCount": len(rows), "totalSources": total_sources, "sourceLimit": 60}
 
     # --------------------------------------------------------------- explore
     @router.get("/explore/kinds")
@@ -1359,6 +1365,7 @@ def create_router(ctx: "PluginContext") -> APIRouter:
         import hashlib
 
         from fastapi.responses import Response
+
         from ...core.config import DATA_DIR
 
         factory = get_session_factory()

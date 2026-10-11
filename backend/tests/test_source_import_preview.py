@@ -13,7 +13,6 @@ from sqlalchemy.pool import StaticPool
 from app import models
 from app.legado_rule.net import StrResponse
 
-
 VALUES = [
     {"bookSourceName": "梧桐中文", "bookSourceUrl": "https://text.test", "bookSourceType": 0,
      "ruleContent": {"content": ".article@html", "imageStyle": "0"}},

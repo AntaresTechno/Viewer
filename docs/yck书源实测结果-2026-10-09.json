@@ -1,0 +1,768 @@
+{
+  "date": "2026-10-09",
+  "timezone": "Asia/Shanghai",
+  "collection": {
+    "entry": "https://yckceo.vip/",
+    "site": "https://www.yckceo.com/",
+    "originalJsonObjectsUnmodified": true,
+    "provenance": [
+      {
+        "id": 7932,
+        "detail": "https://www.yckceo.com/yuedu/shuyuan/content/id/7932.html",
+        "download": "https://www.yckceo.com/yuedu/shuyuan/json/id/7932.json",
+        "sha256": "17f82b9ffdb21565d22dc047ae37433b9b239124e30937d0c6a897b0a2cece7b",
+        "auditKey": "book-1",
+        "name": "🌙 七猫聚合 · 小说·听书·短剧·漫剧  MD3版专用",
+        "sourceUrl": "https://api-bc.wtzw.com/#qimao-aggregate-md3"
+      },
+      {
+        "id": 7931,
+        "detail": "https://www.yckceo.com/yuedu/shuyuan/content/id/7931.html",
+        "download": "https://www.yckceo.com/yuedu/shuyuan/json/id/7931.json",
+        "sha256": "335fce04e1165a0f959dafb5bc3f1d6d67a8ac524949e078682471cbad8e459d",
+        "auditKey": "book-2",
+        "name": "纸间",
+        "sourceUrl": "https://www.zjread.cc"
+      },
+      {
+        "id": 7929,
+        "detail": "https://www.yckceo.com/yuedu/shuyuan/content/id/7929.html",
+        "download": "https://www.yckceo.com/yuedu/shuyuan/json/id/7929.json",
+        "sha256": "fa4ed4ef5c77184c070ac85a5752bba4ca363194f2cdde16295cd94198ccffb4",
+        "auditKey": "book-3",
+        "name": "🌙 得奇小说",
+        "sourceUrl": "https://www.deqixss.com/"
+      },
+      {
+        "id": 7921,
+        "detail": "https://www.yckceo.com/yuedu/shuyuan/content/id/7921.html",
+        "download": "https://www.yckceo.com/yuedu/shuyuan/json/id/7921.json",
+        "sha256": "0bda6c084d4418a1f5cb8f7daeff896a6c787a7e9c81cbd53b5835b6a3b24883",
+        "auditKey": "book-4",
+        "name": "速读谷",
+        "sourceUrl": "https://www.suduguu.com/"
+      },
+      {
+        "id": 7916,
+        "detail": "https://www.yckceo.com/yuedu/shuyuan/content/id/7916.html",
+        "download": "https://www.yckceo.com/yuedu/shuyuan/json/id/7916.json",
+        "sha256": "36b34ddb36cc7bfb1c4be0025760890d0270ff216b81508b4e2bb7034e8d312b",
+        "auditKey": "book-5",
+        "name": "小原文学网(搜索修复)",
+        "sourceUrl": "https://www.min-yuan.com"
+      },
+      {
+        "id": 7914,
+        "detail": "https://www.yckceo.com/yuedu/shuyuan/content/id/7914.html",
+        "download": "https://www.yckceo.com/yuedu/shuyuan/json/id/7914.json",
+        "sha256": "696ba084a817d2aa8f46a4ff46833df939bb8a83fcda2289a41a5d5154c9993d",
+        "auditKey": "book-6",
+        "name": "🄼黄金屋 -",
+        "sourceUrl": "https://www.huangjinwu.org/"
+      },
+      {
+        "id": 7895,
+        "detail": "https://www.yckceo.com/yuedu/shuyuan/content/id/7895.html",
+        "download": "https://www.yckceo.com/yuedu/shuyuan/json/id/7895.json",
+        "sha256": "67733aaa191f0d3394aa93fdf505e99296a359c841a19a9e0767ffb85b485144",
+        "auditKey": "book-7",
+        "name": "🌙 七猫小说 · API",
+        "sourceUrl": "https://api-bc.wtzw.com"
+      },
+      {
+        "id": 7893,
+        "detail": "https://www.yckceo.com/yuedu/shuyuan/content/id/7893.html",
+        "download": "https://www.yckceo.com/yuedu/shuyuan/json/id/7893.json",
+        "sha256": "8a9d9e6b651fbecbd1f1cfa62da4c3e5dc76dcb606be100d8bb2e33e652ec351",
+        "auditKey": "book-8",
+        "name": "全本小说网",
+        "sourceUrl": "https://quanben.io"
+      },
+      {
+        "id": 7574,
+        "detail": "https://www.yckceo.com/yuedu/shuyuan/content/id/7574.html",
+        "download": "https://www.yckceo.com/yuedu/shuyuan/json/id/7574.json",
+        "sha256": "78e5b5a465d854749fe39bf6a599fac333faa74f70b45c77f31fe29d12b62c75",
+        "auditKey": "book-9",
+        "name": "🗨️ 轻之国度",
+        "sourceUrl": "https://api.lightnovel.fun"
+      },
+      {
+        "id": 7877,
+        "detail": "https://www.yckceo.com/yuedu/shuyuan/content/id/7877.html",
+        "download": "https://www.yckceo.com/yuedu/shuyuan/json/id/7877.json",
+        "transport": "Codex in-app browser download link",
+        "sha256": "64d87ae3155d5ae233c702a289069a0c2cc88e399240f6a3da116ce2d1c47cb6",
+        "auditKey": "book-10",
+        "name": "可乐小说（使用webView环境）",
+        "sourceUrl": "https://www.kelexs.com/"
+      }
+    ],
+    "notDownloaded": [
+      {
+        "id": 4925,
+        "reason": "Page/JSON transport failure; not counted as an engine failure"
+      },
+      {
+        "id": 7850,
+        "reason": "Page/JSON transport failure; not counted as an engine failure"
+      },
+      {
+        "id": 7860,
+        "reason": "Page/JSON transport failure; not counted as an engine failure"
+      }
+    ]
+  },
+  "codeFingerprint": {
+    "sha256": "dffac0938157adb72710f0e0e5b46bd0dc63f954a220955f924c33f009c9859c",
+    "scope": "backend/app/**/*.py and **/*.js, backend/requirements.txt, backend/scripts/audit_sources.py; ordered relative path, byte length and file bytes"
+  },
+  "validation": {
+    "backend": {
+      "name": "pytest",
+      "errors": "0",
+      "failures": "0",
+      "skipped": "1",
+      "tests": "600",
+      "time": "71.900",
+      "timestamp": "2026-10-09T01:02:39.438743+08:00",
+      "hostname": "Raku-Repo",
+      "passed": 599
+    },
+    "frontend": {
+      "unitPassed": 53,
+      "unitFailed": 0,
+      "typecheck": "pass",
+      "build": "pass"
+    },
+    "backendLint": {
+      "tool": "ruff 0.16.10",
+      "status": "pass",
+      "scope": "app scripts tests"
+    },
+    "ui": {
+      "browser": "Codex in-app browser",
+      "isolatedLocalDatabase": true,
+      "viewport": [
+        390,
+        844
+      ],
+      "consoleErrorsAndWarningsAtFinalCheck": [],
+      "checked": [
+        "discovery source/category navigation",
+        "MD3 channel refresh",
+        "search source selection and empty results",
+        "unmatched scope disables search until explicitly reselected",
+        "alternate source details",
+        "detail back restores query and scope",
+        "2512 chapter directory",
+        "reading content",
+        "responsive layout"
+      ]
+    }
+  },
+  "sourceCount": 10,
+  "workers": 3,
+  "budgetSeconds": 100,
+  "tocPageLimit": 2,
+  "contentPageLimit": 2,
+  "counts": {
+    "readable": 7,
+    "upstream_rejected": 1,
+    "catalog_empty": 1,
+    "partially_readable": 1
+  },
+  "results": [
+    {
+      "key": "book-1",
+      "id": 1,
+      "family": "book",
+      "name": "🌙 七猫聚合 · 小说·听书·短剧·漫剧  MD3版专用",
+      "enabled": true,
+      "kind": "text",
+      "phase": "done",
+      "status": "readable",
+      "stages": {
+        "catalog": {
+          "status": "pass",
+          "attempts": [
+            {
+              "method": "search",
+              "keyword": "三国演义",
+              "count": 10
+            }
+          ]
+        },
+        "detail": {
+          "status": "pass"
+        },
+        "toc": {
+          "status": "pass",
+          "count": 120,
+          "unlocked": 120
+        },
+        "content": {
+          "status": "pass",
+          "verified": [
+            {
+              "index": 0,
+              "characters": 31374,
+              "sha256": "2f730c8731e0dccaa6f3755cac6366b49a4d573196cfedf4bfb7595f4a299379"
+            },
+            {
+              "index": 1,
+              "characters": 37778,
+              "sha256": "600b04f67457ef0114d288d81cb739da55f834b7de494e4c54ba489279481bcd"
+            }
+          ],
+          "attempts": [
+            {
+              "index": 0,
+              "characters": 31374,
+              "gate": false
+            },
+            {
+              "index": 1,
+              "characters": 37778,
+              "gate": false
+            }
+          ]
+        }
+      },
+      "headlessLaunches": 0,
+      "httpRequests": 5,
+      "startedAt": "2026-10-08T17:04:14Z",
+      "codeSha256": "dffac0938157adb72710f0e0e5b46bd0dc63f954a220955f924c33f009c9859c",
+      "seconds": 1.2,
+      "lastHttpStatus": 200,
+      "sample": "三国演义"
+    },
+    {
+      "key": "book-2",
+      "id": 2,
+      "family": "book",
+      "name": "纸间",
+      "enabled": true,
+      "kind": "text",
+      "phase": "done",
+      "status": "readable",
+      "stages": {
+        "catalog": {
+          "status": "pass",
+          "attempts": [
+            {
+              "method": "search",
+              "keyword": "斗破",
+              "count": 22
+            }
+          ]
+        },
+        "detail": {
+          "status": "pass"
+        },
+        "toc": {
+          "status": "pass",
+          "count": 1681,
+          "unlocked": 1681
+        },
+        "content": {
+          "status": "pass",
+          "verified": [
+            {
+              "index": 0,
+              "characters": 508,
+              "sha256": "382f83dcdadaa00539ac844f745d9fb7efbbaf5f21d38bcec51581b7845e9081"
+            },
+            {
+              "index": 1,
+              "characters": 739,
+              "sha256": "cbb63e6419166e326aee46d7be5c87b5bc07ea25265c69a00794e37ad3a69842"
+            }
+          ],
+          "attempts": [
+            {
+              "index": 0,
+              "characters": 508,
+              "gate": false
+            },
+            {
+              "index": 1,
+              "characters": 739,
+              "gate": false
+            }
+          ]
+        }
+      },
+      "headlessLaunches": 0,
+      "httpRequests": 5,
+      "startedAt": "2026-10-08T17:04:14Z",
+      "codeSha256": "dffac0938157adb72710f0e0e5b46bd0dc63f954a220955f924c33f009c9859c",
+      "seconds": 8.2,
+      "lastHttpStatus": 200,
+      "sample": "斗破苍穹"
+    },
+    {
+      "key": "book-3",
+      "id": 3,
+      "family": "book",
+      "name": "🌙 得奇小说",
+      "enabled": true,
+      "kind": "text",
+      "phase": "done",
+      "status": "readable",
+      "stages": {
+        "catalog": {
+          "status": "pass",
+          "attempts": [
+            {
+              "method": "search",
+              "keyword": "三国演义",
+              "count": 0
+            },
+            {
+              "method": "explore",
+              "count": 30
+            }
+          ]
+        },
+        "detail": {
+          "status": "pass"
+        },
+        "toc": {
+          "status": "pass",
+          "count": 643,
+          "unlocked": 643
+        },
+        "content": {
+          "status": "pass",
+          "verified": [
+            {
+              "index": 0,
+              "characters": 1779,
+              "sha256": "7714cf91d4efa92364dbd0370cb740a19b8fe7a386634b30255ffc0ca1b53e20"
+            },
+            {
+              "index": 1,
+              "characters": 1753,
+              "sha256": "6f93ec4c65e5098a0625b84a3a390427fefc33c5c968517dc4fb2de2ea3029fe"
+            }
+          ],
+          "attempts": [
+            {
+              "index": 0,
+              "characters": 1779,
+              "gate": false
+            },
+            {
+              "index": 1,
+              "characters": 1753,
+              "gate": false
+            }
+          ]
+        }
+      },
+      "headlessLaunches": 0,
+      "httpRequests": 6,
+      "startedAt": "2026-10-08T17:04:14Z",
+      "codeSha256": "dffac0938157adb72710f0e0e5b46bd0dc63f954a220955f924c33f009c9859c",
+      "seconds": 5.6,
+      "lastHttpStatus": 200,
+      "sample": "凡人修仙：我百世轮回成道祖"
+    },
+    {
+      "key": "book-4",
+      "id": 4,
+      "family": "book",
+      "name": "速读谷",
+      "enabled": true,
+      "kind": "text",
+      "phase": "done",
+      "status": "readable",
+      "stages": {
+        "catalog": {
+          "status": "pass",
+          "attempts": [
+            {
+              "method": "search",
+              "keyword": "没钱修什么仙",
+              "count": 1
+            }
+          ]
+        },
+        "detail": {
+          "status": "pass"
+        },
+        "toc": {
+          "status": "pass",
+          "count": 1064,
+          "unlocked": 1064
+        },
+        "content": {
+          "status": "pass",
+          "verified": [
+            {
+              "index": 0,
+              "characters": 6027,
+              "sha256": "b91afd415545cca521502f38710e17d50c2bfc622abc2da22a98c17fe6cc93aa"
+            },
+            {
+              "index": 1,
+              "characters": 4862,
+              "sha256": "343bed0fea746f425cca2434c1da04e04fc6b646e1e814f6a92774d2302322cf"
+            }
+          ],
+          "attempts": [
+            {
+              "index": 0,
+              "characters": 6027,
+              "gate": false
+            },
+            {
+              "index": 1,
+              "characters": 4862,
+              "gate": false
+            }
+          ]
+        }
+      },
+      "headlessLaunches": 0,
+      "httpRequests": 6,
+      "startedAt": "2026-10-08T17:04:16Z",
+      "codeSha256": "dffac0938157adb72710f0e0e5b46bd0dc63f954a220955f924c33f009c9859c",
+      "seconds": 7.2,
+      "lastHttpStatus": 200,
+      "sample": "没钱修什么仙？"
+    },
+    {
+      "key": "book-5",
+      "id": 5,
+      "family": "book",
+      "name": "小原文学网(搜索修复)",
+      "enabled": true,
+      "kind": "text",
+      "phase": "done",
+      "status": "upstream_rejected",
+      "stages": {
+        "catalog": {
+          "status": "unconfirmed",
+          "attempts": [
+            {
+              "method": "search",
+              "status": "fail",
+              "failure": "upstream_rejected",
+              "exception": "FetchError",
+              "error": "上游 HTTP 403"
+            },
+            {
+              "method": "explore",
+              "status": "fail",
+              "failure": "upstream_rejected",
+              "exception": "FetchError",
+              "error": "上游 HTTP 403"
+            }
+          ]
+        }
+      },
+      "headlessLaunches": 0,
+      "httpRequests": 2,
+      "startedAt": "2026-10-08T17:04:21Z",
+      "codeSha256": "dffac0938157adb72710f0e0e5b46bd0dc63f954a220955f924c33f009c9859c",
+      "seconds": 2.0,
+      "lastHttpStatus": 403
+    },
+    {
+      "key": "book-6",
+      "id": 6,
+      "family": "book",
+      "name": "🄼黄金屋 -",
+      "enabled": true,
+      "kind": "text",
+      "phase": "done",
+      "status": "catalog_empty",
+      "stages": {
+        "catalog": {
+          "status": "unconfirmed",
+          "attempts": [
+            {
+              "method": "search",
+              "keyword": "明克街",
+              "count": 0
+            },
+            {
+              "method": "explore",
+              "count": 0
+            }
+          ]
+        }
+      },
+      "headlessLaunches": 0,
+      "httpRequests": 2,
+      "startedAt": "2026-10-08T17:04:23Z",
+      "codeSha256": "dffac0938157adb72710f0e0e5b46bd0dc63f954a220955f924c33f009c9859c",
+      "seconds": 1.3,
+      "lastHttpStatus": 200
+    },
+    {
+      "key": "book-7",
+      "id": 7,
+      "family": "book",
+      "name": "🌙 七猫小说 · API",
+      "enabled": true,
+      "kind": "text",
+      "phase": "done",
+      "status": "readable",
+      "stages": {
+        "catalog": {
+          "status": "pass",
+          "attempts": [
+            {
+              "method": "search",
+              "keyword": "三国演义",
+              "count": 10
+            }
+          ]
+        },
+        "detail": {
+          "status": "pass"
+        },
+        "toc": {
+          "status": "pass",
+          "count": 120,
+          "unlocked": 120
+        },
+        "content": {
+          "status": "pass",
+          "verified": [
+            {
+              "index": 0,
+              "characters": 5478,
+              "sha256": "99ecba28d0913cda941f86640219a8062fe2e97f1ab502ed3d468bc60a8db78f"
+            },
+            {
+              "index": 1,
+              "characters": 6411,
+              "sha256": "e33b9698bc5b4190facdb2514febaa886dffd75b524abfe707cd2c890b05c49b"
+            }
+          ],
+          "attempts": [
+            {
+              "index": 0,
+              "characters": 5478,
+              "gate": false
+            },
+            {
+              "index": 1,
+              "characters": 6411,
+              "gate": false
+            }
+          ]
+        }
+      },
+      "headlessLaunches": 0,
+      "httpRequests": 5,
+      "startedAt": "2026-10-08T17:04:23Z",
+      "codeSha256": "dffac0938157adb72710f0e0e5b46bd0dc63f954a220955f924c33f009c9859c",
+      "seconds": 1.0,
+      "lastHttpStatus": 200,
+      "sample": "三国演义"
+    },
+    {
+      "key": "book-8",
+      "id": 8,
+      "family": "book",
+      "name": "全本小说网",
+      "enabled": true,
+      "kind": "text",
+      "phase": "done",
+      "status": "readable",
+      "stages": {
+        "catalog": {
+          "status": "pass",
+          "attempts": [
+            {
+              "method": "search",
+              "keyword": "三国演义",
+              "count": 22
+            }
+          ]
+        },
+        "detail": {
+          "status": "pass"
+        },
+        "toc": {
+          "status": "pass",
+          "count": 120,
+          "unlocked": 120
+        },
+        "content": {
+          "status": "pass",
+          "verified": [
+            {
+              "index": 0,
+              "characters": 4712,
+              "sha256": "e4945a29b64de0a24736ff034520a05dc1e5afe9226330c7773621e9529c4c91"
+            },
+            {
+              "index": 1,
+              "characters": 5753,
+              "sha256": "83e3eabf6ba085ae27abcd7d28766e6bd162c79d2e66c8236b7a399f8c7aba30"
+            }
+          ],
+          "attempts": [
+            {
+              "index": 0,
+              "characters": 4712,
+              "gate": false
+            },
+            {
+              "index": 1,
+              "characters": 5753,
+              "gate": false
+            }
+          ]
+        }
+      },
+      "headlessLaunches": 0,
+      "httpRequests": 5,
+      "startedAt": "2026-10-08T17:04:24Z",
+      "codeSha256": "dffac0938157adb72710f0e0e5b46bd0dc63f954a220955f924c33f009c9859c",
+      "seconds": 2.7,
+      "lastHttpStatus": 200,
+      "sample": "三国演义"
+    },
+    {
+      "key": "book-9",
+      "id": 9,
+      "family": "book",
+      "name": "🗨️ 轻之国度",
+      "enabled": true,
+      "kind": "text",
+      "phase": "done",
+      "status": "readable",
+      "stages": {
+        "catalog": {
+          "status": "pass",
+          "attempts": [
+            {
+              "method": "search",
+              "keyword": "三国演义",
+              "count": 0
+            },
+            {
+              "method": "explore",
+              "count": 20
+            }
+          ]
+        },
+        "detail": {
+          "status": "pass"
+        },
+        "toc": {
+          "status": "pass",
+          "count": 34,
+          "unlocked": 32
+        },
+        "content": {
+          "status": "pass",
+          "verified": [
+            {
+              "index": 1,
+              "characters": 727,
+              "sha256": "72c3f66695210006b3aaa7ed0d1d399eae8bc21ac8a8cd8d4a7b9a54f7f534fa"
+            },
+            {
+              "index": 2,
+              "characters": 858,
+              "sha256": "fe03709c99d1b2bbcc41b3350011b1ac3266dc8ad904be4179fcfb3ea87fc0d3"
+            }
+          ],
+          "attempts": [
+            {
+              "index": 1,
+              "characters": 727,
+              "gate": false
+            },
+            {
+              "index": 2,
+              "characters": 858,
+              "gate": false
+            }
+          ]
+        }
+      },
+      "headlessLaunches": 0,
+      "httpRequests": 6,
+      "startedAt": "2026-10-08T17:04:25Z",
+      "codeSha256": "dffac0938157adb72710f0e0e5b46bd0dc63f954a220955f924c33f009c9859c",
+      "seconds": 18.7,
+      "lastHttpStatus": 200,
+      "sample": "即使存在魔法或异能，能不能成为主人公也是另一回事（明明只是存在魔法与异能世界里的路人角色，暗地里却被当做黑幕的故事）"
+    },
+    {
+      "key": "book-10",
+      "id": 10,
+      "family": "book",
+      "name": "可乐小说（使用webView环境）",
+      "enabled": true,
+      "kind": "text",
+      "phase": "done",
+      "status": "partially_readable",
+      "stages": {
+        "catalog": {
+          "status": "pass",
+          "attempts": [
+            {
+              "method": "search",
+              "status": "fail",
+              "failure": "rule_or_execution_error",
+              "exception": "RuleJSError",
+              "error": "JS 执行出错: Error: 签名失败：WebView环境指纹校验不通过\n    at <eval> (<input>:142)\n    at <eval> (<input>)\n"
+            },
+            {
+              "method": "explore",
+              "count": 20
+            }
+          ]
+        },
+        "detail": {
+          "status": "pass"
+        },
+        "toc": {
+          "status": "pass",
+          "count": 201,
+          "unlocked": 201
+        },
+        "content": {
+          "status": "unconfirmed",
+          "verified": [
+            {
+              "index": 1,
+              "characters": 3021,
+              "sha256": "c1a0ef3c3a3eafeabf0f7ac7cf06e114b695a2563090ffcc6e40c23f471ca6b2"
+            }
+          ],
+          "attempts": [
+            {
+              "status": "fail",
+              "failure": "empty_content",
+              "exception": "RuleError",
+              "error": "内容为空"
+            },
+            {
+              "index": 1,
+              "characters": 3021,
+              "gate": false
+            }
+          ]
+        }
+      },
+      "headlessLaunches": 1,
+      "httpRequests": 8,
+      "startedAt": "2026-10-08T17:04:25Z",
+      "codeSha256": "dffac0938157adb72710f0e0e5b46bd0dc63f954a220955f924c33f009c9859c",
+      "seconds": 11.2,
+      "lastHttpStatus": 200,
+      "sample": "墨渊回响"
+    }
+  ]
+}

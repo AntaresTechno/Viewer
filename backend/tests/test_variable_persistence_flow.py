@@ -21,7 +21,7 @@ from sqlalchemy.ext.asyncio import async_sessionmaker, create_async_engine
 from sqlalchemy.pool import StaticPool
 
 from app import models
-from app.models import BookChapter, BookRef, BookSourceRow, ShelfItem, TocJob
+from app.models import BookChapter, BookRef, BookSourceRow, ShelfItem
 from app.services import toc_queue as tq
 
 SOURCE = {
@@ -115,7 +115,10 @@ def db_env(monkeypatch):
             await s.commit()
             return shelf.id
 
-    return {"factory": factory, "make_tables": make_tables, "seed": seed}
+    try:
+        yield {"factory": factory, "make_tables": make_tables, "seed": seed}
+    finally:
+        asyncio.run(engine.dispose())
 
 
 def _real_engine():

@@ -1,12 +1,15 @@
 """插件管理核心模块 — 组件开关管理 + ZIP 安装（仅超级管理员）。"""
 
+import asyncio
+import functools
 import io
+import logging
 import re
 import zipfile
 from pathlib import Path, PurePosixPath
 from typing import TYPE_CHECKING
 
-from fastapi import APIRouter, Depends, File, HTTPException, UploadFile
+from fastapi import APIRouter, Depends, File, HTTPException, Request, UploadFile
 from pydantic import BaseModel
 
 if TYPE_CHECKING:
@@ -24,9 +27,10 @@ PLUGIN = {
 }
 
 # ZIP 安装的安全上限
-_MAX_ZIP_BYTES = 50 * 1024 * 1024          # 压缩包体积
+_MAX_ZIP_BYTES = 50 * 1024 * 1024  # 压缩包体积
 _MAX_TOTAL_UNCOMPRESSED = 128 * 1024 * 1024  # 解压后总体积
-_MAX_MEMBERS = 2000                        # 条目数量
+_MAX_MEMBERS = 2000  # 条目数量
+log = logging.getLogger(__name__)
 
 
 def _sanitize_dirname(name: str) -> str:
@@ -47,7 +51,8 @@ def _plan_install(
     - ``plugin.py`` 在唯一顶层目录内：剥掉该目录层解压（strip=1）。
     """
     members = [
-        i for i in zf.infolist()
+        i
+        for i in zf.infolist()
         if not i.is_dir()
         and not i.filename.startswith("__MACOSX/")
         and PurePosixPath(i.filename).name != ".DS_Store"
@@ -61,14 +66,19 @@ def _plan_install(
 
     # zip-slip 防护：拒绝绝对路径与 ..
     for m in members:
-        p = PurePosixPath(m.filename)
-        if p.is_absolute() or ".." in p.parts:
+        original = m.orig_filename
+        p = PurePosixPath(original)
+        if (
+            p.is_absolute()
+            or ".." in p.parts
+            or "\\" in original
+            or ":" in original
+            or "\x00" in original
+        ):
             raise HTTPException(400, f"ZIP 内包含非法路径: {m.filename}")
 
     def is_junk(parts: tuple[str, ...]) -> bool:
-        return bool(parts) and (
-            parts[0] == "__MACOSX" or ".DS_Store" in parts
-        )
+        return bool(parts) and (parts[0] == "__MACOSX" or ".DS_Store" in parts)
 
     candidates = []
     for m in members:
@@ -79,7 +89,9 @@ def _plan_install(
             candidates.append(parts)
 
     if not candidates:
-        raise HTTPException(400, "ZIP 中找不到 plugin.py：包根目录或唯一子目录下需有 plugin.py")
+        raise HTTPException(
+            400, "ZIP 中找不到 plugin.py：包根目录或唯一子目录下需有 plugin.py"
+        )
 
     top = min(candidates, key=len)  # 取最浅的 plugin.py
     if len(top) == 1:
@@ -102,10 +114,7 @@ def _plan_install(
         )
     dirname = _sanitize_dirname(root)
     # 剥掉顶层目录层，把该目录的“内容”作为插件包体
-    stripped = [
-        i for i in members
-        if len(PurePosixPath(i.filename).parts) > 1
-    ]
+    stripped = [i for i in members if len(PurePosixPath(i.filename).parts) > 1]
     return stripped, dirname, 1
 
 
@@ -115,14 +124,27 @@ def create_router(ctx: "PluginContext") -> APIRouter:
     from ...plugins.registry import all_plugins, load_plugin_ui, toggle_plugin
 
     router = APIRouter(tags=["plugins"])
+    mutation_lock = asyncio.Lock()
+
+    def serialized(operation):
+        @functools.wraps(operation)
+        async def wrapped(*args, **kwargs):
+            async with mutation_lock:
+                return await operation(*args, **kwargs)
+
+        return wrapped
 
     class ToggleBody(BaseModel):
         enabled: bool
 
     @router.get("")
     async def list_plugins(
+        request: Request,
         current=Depends(require_superuser),
     ):
+        from ..availability import availability
+
+        active = availability(request.app)
         return {
             "items": [
                 {
@@ -135,12 +157,12 @@ def create_router(ctx: "PluginContext") -> APIRouter:
                     "kindLabel": registry_mod.PLUGIN_KIND_LABELS[p.kind],
                     "requires": list(p.requires),
                     "missingDependencies": [
-                        name for name in p.requires
-                        if not registry_mod.plugin_enabled(name)
+                        name for name in p.requires if not active.get(name, False)
                     ],
                     "canToggle": p.kind != "core",
                     "legacyManifest": p.legacy_manifest,
                     "enabled": registry_mod.plugin_enabled(p.name),
+                    "active": active[p.name],
                     "ui": {"title": p.ui.title} if p.ui is not None else None,
                 }
                 for p in all_plugins()
@@ -150,6 +172,7 @@ def create_router(ctx: "PluginContext") -> APIRouter:
     @router.get("/{name}/ui")
     async def plugin_ui(
         name: str,
+        request: Request,
         current=Depends(require_superuser),
     ):
         info = next((p for p in all_plugins() if p.name == name), None)
@@ -157,8 +180,10 @@ def create_router(ctx: "PluginContext") -> APIRouter:
             raise HTTPException(404, "组件不存在")
         if info.ui is None:
             raise HTTPException(404, "该组件没有管理界面")
-        if not registry_mod.plugin_enabled(name):
-            raise HTTPException(409, "组件未启用，无法打开管理界面")
+        from ..availability import availability
+
+        if not availability(request.app).get(name, False):
+            raise HTTPException(409, "组件未启用或尚未加载，无法打开管理界面")
         try:
             html = load_plugin_ui(info)
         except (OSError, UnicodeError, ValueError) as exc:
@@ -171,8 +196,13 @@ def create_router(ctx: "PluginContext") -> APIRouter:
         }
 
     @router.post("/{name}/toggle")
-    async def toggle(name: str, body: ToggleBody,
-                     current=Depends(require_superuser)):
+    @serialized
+    async def toggle(
+        name: str,
+        body: ToggleBody,
+        request: Request,
+        current=Depends(require_superuser),
+    ):
         known = {p.name for p in all_plugins()}
         if name not in known:
             raise HTTPException(404, "组件不存在")
@@ -192,14 +222,26 @@ def create_router(ctx: "PluginContext") -> APIRouter:
         else:
             disabled.add(name)
         set_disabled_plugins(disabled)
-        if name == "webview" and not body.enabled:
-            from ..webview.service import service as webview_service
-            await webview_service.shutdown()
-        note = None if body.enabled else "已停用，重启后端后生效"
-        return {"ok": True, "note": note}
+        if not body.enabled:
+            try:
+                await registry_mod.shutdown_component(info)
+            except Exception:
+                # The persisted state and access guard already deny new work.
+                log.exception("Component cleanup failed after disabling: %s", name)
+        from ..availability import snapshot
+
+        state = snapshot(request.app)
+        note = (
+            "组件尚未加载，重启后端后启用"
+            if body.enabled and not state["plugins"][name]
+            else None
+        )
+        return {"ok": True, "note": note, **state}
 
     @router.post("/install", status_code=201)
+    @serialized
     async def install_plugin(
+        request: Request,
         file: UploadFile = File(...),
         current=Depends(require_superuser),
     ):
@@ -221,13 +263,14 @@ def create_router(ctx: "PluginContext") -> APIRouter:
         except zipfile.BadZipFile as exc:
             raise HTTPException(400, "不是有效的 ZIP 文件") from exc
 
-        base_pkg = registry_mod.__package__           # e.g. "app.plugins"
+        base_pkg = registry_mod.__package__  # e.g. "app.plugins"
         pkg_root = Path(registry_mod.__file__).parent  # .../app/plugins
 
         def purge_modules(dirname: str) -> None:
             prefix = f"{base_pkg}.{dirname}"
             for mod_name in [
-                k for k in list(sys.modules)
+                k
+                for k in list(sys.modules)
                 if k == prefix or k.startswith(prefix + ".")
             ]:
                 del sys.modules[mod_name]
@@ -248,13 +291,19 @@ def create_router(ctx: "PluginContext") -> APIRouter:
             members, dirname, strip = _plan_install(zf, file.filename or "")
 
             dest = pkg_root / dirname
+            if dest.is_symlink() or dest.resolve().parent != pkg_root.resolve():
+                raise HTTPException(400, "插件目录不在安装根目录内")
             backup = pkg_root / f"_backup_{dirname}_{id(file)}"
             staging = pkg_root / f"_upload_{dirname}_{id(file)}"
             had_old = dest.exists()
+            activated = backed_up = False
 
             existing_info = next(
-                (p for p in all_plugins()
-                 if p.module_name == f"{base_pkg}.{dirname}.plugin"),
+                (
+                    p
+                    for p in all_plugins()
+                    if p.module_name == f"{base_pkg}.{dirname}.plugin"
+                ),
                 None,
             )
             if existing_info is not None and existing_info.kind == "core":
@@ -268,6 +317,8 @@ def create_router(ctx: "PluginContext") -> APIRouter:
                     if not parts:
                         continue
                     target = staging.joinpath(*parts)
+                    if staging.resolve() not in target.resolve().parents:
+                        raise ValueError("ZIP 路径超出插件目录")
                     target.parent.mkdir(parents=True, exist_ok=True)
                     target.write_bytes(zf.read(m))
 
@@ -279,13 +330,17 @@ def create_router(ctx: "PluginContext") -> APIRouter:
 
                 if had_old:
                     shutil.move(str(dest), str(backup))
+                    backed_up = True
                 shutil.move(str(staging), str(dest))
+                activated = True
 
                 # 新建的包目录可能落在 FileFinder 的目录缓存（按 mtime 粒度）
                 # 之内，必须先失效导入缓存，否则 import/发现都看不到新目录。
                 refresh_import_caches()
 
                 # 校验：真实走一遍 import，PLUGIN 不合规视为坏包并回滚
+                if existing_info is not None:
+                    await registry_mod.shutdown_component(existing_info)
                 purge_modules(dirname)
                 module = importlib.import_module(f"{base_pkg}.{dirname}.plugin")
                 manifest_obj = getattr(module, "PLUGIN", None)
@@ -297,55 +352,85 @@ def create_router(ctx: "PluginContext") -> APIRouter:
                     raise ValueError(
                         "plugin.py 缺少有效的 PLUGIN 声明（需至少包含 name 与 kind）"
                     )
+                registry_mod.validate_manifest(manifest_obj, module)
+                others = [p for p in all_plugins() if p.module_name != module.__name__]
+                if any(
+                    p.name == manifest_obj["name"]
+                    or (manifest_obj.get("mount") and p.mount == manifest_obj["mount"])
+                    or (
+                        manifest_obj.get("mount_root")
+                        and p.mount_root == manifest_obj["mount_root"]
+                    )
+                    for p in others
+                ):
+                    raise ValueError("组件名称或路由挂载点与其他组件冲突")
+                engine_meta = getattr(module, "ENGINE", {})
+                if isinstance(engine_meta, dict) and engine_meta:
+                    key = str(engine_meta.get("key") or manifest_obj["name"])
+                    if any(
+                        e.key == key
+                        and e.plugin_name
+                        != (existing_info.name if existing_info else None)
+                        for e in registry_mod.all_engines()
+                    ):
+                        raise ValueError("规则引擎标识与其他组件冲突")
                 declared_kind = str(manifest_obj.get("kind") or "").strip().lower()
                 if legacy and not declared_kind:
                     declared_kind = (
-                        "engine" if isinstance(getattr(module, "ENGINE", None), dict)
-                        and callable(getattr(module, "create_engine", None)) else "plugin"
+                        "engine"
+                        if isinstance(getattr(module, "ENGINE", None), dict)
+                        and callable(getattr(module, "create_engine", None))
+                        else "plugin"
                     )
                 if declared_kind not in registry_mod.PLUGIN_KINDS:
-                    raise ValueError(
-                        "PLUGIN.kind 必须是 engine、plugin 或 core"
-                    )
+                    raise ValueError("PLUGIN.kind 必须是 engine、plugin 或 core")
                 if declared_kind == "core":
                     raise ValueError("外部安装包不能声明为核心模块")
                 if declared_kind == "engine" and not (
                     isinstance(getattr(module, "ENGINE", None), dict)
                     and callable(getattr(module, "create_engine", None))
                 ):
-                    raise ValueError(
-                        "规则引擎声明需要同时提供 ENGINE 与 create_engine"
-                    )
+                    raise ValueError("规则引擎声明需要同时提供 ENGINE 与 create_engine")
                 ui_info = registry_mod.parse_plugin_ui(manifest_obj, module)
-                if not callable(getattr(module, "create_router", None)) and not (
-                    declared_kind == "engine"
-                    and callable(getattr(module, "create_engine", None))
-                ) and ui_info is None:
-                    raise ValueError("插件需要 API、规则引擎或 PLUGIN.ui 中的至少一种能力")
+                if (
+                    not callable(getattr(module, "create_router", None))
+                    and not (
+                        declared_kind == "engine"
+                        and callable(getattr(module, "create_engine", None))
+                    )
+                    and ui_info is None
+                ):
+                    raise ValueError(
+                        "插件需要 API、规则引擎或 PLUGIN.ui 中的至少一种能力"
+                    )
             except HTTPException:
                 purge_modules(dirname)
-                if dest.exists():
+                if activated and dest.exists():
                     shutil.rmtree(dest, ignore_errors=True)
-                if had_old and backup.exists():
+                if backed_up and backup.exists():
                     shutil.move(str(backup), str(dest))
                 raise
             except Exception as exc:  # noqa: BLE001 — 任何加载失败都回滚
                 purge_modules(dirname)
-                if dest.exists():
+                if activated and dest.exists():
                     shutil.rmtree(dest, ignore_errors=True)
-                if had_old and backup.exists():
+                if backed_up and backup.exists():
                     shutil.move(str(backup), str(dest))
                 msg = repr(exc) if len(repr(exc)) < 300 else type(exc).__name__
                 raise HTTPException(400, f"插件加载失败，已回滚：{msg}") from exc
             finally:
                 shutil.rmtree(staging, ignore_errors=True)
-                if backup.exists():
+                if activated and backup.exists() and dest.exists():
                     shutil.rmtree(backup, ignore_errors=True)
 
         # 让新插件进入注册表；引擎缓存清空以便覆盖安装后重建实例
         refresh_import_caches()
         registry_mod.discover_plugins(force=True)
-        registry_mod._INSTANCE_CACHE.clear()
+        # Existing mounted handlers still reference the old Python module.
+        # Keep them inaccessible until the next app assembly.
+        mounted = getattr(request.app.state, "mounted_plugins", None)
+        if mounted is not None:
+            mounted.discard(manifest_obj["name"])
 
         info = next((p for p in all_plugins() if p.name == manifest_obj["name"]), None)
         has_router = bool(info and info.create_router)
@@ -353,7 +438,8 @@ def create_router(ctx: "PluginContext") -> APIRouter:
         if info and info.kind == "engine":
             note = (
                 "规则引擎已生效；附带的 API 路由将在重启后端后挂载。"
-                if has_router else "规则引擎已即时生效。"
+                if has_router
+                else "规则引擎已即时生效。"
             )
         else:
             if has_router:

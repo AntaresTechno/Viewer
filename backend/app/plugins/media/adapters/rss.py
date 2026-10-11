@@ -24,7 +24,6 @@ from ....legado_rule.web_book import fetch_str
 from .. import schemas
 from .base import LegacyDocument, MediaCatalogPage, MediaSourceAdapter, ResolvedMedia
 
-
 _VERIFICATION_INPUT_RE = re.compile(
     r"\{\{\s*java\.getVerificationCode\([^{}]*\)\s*\}\}", re.IGNORECASE
 )

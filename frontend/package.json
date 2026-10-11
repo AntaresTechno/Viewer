@@ -6,7 +6,7 @@
   "scripts": {
     "dev": "vite",
     "typecheck": "vue-tsc --noEmit",
-    "test": "node --test tests/*.test.mjs",
+    "test": "node --test --test-concurrency=1 tests/*.test.mjs",
     "test:media": "node --test tests/mediaPlayback.test.mjs tests/mediaStream.test.mjs",
     "test:readers": "node --test tests/readers.test.mjs",
     "build": "npm run typecheck && vite build",

@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, onBeforeUnmount, onMounted, ref, watch } from "vue";
+import { computed, onBeforeUnmount, onMounted, ref } from "vue";
 import { useRoute, useRouter } from "vue-router";
 import {
   MiuixButton,
@@ -14,6 +14,7 @@ import type { Chapter, ShelfEntry, SourceInfo } from "@/api/client";
 import BookDetailHero from "@/components/BookDetailHero.vue";
 import { openReader } from "@/utils/reader";
 import { showAlert } from "@/services/appDialog";
+import SourceFailures from "@/components/SourceFailures.vue";
 
 const route = useRoute();
 const router = useRouter();
@@ -52,6 +53,8 @@ function realNum(i: number): number {
   return n;
 }
 const tocCached = ref(false);
+const tocError = ref("");
+let liveInfoReady = false;
 
 /* shelf / toc-queue state */
 const inShelf = ref<ShelfEntry | null>(null);
@@ -103,23 +106,27 @@ async function loadInfo() {
   loadError.value = "";
   try {
     void loadSourceInfo();
-    const r = await api.bookInfo(origin, bookUrl, qName, qAuthor, qCover);
+    const known = info.value;
+    const r = await api.bookInfo(origin, bookUrl, known?.name || qName, known?.author || qAuthor, known?.coverUrl || qCover);
     if (disposed) return;
     // 后端已做合并：规则取不到的字段保留搜索阶段已知值
     info.value = {
       ...r,
-      name: r.name || qName,
-      author: r.author || qAuthor,
-      coverUrl: r.coverUrl || qCover || "",
+      name: r.name || known?.name || qName,
+      author: r.author || known?.author || qAuthor,
+      coverUrl: r.coverUrl || known?.coverUrl || qCover || "",
     };
+    liveInfoReady = true;
     document.title = `${info.value.name} · Viewer`;
     void autoRefreshToc();
   } catch (e) {
-    // 已有缓存档案时静默保留缓存内容，不弹错误面板
+    // 保留已有档案；无法继续加载目录时在目录面板提供重试。
     if (!disposed && !info.value) loadError.value = errMsg(e);
+    else if (!disposed && !chapters.value.length) tocError.value = `书籍信息加载失败：${errMsg(e)}`;
   } finally {
     if (!disposed) loadingInfo.value = false;
   }
+  if (!disposed && liveInfoReady) await loadToc();
 }
 
 /**
@@ -172,13 +179,14 @@ async function loadBook() {
     }
   }
   if (disposed) return;
+  // A cached profile may not yet know the TOC URL. Read local chapters first;
+  // a source request waits until live book info has resolved its address.
+  await loadToc(false, false);
+  if (disposed) return;
   void loadInfo();
   void loadProgress();
   void loadShelf();
 }
-
-/** 缓存档案或书源详情就绪后拉取目录（懒加载，失败不打断详情）。 */
-watch(info, () => void loadToc());
 
 async function loadShelf() {
   try {
@@ -230,18 +238,24 @@ function stopPolling() {
   }
 }
 
-async function loadToc(force = false) {
+async function loadToc(force = false, fetchSource = true) {
   if (!info.value || loadingToc.value) return;
   if (chapters.value.length && !force) return;
+  if (fetchSource && !liveInfoReady) { await loadInfo(); return; }
   loadingToc.value = true;
+  tocError.value = "";
   try {
-    const r = await api.chaptersCached(origin, bookUrl);
+    let r = await api.chaptersCached(origin, bookUrl, false);
+    if (disposed) return;
+    if (!r.chapters.length && fetchSource) {
+      r = await api.toc(origin, info.value.tocUrl || bookUrl, bookUrl, info.value.name);
+    }
     if (disposed) return;
     chapters.value = r.chapters;
     tocCached.value = r.cached;
     void autoRefreshToc();
   } catch (e) {
-    if (!disposed) await showAlert(errMsg(e));
+    if (!disposed) tocError.value = errMsg(e);
   } finally {
     loadingToc.value = false;
   }
@@ -401,7 +415,7 @@ async function downloadToLibrary() {
 
     <!-- 详情加载中：骨架屏（封面 + 标题 + 章节面板占位，微光扫过），
          不再是悬空的小转圜 —— 版面先成形，读起来更像“还在载入”而非“空白”。 -->
-    <div v-if="loadingInfo" class="skel" aria-hidden="true">
+    <div v-if="loadingInfo && !info" class="skel" aria-hidden="true">
       <div class="skel-hero">
         <div class="skel-top">
           <div class="skel-cover"></div>
@@ -438,6 +452,7 @@ async function downloadToLibrary() {
     </MiuixCard>
 
     <div v-else-if="info" class="detail-wrap">
+      <p v-if="loadingInfo" role="status">正在更新书籍信息…</p>
       <!-- 统一详情头部：与阅读器内「书籍信息」弹层共用同一组件 -->
       <BookDetailHero
         class="page-hero"
@@ -468,6 +483,10 @@ async function downloadToLibrary() {
 
       <!-- 目录 -->
       <MiuixCard class="panel" :show-indication="false">
+        <div v-if="tocError" role="alert">
+          <SourceFailures :errors="[{ originName: '目录加载', message: tocError }]" />
+          <MiuixButton :disabled="loadingToc || loadingInfo" @click="loadToc(true)">重试目录</MiuixButton>
+        </div>
         <div class="toc-bar">
           <span class="toc-meta">
             共 {{ chapters.length }} 章
@@ -504,7 +523,7 @@ async function downloadToLibrary() {
             </li>
           </template>
         </ol>
-        <div v-if="!loadingToc && !chapters.length" class="center empty">
+        <div v-if="!loadingToc && !loadingInfo && !tocError && !chapters.length" class="center empty">
           <template v-if="tocStatus?.status === 'queued' || tocStatus?.status === 'running'">
             目录正在后台抓取，稍等片刻会自动出现…
           </template>

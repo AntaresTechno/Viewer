@@ -119,11 +119,20 @@ def chromium_path() -> str:
                     if not ((build / ".complete").is_file() and (build / executable).is_file()):
                         if build.exists():
                             raise ChromiumInstallError(f"Chromium 缓存不完整，请移走 {build} 后重试")
-                        try:
-                            unpacked.rename(build)
-                        except OSError:
-                            if not ((build / ".complete").is_file() and (build / executable).is_file()):
-                                raise
+                        cache_root = cache.resolve()
+                        if not unpacked.resolve().is_relative_to(cache_root) or not build.resolve().is_relative_to(cache_root):
+                            raise ChromiumInstallError("Chromium 缓存路径超出安装目录")
+                        for attempt in range(6):
+                            try:
+                                unpacked.rename(build)
+                                break
+                            except OSError as exc:
+                                if (build / ".complete").is_file() and (build / executable).is_file():
+                                    break
+                                # Antivirus/indexers may briefly deny directory moves.
+                                if not isinstance(exc, PermissionError) or attempt == 5:
+                                    raise
+                                time.sleep(0.05 * 2 ** attempt)
                     log.info("Chromium 已缓存：%s", build)
                     return str(build / executable)
         except ChromiumInstallError:

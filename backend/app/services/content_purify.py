@@ -179,7 +179,7 @@ async def purify_text(
             if r.regex:
                 flags = 0 if r.case_sensitive else re.IGNORECASE
 
-                def _sub(m: re.Match) -> str:
+                def _sub(m: re.Match, js_match=js_match, replacement=replacement) -> str:
                     if js_match:
                         return _run_js_replacement(
                             m.group(0),

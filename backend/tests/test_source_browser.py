@@ -17,10 +17,17 @@ from sqlalchemy.ext.asyncio import async_sessionmaker, create_async_engine
 from sqlalchemy.pool import StaticPool
 
 from app import models
-from app.core import db as core_db, deps
+from app.core import db as core_db
+from app.core import deps
 from app.core.config import settings
 from app.legado_rule import source_state, web_book
-from app.services.source_browser import BrowserError, LoginSession, SourceBrowser, login_url, render_webview
+from app.services.source_browser import (
+    BrowserError,
+    LoginSession,
+    SourceBrowser,
+    login_url,
+    render_webview,
+)
 
 
 def test_login_target_fallback_and_validation():

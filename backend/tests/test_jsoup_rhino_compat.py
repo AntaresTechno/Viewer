@@ -5,12 +5,50 @@ import json
 
 import pytest
 
-from app.legado_rule.analyze_rule import AnalyzeRule
 from app.legado_rule import js_bridge as jb
+from app.legado_rule.analyze_rule import AnalyzeRule
 from app.legado_rule.web_book import _parse_book_list
 
 if jb.detect_engine() is None:
     pytest.skip("需要 QuickJS", allow_module_level=True)
+
+
+def test_document_type_and_detached_element_mutations_preserve_identity():
+    result = jb.eval_js("""
+      var D = Java.type('org.jsoup.nodes.Document'), E = Java.type('org.jsoup.nodes.Element');
+      var doc = org.jsoup.Jsoup.parse('<div id="root"><i>old</i> tail <b>end</b></div>');
+      var root = doc.select('#root').first(), old = root.select('i').first();
+      var p = doc.createElement('p'), img = doc.createElement('img');
+      img.attr('src', '/avatar.png'); p.appendChild(img).appendText('A < B & C');
+      var detached = p.parent() === null && doc.select('p').isEmpty();
+      old.replaceWith(p);
+      ({type:doc.getClass().getName(), document:doc instanceof D, element:doc instanceof E,
+        detached:detached, same:root.select('p').first() === p,
+        oldDetached:old.parent() === null, html:root.html(), img:img.parent() === p});
+    """, {})
+    assert result == dict(type='org.jsoup.nodes.Document', document=True, element=True,
+                         detached=True, same=True, oldDetached=True, img=True,
+                         html='<p><img src="/avatar.png">A &lt; B &amp; C</p> tail <b>end</b>')
+
+
+def test_moving_and_replacing_existing_nodes_leave_sibling_text_in_place():
+    result = jb.eval_js("""
+      var doc = org.jsoup.Jsoup.parse('<div><i>A</i> tail <b>B</b></div><section></section>');
+      var div=doc.select('div').first(), section=doc.select('section').first();
+      section.appendChild(div.select('i').first());
+      var before=div.html();
+      div.select('b').first().replaceWith(section.select('i').first());
+      ({before:before,after:div.html(),section:section.html()});
+    """, {})
+    assert result == dict(before=' tail <b>B</b>', after=' tail <i>A</i>', section='')
+
+
+def test_html_format_host_call_uses_current_base_and_preserves_images():
+    result = jb.eval_js("java.htmlFormat('<p>A &amp; B</p><img src=\"../img.png\"><script>bad()</script><p>C</p>')",
+                        {'__bridge__': jb.JavaBridge(base_url='https://fixture.test/chapter/1')})
+    assert 'A & B' in result and 'C' in result
+    assert '<img src="https://fixture.test/img.png">' in result
+    assert 'bad()' not in result
 
 
 def test_org_jsoup_is_available_with_common_element_methods():
@@ -50,7 +88,7 @@ def test_jsoup_result_fragment_can_replace_analyze_rule_content():
     analyzer = AnalyzeRule(source=source)
     analyzer.set_content('<meta property="og:novel:book_name" content="测试书">')
     items = analyzer.get_element("@js:" + rule)
-    assert items and "测试书" in str(items[0])
+    assert items and items[0].tag == "li" and "测试书" in items[0].text_content()
 
 
 def test_lxml_result_keeps_jsoup_element_api_for_bilinovel_fields():

@@ -7,6 +7,7 @@ import httpx
 import pytest
 from sqlalchemy import text
 from sqlalchemy.ext.asyncio import create_async_engine
+from test_media_library_api import _make_app
 
 from app import models
 from app.legado_rule.analyze_rule import AnalyzeRule
@@ -15,7 +16,6 @@ from app.legado_rule.js_bridge import JsEvaluator
 from app.legado_rule.web_book import format_content_keep_img
 from app.plugins.media.adapters import book as adapter_module
 from app.plugins.media.adapters.base import ResolvedMedia
-from test_media_library_api import _make_app
 
 
 def test_json_lists_and_dictionary_src_keep_their_shape():
@@ -65,9 +65,11 @@ def test_jsoup_collections_support_lazy_image_attribute_mutation():
     ar = AnalyzeRule(source={})
     ar.set_content('<div class="pages"><img data-original="https://cdn.test/1.jpg"><img data-original="https://cdn.test/2.jpg"></div>')
     result = ar.get_string("@js:const imgs=java.getElements('.pages img'); imgs.forEach(e=>e.attr('src',e.attr('data-original'))); imgs")
-    images = json.loads(result)
-    assert 'src="https://cdn.test/1.jpg"' in images[0]
-    assert 'src="https://cdn.test/2.jpg"' in images[1]
+    from app.legado_rule.analyzer_css import parse_doc
+
+    assert parse_doc(result).xpath('//img/@src') == [
+        'https://cdn.test/1.jpg', 'https://cdn.test/2.jpg',
+    ]
 
 
 @pytest.mark.asyncio
@@ -150,8 +152,9 @@ async def test_book_and_chapter_context_survive_a_new_db_session(monkeypatch):
 
 @pytest.mark.asyncio
 async def test_old_media_rows_gain_context_columns_idempotently():
+    from test_db_migration_variables import OLD_CHAPTER_SQL, OLD_SHELF_SQL, STUB_TABLES
+
     from app.core.db import _migrate_sqlite
-    from test_db_migration_variables import OLD_SHELF_SQL, OLD_CHAPTER_SQL, STUB_TABLES
     engine = create_async_engine('sqlite+aiosqlite://')
     async with engine.begin() as conn:
         for ddl in (OLD_SHELF_SQL, OLD_CHAPTER_SQL, *STUB_TABLES):

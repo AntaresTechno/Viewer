@@ -62,19 +62,24 @@ def _login_header_map(source: dict | None) -> dict[str, str] | None:
 
 def get_absolute_url(base_url: str | None, relative: str) -> str:
     rel = (relative or "").strip()
+    # HttpUrl drops embedded ASCII CR/LF/tab in addresses. Rule URLs can carry
+    # request options; preserve that suffix verbatim, including body whitespace.
+    option = PARAM_PATTERN.search(rel)
+    suffix = rel[option.start():] if option else ""
+    rel = (rel[:option.start()] if option else rel).translate({10: None, 13: None, 9: None})
     if not base_url:
-        return rel.split(",")[0] if rel.startswith("http") else rel
-    base = base_url.split(",")[0]
+        return rel + suffix
+    base = PARAM_PATTERN.split(base_url, maxsplit=1)[0].translate({10: None, 13: None, 9: None})
     if rel.startswith(("http://", "https://", "data:", "ws://", "wss://")):
-        return rel
+        return rel + suffix
     if rel.lower().startswith("javascript"):
         return ""
     from urllib.parse import urljoin
 
     try:
-        return urljoin(base, rel)
+        return urljoin(base, rel) + suffix
     except Exception:  # noqa: BLE001
-        return rel
+        return rel + suffix
 
 
 def get_base_url(url: str) -> str | None:
@@ -310,7 +315,7 @@ class AnalyzeUrl:
                 except (TypeError, ValueError):
                     self.retry = 0
                 wv = option.get("webView")
-                self.use_web_view = bool(wv) and str(wv).lower() != "false"
+                self.use_web_view = wv is not None and wv is not False and wv not in ("", "false")
                 if option.get("webJs"):
                     self.web_js = str(option["webJs"])
                 self.web_view_delay_time = max(0, int(option.get("webViewDelayTime") or 0))
@@ -336,19 +341,11 @@ class AnalyzeUrl:
 
     # -------------------------------------------------------------- helpers
     def _parse_option(self, text: str) -> dict | None:
+        from .lenient_options import parse_options
+
         try:
-            obj = json.loads(text)
-            return obj if isinstance(obj, dict) else None
-        except Exception:
-            pass
-        # GSON-lenient fallback: quote unquoted keys/values crudely
-        try:
-            fixed = text.translate(str.maketrans({'“': '"', '”': '"', '‘': "'", '’': "'"}))
-            fixed = re.sub(r"(?<!\\)'", '"', fixed)
-            fixed = re.sub(r'([{,]\s*)([A-Za-z_][\w-]*)(\s*:)', r'\1"\2"\3', fixed)
-            obj = json.loads(fixed)
-            return obj if isinstance(obj, dict) else None
-        except Exception:
+            return parse_options(text)
+        except (ValueError, SyntaxError, TypeError, RecursionError):
             raise RuleError(f"URL 参数解析失败: {text[:80]}…") from None
 
     def _source_headers(self) -> dict[str, str] | None:

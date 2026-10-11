@@ -7,9 +7,9 @@ from fastapi import Depends, HTTPException, Request, WebSocket, status
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from ..models import Role, User
 from .db import get_db
 from .security import decode_token
-from ..models import Role, User
 
 
 def _extract_token(request: Request) -> str | None:
@@ -35,8 +35,16 @@ async def resolve_user(
     payload = decode_token(token)
     if not payload:
         return None
-    user = await db.get(User, int(payload["sub"]))
+    try:
+        user_id = int(payload["sub"])
+    except (KeyError, ValueError, TypeError):
+        return None
+    user = await db.get(User, user_id)
     if user is None or not user.is_active:
+        return None
+    if payload.get("name") != user.username:
+        return None
+    if payload.get("ver", 0) != user.token_version:
         return None
     perms: set[str] = set()
     for rid in user.role_ids or []:
@@ -56,6 +64,8 @@ async def get_current_user(
             detail="未登录或登录已过期",
             headers={"WWW-Authenticate": "Bearer"},
         )
+    from ..services.rule_interaction import authorize
+    authorize(*resolved)
     return resolved
 
 

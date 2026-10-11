@@ -1,6 +1,8 @@
 /** Typed API client for the Viewer backend. */
 import axios from "axios";
+import { applyCapabilities } from "@/services/pluginAvailability";
 import { readStorage, writeStorage } from "@/utils/storage";
+import { interactionClient, interactionEnabled, beginRuleRequest, endRuleRequest } from "@/services/ruleInteraction";
 
 export interface UserPublic {
   id: number;
@@ -45,6 +47,7 @@ export interface PluginItem {
   requires: string[];
   missingDependencies: string[];
   enabled: boolean;
+  active?: boolean;
   ui: { title: string } | null;
 }
 
@@ -133,6 +136,8 @@ export interface JsEngines {
 
 export interface DashboardSummary {
   users_total: number;
+  users_active: number;
+  superusers_active: number;
   sources_total: number;
   rss_sources_total: number;
   media_sources_total: number;
@@ -258,6 +263,13 @@ export interface LoginRunResult {
   rebuild?: boolean;
 }
 
+export interface RuleVerification {
+  id: string;
+  sourceName: string;
+  sourceUrl: string;
+  expiresAt: number;
+}
+
 export interface WebViewSession {
   id: string;
   url: string;
@@ -365,6 +377,8 @@ export interface ExploreActionResult {
   openLogin: boolean;
   /** 书源请求以该关键词搜索（java.searchBook） */
   searchKey: string | null;
+  /** Legado BookSearchScope：JSON 或逗号分隔的书源/分组 */
+  searchScope?: string | null;
   /** 书源 JS 打印的日志（java.toast / java.log） */
   log: string[];
   /** 控件当前值（infoMap），用于回显 */
@@ -568,12 +582,20 @@ const http = axios.create({ baseURL: "/api", timeout: 60_000 });
 http.interceptors.request.use((cfg) => {
   const token = readStorage("viewer_token");
   if (token) cfg.headers.Authorization = `Bearer ${token}`;
+  if (token && interactionEnabled) {
+    cfg.headers["X-Viewer-Interaction"] = interactionClient;
+    if (/^\/(books|legado|media|rss)(\/|\?)/.test(cfg.url || "")) {
+      beginRuleRequest(cfg);
+      if (cfg.timeout && cfg.timeout < 240_000) cfg.timeout = 240_000;
+    }
+  }
   return cfg;
 });
 
 http.interceptors.response.use(
-  (r) => r,
+  (r) => { endRuleRequest(r.config); return r; },
   (err) => {
+    endRuleRequest(err?.config);
     if (err?.response?.status === 401 && !["/login", "/register"].includes(location.pathname)) {
       writeStorage("viewer_token", null);
       writeStorage("viewer_user", null);
@@ -725,7 +747,7 @@ export const api = {
   /** 后端连通性自检（公开、无鉴权、轻量）：读不到即视为离线。 */
   health: async () => {
     const r = await http.get("/health");
-    return r.data as { status: string; app?: string };
+    return r.data as { status: string; app?: string; plugins?: Record<string, boolean>; permissions?: Record<string, boolean> };
   },
   login: async (username: string, password: string) => {
     const r = await http.post<{ token: string; user: UserPublic }>(
@@ -744,18 +766,18 @@ export const api = {
   me: async () => (await http.get<UserPublic>("/auth/me")).data,
   updateProfile: async (patch: Partial<Pick<UserPublic,
     "display_name" | "email" | "bio" | "avatar_hue">>) => {
-    await http.patch("/auth/me/profile", patch);
+    return (await http.patch<UserPublic>("/auth/me/profile", patch)).data;
   },
   changePassword: async (old_password: string, new_password: string) => {
-    await http.post("/auth/me/password", { old_password, new_password });
+    return (await http.post<{ ok: boolean; token: string }>("/auth/me/password", { old_password, new_password })).data;
   },
 
   /* ------------------------------------------------------------- admin */
   dashboard: async () =>
     (await http.get<DashboardSummary>("/dashboard")).data,
 
-  usersList: async (keyword = "", page = 1) => {
-    const r = await http.get("/users", { params: { keyword, page, size: 50 } });
+  usersList: async (keyword = "", page = 1, size = 20, active?: boolean) => {
+    const r = await http.get("/users", { params: { keyword, page, size, active } });
     return r.data as { total: number; items: UserPublic[] };
   },
   userCreate: async (body: Record<string, unknown>) => {
@@ -802,7 +824,9 @@ export const api = {
     return r.data as { items: PluginItem[] };
   },
   pluginToggle: async (name: string, enabled: boolean) => {
-    await http.post(`/plugins/${name}/toggle`, { enabled });
+    const r = await http.post(`/plugins/${name}/toggle`, { enabled });
+    applyCapabilities(r.data);
+    return r.data as { note?: string | null };
   },
   pluginInstall: async (file: File) => {
     const fd = new FormData();
@@ -852,10 +876,15 @@ export const api = {
     return (await http.post<ProtocolImportResult>(path, { ...action.payload, ...(data === undefined ? {} : { data }) })).data;
   },
   /* ------------------------------------------------- legado 书源登录 */
+  verificationPending: async () =>
+    (await http.get<{ items: RuleVerification[] }>("/webview/verifications")).data,
+  verificationSubmit: async (id: string, code?: string, cancel = false) => {
+    await http.post(`/webview/verifications/${id}`, { code, cancel });
+  },
   webviewOpen: async (sourceUrl: string, url?: string) =>
     (await http.post<WebViewSession>("/webview/sessions", { source_url: sourceUrl, url })).data,
   webviewFrame: async (id: string) =>
-    (await http.get<{ image: string; url: string; title: string }>(`/webview/sessions/${id}/frame`)).data,
+    (await http.get<{ image: string; url: string; title: string; loading?: boolean }>(`/webview/sessions/${id}/frame`)).data,
   webviewInput: async (id: string, event: WebViewInput) => {
     await http.post(`/webview/sessions/${id}/input`, event);
   },
@@ -1007,12 +1036,13 @@ export const api = {
     key: string,
     page: number,
     sourceIds?: number[],
-  ): Promise<{ items: BookResult[]; errors: { message: string; originName?: string }[] }> => {
+    signal?: AbortSignal,
+  ): Promise<{ items: BookResult[]; errors: { message: string; originName?: string }[]; sourceCount?: number; totalSources?: number; sourceLimit?: number }> => {
     const r = await http.post("/books/search", {
       key,
       page,
       source_ids: sourceIds,
-    });
+    }, { signal });
     return r.data;
   },
   bookInfo: async (
@@ -1110,9 +1140,9 @@ export const api = {
     );
     return r.data;
   },
-  exploreKinds: async (sourceUrl: string) => {
+  exploreKinds: async (sourceUrl: string, signal?: AbortSignal) => {
     const params = new URLSearchParams({ source_url: sourceUrl });
-    const r = await http.get(`/books/explore/kinds?${params.toString()}`);
+    const r = await http.get(`/books/explore/kinds?${params.toString()}`, { signal });
     return r.data as { items: ExploreKind[]; values: Record<string, string> };
   },
   /**
@@ -1123,17 +1153,18 @@ export const api = {
     sourceUrl: string,
     kind: ExploreKind,
     value?: string | null,
+    signal?: AbortSignal,
   ): Promise<ExploreActionResult> => {
     const r = await http.post<ExploreActionResult>("/books/explore/action", {
       source_url: sourceUrl,
       kind,
       value: value ?? null,
-    });
+    }, { signal });
     return r.data;
   },
-  exploreBooks: async (sourceUrl: string, url: string, page: number) => {
+  exploreBooks: async (sourceUrl: string, url: string, page: number, signal?: AbortSignal) => {
     const params = new URLSearchParams({ source_url: sourceUrl, url, page: String(page) });
-    const r = await http.get(`/books/explore?${params.toString()}`);
+    const r = await http.get(`/books/explore?${params.toString()}`, { signal });
     return r.data as { items: BookResult[] };
   },
   chaptersCached: async (sourceUrl: string, bookUrl: string, fallback = true) => {
@@ -1145,10 +1176,12 @@ export const api = {
     const r = await http.get(`/books/chapters?${params.toString()}`);
     return r.data as { chapters: Chapter[]; cached: boolean };
   },
-  toc: async (sourceUrl: string, tocUrl: string) => {
+  toc: async (sourceUrl: string, tocUrl: string, bookUrl = "", name = "") => {
     const params = new URLSearchParams({
       source_url: sourceUrl,
       toc_url: tocUrl,
+      book_url: bookUrl,
+      name,
     });
     const r = await http.get(`/books/toc?${params.toString()}`);
     return r.data as { chapters: Chapter[]; cached: boolean };

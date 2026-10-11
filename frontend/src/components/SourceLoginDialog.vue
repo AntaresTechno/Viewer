@@ -281,9 +281,8 @@ async function webviewSaved() {
           >{{ showCookie ? "收起 Cookie 登录" : "⟨/⟩ 手工粘贴 Cookie（账号会话）" }}</button>
           <template v-if="showCookie">
             <p class="hint">
-              部分书源（如番茄）的目录 / 正文 / 搜索需要账号登录后的
-              <code>sessionid</code> Cookie；「番茄真机」按钮只注册了设备、并非账号登录。
-              请从番茄抓取账号 Cookie 粘贴保存（会写入到下方域名）。
+              若书源需要登录后的 Cookie，可从对应网站复制并粘贴保存。
+              Cookie 仅写入下方归属域名；跨域登录由书源自己的规则处理。
             </p>
             <MiuixInput v-model="cookieUrl" label="Cookie 归属域名" single-line />
             <textarea

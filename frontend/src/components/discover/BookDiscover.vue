@@ -16,7 +16,7 @@
  * 4. 响应服务端回传的信号：refresh（重拉分类）/ openLogin（打开书源
  *    登录）/ searchKey（跳搜索页）。
  */
-import { computed, onMounted, ref } from "vue";
+import { computed, onBeforeUnmount, onMounted, ref } from "vue";
 import { useRouter } from "vue-router";
 import {
   MiuixButton,
@@ -36,6 +36,7 @@ import { calculateFlexRows, flexLayout, rowSpan } from "@/utils/exploreLayout";
 import SourceLoginDialog from "@/components/SourceLoginDialog.vue";
 import { useAuth } from "@/stores/auth";
 import { useRequestGate } from "@/composables/useRequestGate";
+import SourceFailures from "@/components/SourceFailures.vue";
 
 defineProps<{ embedded?: boolean }>();
 const $router = useRouter();
@@ -54,6 +55,7 @@ const books = ref<BookResult[]>([]);
 const page = ref(1);
 const loading = ref(false);
 const loadingKinds = ref(false);
+const loadingSources = ref(true);
 const error = ref("");
 const done = ref(false);
 const logs = ref<string[]>([]);
@@ -62,6 +64,20 @@ const showLogin = ref(false);
 const kindsRequest = useRequestGate();
 const booksRequest = useRequestGate();
 const actionRequest = useRequestGate();
+const sourceRequest = useRequestGate();
+const sourceFilter = ref("");
+const pickerOpen = ref(true);
+const filteredSources = computed(() => sources.value.filter((s) =>
+  `${s.sourceName} ${s.sourceUrl} ${s.sourceGroup}`.toLowerCase().includes(sourceFilter.value.trim().toLowerCase())));
+const errorPhase = ref<'sources' | 'kinds' | 'books' | 'action'>('sources');
+let lastAction: { kind: ExploreKind; value?: string | null } | undefined;
+let kindsController: AbortController | undefined;
+let booksController: AbortController | undefined;
+let actionController: AbortController | undefined;
+onBeforeUnmount(() => {
+  for (const gate of [sourceRequest, kindsRequest, booksRequest, actionRequest]) gate.invalidate();
+  kindsController?.abort(); booksController?.abort(); actionController?.abort();
+});
 
 /** 按 legado flex 算法排好的控件行。 */
 const kindRows = computed(() =>
@@ -80,23 +96,42 @@ const activeSourceName = computed(
     activeSource.value,
 );
 
-onMounted(async () => {
+onMounted(loadSources);
+async function loadSources() {
+  const isCurrent = sourceRequest.start();
+  loadingSources.value = true;
+  error.value = '';
+  errorPhase.value = 'sources';
   try {
     const r = await api.sourcesList();
+    if (!isCurrent()) return;
     sources.value = r.items.filter((s) => s.enabled && s.hasExplore);
   } catch (e) {
-    error.value = errMsg(e);
+    if (isCurrent()) error.value = errMsg(e);
+  } finally {
+    if (isCurrent()) loadingSources.value = false;
   }
-});
+}
+
+function retry() {
+  if (errorPhase.value === 'sources') void loadSources();
+  else if (errorPhase.value === 'kinds') void loadKinds(activeSource.value);
+  else if (errorPhase.value === 'action' && lastAction) void runAction(lastAction.kind, lastAction.value);
+  else void fetchBooks();
+}
 
 /** 点击源标签即选中并加载分类；进入页面时不自动请求。 */
 async function selectSource(url: string) {
+  if (url === activeSource.value) { pickerOpen.value = false; return; }
+  kindsController?.abort(); booksController?.abort(); actionController?.abort();
   booksRequest.invalidate();
   actionRequest.invalidate();
   loading.value = false;
   acting.value = false;
   showLogin.value = false;
   activeSource.value = url;
+  pickerOpen.value = false;
+  lastAction = undefined;
   kinds.value = [];
   values.value = {};
   activeKindUrl.value = "";
@@ -108,24 +143,33 @@ async function selectSource(url: string) {
 }
 
 async function loadKinds(url: string) {
+  kindsController?.abort();
+  const controller = kindsController = new AbortController();
   const isCurrent = kindsRequest.start();
   loadingKinds.value = true;
+  error.value = "";
+  errorPhase.value = 'kinds';
   try {
-    const r = await api.exploreKinds(url);
+    const r = await api.exploreKinds(url, controller.signal);
     if (!isCurrent()) return;
     kinds.value = r.items;
     values.value = r.values ?? {};
+    for (const kind of r.items) {
+      if (!(kind.title in values.value)) values.value[kind.title] = kind.default ?? kind.chars?.[0] ?? "";
+    }
     if (!kinds.value.length) {
-      error.value = "该书源的发现规则未返回分类，可到书源管理认证后重试。";
+      error.value = "该书源的发现规则没有返回分类，可重试或选择其它书源。";
       return;
     }
     // 之前的分类可能已被 refreshExplore 换掉，重拉后要重新挑一个
     const still = kinds.value.some((k) => k.url === activeKindUrl.value);
-    if (!still) {
-      const first = kinds.value.find((k) => k.url);
-      activeKindUrl.value = "";
-      if (first) await pickKind(first.url!);
-    }
+    const next = still ? activeKindUrl.value : kinds.value.find((k) => k.url)?.url;
+    booksController?.abort();
+    booksRequest.invalidate();
+    loading.value = false;
+    activeKindUrl.value = "";
+    books.value = [];
+    if (next) await pickKind(next);
   } catch (e) {
     if (isCurrent()) error.value = errMsg(e);
   } finally {
@@ -136,6 +180,7 @@ async function loadKinds(url: string) {
 async function pickKind(url: string) {
   if (!url || activeKindUrl.value === url) return;
   booksRequest.invalidate();
+  booksController?.abort();
   loading.value = false;
   error.value = "";
   activeKindUrl.value = url;
@@ -151,11 +196,14 @@ async function fetchBooks() {
   loading.value = true;
   error.value = "";
   const isCurrent = booksRequest.start();
+  const controller = booksController = new AbortController();
+  errorPhase.value = 'books';
   try {
     const r = await api.exploreBooks(
       activeSource.value,
       activeKindUrl.value,
       page.value,
+      controller.signal,
     );
     if (!isCurrent()) return;
     books.value.push(...r.items);
@@ -170,7 +218,7 @@ async function fetchBooks() {
 
 function valueOf(kind: ExploreKind): string {
   const cur = values.value[kind.title];
-  if (cur) return cur;
+  if (cur !== undefined) return cur;
   return kind.default ?? kind.chars?.[0] ?? "";
 }
 
@@ -185,18 +233,29 @@ async function runAction(kind: ExploreKind, value?: string | null) {
   if (!activeSource.value || acting.value) return;
   const isCurrent = actionRequest.start();
   const source = activeSource.value;
+  const previous = { ...values.value };
+  lastAction = { kind, value };
+  const controller = actionController = new AbortController();
+  if (value !== undefined && value !== null) values.value = { ...previous, [kind.title]: value };
   acting.value = true;
   error.value = "";
+  errorPhase.value = 'action';
   try {
     const res: ExploreActionResult = await api.exploreKindAction(
       source,
       kind,
       value ?? null,
+      controller.signal,
     );
     if (!isCurrent()) return;
     if (res.values) values.value = res.values;
     logs.value = res.log ?? [];
-    if (res.error) error.value = res.error;
+    if (res.error) {
+      if (!res.values) values.value = previous;
+      errorPhase.value = 'action';
+      error.value = res.error;
+      return;
+    }
     if (res.refresh) await loadKinds(source);
     if (!isCurrent()) return;
     if (res.openLogin) {
@@ -206,17 +265,25 @@ async function runAction(kind: ExploreKind, value?: string | null) {
           "该书源请求打开登录页。请到 管理 → 书源管理 登录此书源（需要 legado.login 权限）。";
     }
     if (res.searchKey) {
-      await $router.push({ path: "/search", query: { q: res.searchKey } });
+      await $router.push({ path: "/search", query: {
+        q: res.searchKey, ...(res.searchScope ? { scope: res.searchScope } : {}),
+      } });
     }
   } catch (e) {
-    if (isCurrent()) error.value = errMsg(e);
+    if (isCurrent()) { values.value = previous; errorPhase.value = 'action'; error.value = errMsg(e); }
   } finally {
     if (isCurrent()) acting.value = false;
   }
 }
 
+function onTextEnter(event: KeyboardEvent, kind: ExploreKind) {
+  event.preventDefault();
+  if (!event.isComposing && event.keyCode !== 229) {
+    void runAction(kind, values.value[kind.title]);
+  }
+}
+
 function onSelectChange(kind: ExploreKind, value: string) {
-  values.value = { ...values.value, [kind.title]: value };
   void runAction(kind, value);
 }
 
@@ -226,7 +293,6 @@ function toggleKind(kind: ExploreKind) {
   const cur = valueOf(kind);
   const idx = chars.indexOf(cur);
   const next = chars[(idx + 1) % chars.length];
-  values.value = { ...values.value, [kind.title]: next };
   void runAction(kind, next);
 }
 
@@ -247,20 +313,27 @@ async function openBook(b: BookResult) {
 <template>
   <div>
 
-    <div class="src-row">
+    <details class="source-picker" :open="pickerOpen" @toggle="pickerOpen = ($event.target as HTMLDetailsElement).open">
+    <summary>{{ activeSource ? `当前书源：${activeSourceName}` : `选择发现书源 · ${sources.length} 个` }}</summary>
+    <input v-model="sourceFilter" class="source-filter" aria-label="筛选发现书源" placeholder="筛选书源名称、分组或地址" />
+    <div class="src-row" role="group" aria-label="发现书源">
       <button
-        v-for="s in sources"
+        v-for="s in filteredSources"
         :key="s.sourceUrl"
         class="chip"
         :class="{ selected: s.sourceUrl === activeSource }"
+        :aria-pressed="s.sourceUrl === activeSource"
         @click="selectSource(s.sourceUrl)"
       >
         {{ s.sourceName || s.sourceUrl }}
       </button>
-      <span v-if="!sources.length" class="none-src">
+      <span v-if="!sources.length && !loadingSources && !error" class="none-src">
         没有启用且配置了发现的书源，请到 管理 → 书源管理 导入。
       </span>
     </div>
+    <p v-if="sourceFilter && !filteredSources.length" class="none-src">没有匹配的书源。</p>
+    </details>
+    <div v-if="loadingSources" class="center" role="status" aria-label="正在加载书源"><MiuixProgressIndicator /></div>
 
     <div
       v-if="sources.length && !activeSource && !loadingKinds"
@@ -278,6 +351,7 @@ async function openBook(b: BookResult) {
             v-if="cell.item.type === 'url'"
             class="ktile"
             :class="{ selected: cell.item.url === activeKindUrl }"
+            :aria-pressed="cell.item.url === activeKindUrl"
             :style="{ flex: `${cell.span} 1 0` }"
             :disabled="!cell.item.url"
             @click="pickKind(cell.item.url ?? '')"
@@ -303,7 +377,9 @@ async function openBook(b: BookResult) {
             class="kinput"
             :style="{ flex: `${cell.span} 1 0` }"
             :placeholder="cell.item.title"
-            @keyup.enter="runAction(cell.item, values[cell.item.title])"
+            :aria-label="cell.item.title"
+            :disabled="acting"
+            @keydown.enter="onTextEnter($event, cell.item)"
             @change="runAction(cell.item, values[cell.item.title])"
           />
 
@@ -317,6 +393,7 @@ async function openBook(b: BookResult) {
               <select
                 class="ksel"
                 :value="valueOf(cell.item)"
+                :aria-label="cell.item.title"
                 :disabled="acting"
                 @change="
                   onSelectChange(
@@ -367,9 +444,8 @@ async function openBook(b: BookResult) {
       <MiuixProgressIndicator />
     </div>
     <div v-if="error" class="err" role="alert">
-      <p>{{ error }}</p>
-      <MiuixButton v-if="activeKindUrl" :disabled="loading" @click="fetchBooks">重试</MiuixButton>
-      <MiuixButton v-else-if="activeSource" :disabled="loadingKinds" @click="loadKinds(activeSource)">重试分类</MiuixButton>
+      <SourceFailures :errors="[{ originName: activeSourceName || '加载书源', message: error }]" />
+      <MiuixButton :disabled="loading || loadingKinds || acting || loadingSources" @click="retry">{{ errorPhase === 'action' ? '重试此操作' : errorPhase === 'sources' ? '重新加载书源' : errorPhase === 'kinds' ? '重试分类' : '重试内容' }}</MiuixButton>
     </div>
 
     <details v-if="logs.length" class="logbox">
@@ -426,6 +502,11 @@ async function openBook(b: BookResult) {
 </template>
 
 <style scoped>
+.source-picker { margin-bottom: 14px; border: 1px solid var(--m-color-outline); border-radius: 14px; padding: 0 12px; }
+.source-picker > summary { padding: 12px 0; cursor: pointer; font-size: 13px; overflow-wrap: anywhere; }
+.source-filter { width: 100%; box-sizing: border-box; padding: 10px 12px; border: 1px solid var(--m-color-outline); border-radius: 10px; background: transparent; color: inherit; margin-bottom: 10px; }
+.chip, .ktile, .kinput, .ksel { min-height: 44px; box-sizing: border-box; }
+.chip:focus-visible, .ktile:focus-visible, summary:focus-visible { outline: 2px solid var(--m-color-primary); outline-offset: 2px; }
 .src-row {
   display: flex;
   flex-wrap: wrap;

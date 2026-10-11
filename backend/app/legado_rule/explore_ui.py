@@ -33,7 +33,7 @@ import json
 from typing import Any
 
 from .source_bridge import InfoMapBridge, SourceLoginBridge, bridges_for, source_key
-from .source_login import get_login_info, get_login_js
+from .source_login import get_login_info
 
 # legado ``FlexChildStyle`` 的默认值（data class 默认参数）。书源只写
 # layout_flexGrow / layout_flexBasisPercent 两个，其余必须补默认，否则
@@ -117,6 +117,7 @@ class ExploreJavaBridge(SourceLoginBridge):
         text = str(key or "").strip()
         if text:
             self._signals["searchKey"] = text
+            self._signals["searchScope"] = str(searchScope or "")
 
     def refreshExplore(self) -> None:
         """请求重建发现页 —— 经 ``on_rebuild`` 变成 ``refresh`` 信号。"""
@@ -172,7 +173,7 @@ def run_kind_action(source: dict, kind: dict | None, value: str | None = None,
 
     kind = kind if isinstance(kind, dict) else {}
     signals: dict[str, Any] = {"refresh": False, "openLogin": False,
-                               "searchKey": None}
+                               "searchKey": None, "searchScope": None}
     log: list[str] = []
 
     def _on_rebuild(_delta: bool) -> None:
@@ -190,18 +191,12 @@ def run_kind_action(source: dict, kind: dict | None, value: str | None = None,
     bindings = _kind_bindings(source, get_login_info(source), info_map,
                               bridge, long_click)
 
-    # legado 的 evalButtonClick 只 eval action 本身（loginUrl 不前置）。
-    # 但番茄的 z()/w() 读 loginUrl 注入的 $$$ 配置包，不前置会
-    # ReferenceError；番茄自己也把 eval(String(source.loginUrl)) 写在
-    # 每条规则首行。前置失败不阻断动作——action 可能并不依赖它。
-    login_js = get_login_js(source) or ""
     action = str(kind.get("action") or "").strip()
-    code = f"{login_js}\n{action}" if login_js else action
 
     error: str | None = None
     if action:
         try:
-            eval_js(code, bindings)
+            eval_js(action, bindings)
         except Exception as exc:  # noqa: BLE001 - 动作失败要回传而非炸接口
             error = f"{type(exc).__name__}: {exc}"
             log.append(f"[error] {error}")
@@ -210,6 +205,7 @@ def run_kind_action(source: dict, kind: dict | None, value: str | None = None,
         "refresh": bool(signals["refresh"]),
         "openLogin": bool(signals["openLogin"]),
         "searchKey": signals["searchKey"],
+        "searchScope": signals["searchScope"],
         "log": log,
         "values": current_values(source),
         "error": error,

@@ -99,7 +99,6 @@ MD3 的内容 `webJs`、`sourceRegex`、`webViewDelayTime` 和 `java.webViewGetS
 
 ```dotenv
 VIEWER_CORS_ORIGINS=["https://reader.example.com"]
-VIEWER_SESSION_SSO_GROUPS=[["snssdk.com","fanqienovel.com"]]
 ```
 
-`VIEWER_SESSION_SSO_GROUPS` 用于把同一会话 Cookie 镜像到同组域名。清空为 `[]` 可关闭全局镜像；书源也可以用自身扩展字段覆盖。
+Cookie 按公共后缀列表确定可注册域名，同域子域共享。跨域登录必须由书源使用 `cookie.setCookie` 等公开桥接口显式处理；引擎不再自动复制会话 Cookie。

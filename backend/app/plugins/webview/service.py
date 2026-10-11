@@ -15,11 +15,22 @@ import time
 import uuid
 from dataclasses import dataclass, field
 from pathlib import Path
+from typing import TYPE_CHECKING
 from urllib.parse import urlsplit
 
 from ...core.config import DATA_DIR, settings
 from ...legado_rule import source_state
 from ...legado_rule.net import StrResponse
+from ...legado_rule.webview_contract import (
+    INITIAL_WAIT_MS,
+    MAX_EVALUATIONS,
+    RETRY_WAIT_MS,
+    evaluation_request,
+    evaluation_result,
+)
+
+if TYPE_CHECKING:
+    from ...services.rule_interaction import Interaction
 
 
 class WebViewError(RuntimeError):
@@ -51,6 +62,15 @@ class Session:
     lock: asyncio.Lock = field(default_factory=asyncio.Lock)
 
 
+@dataclass
+class Verification:
+    scope: Interaction
+    session_id: str
+    name: str
+    expires: float
+    result: asyncio.Future[str]
+
+
 class WebViewService:
     def __init__(self, state_dir: Path | None = None):
         self.state_dir = state_dir or DATA_DIR / "webview"
@@ -62,6 +82,7 @@ class WebViewService:
         self._sessions: dict[str, Session] = {}
         self._profiles: dict[str, asyncio.Lock] = {}
         self._jobs: set[asyncio.Task] = set()
+        self._verifications: dict[str, Verification] = {}
 
     def _start(self):
         with self._start_lock:
@@ -226,8 +247,10 @@ class WebViewService:
 
     async def _render(self, spec, timeout: float | None = None,
                       html: str | None = None) -> StrResponse:
+        budget = timeout or settings.webview_timeout
+        deadline = time.monotonic() + budget
         try:
-            async with asyncio.timeout(timeout or settings.webview_timeout):
+            async with asyncio.timeout(budget):
                 async with self._slots, self._profile_lock(spec.source_key or spec.url):
                     source = spec.source_key or spec.url
                     if any(s.source == source for s in self._sessions.values()):
@@ -247,16 +270,25 @@ class WebViewService:
                                     await route.fulfill(status=200, content_type="text/html", body=html)
                                 await page.route(spec.url, supplied_document)
                             response = await self._navigate(page, spec)
-                            # Let load-time JS settle; sites with long polling needn't be idle.
-                            await page.wait_for_timeout(settings.webview_render_wait_ms)
+                            await page.wait_for_load_state("load")
+                            await page.wait_for_timeout(INITIAL_WAIT_MS + max(0, spec.web_view_delay_time))
                             if spec.web_js:
-                                # eval preserves Legado's script-completion value (statements
-                                # as well as expressions). Promise results are awaited.
-                                value = await page.evaluate("code => (0, eval)(code)", spec.web_js)
-                                body = (value if isinstance(value, str) else
-                                        json.dumps(value, ensure_ascii=False)) if value is not None else await page.content()
+                                client = await context.new_cdp_session(page)
+                                try:
+                                    for evaluation in range(MAX_EVALUATIONS):
+                                        response_value = await client.send("Runtime.evaluate",
+                                            evaluation_request(spec.web_js, (deadline - time.monotonic()) * 1000))
+                                        value = evaluation_result(response_value)
+                                        if value is not None:
+                                            break
+                                        if evaluation == MAX_EVALUATIONS - 1:
+                                            raise WebViewError("WebView JS 执行超时，结果为 null", 504)
+                                        await page.wait_for_timeout(RETRY_WAIT_MS)
+                                    body = value if isinstance(value, str) else json.dumps(value, ensure_ascii=False, separators=(",", ":"))
+                                finally:
+                                    await client.detach()
                             else:
-                                body = await page.content()
+                                body = await page.evaluate("document.documentElement.outerHTML")
                             if spec.cookie_jar:
                                 await self._save(source, context)
                             return StrResponse(page.url, body,
@@ -277,16 +309,20 @@ class WebViewService:
     def render_sync(self, spec, timeout: float | None = None, html: str | None = None):
         return self.submit(self._render(spec, timeout, html)).result()
 
-    async def _open(self, owner: int, spec):
+    async def _open(self, owner: int, spec, html: str | None = None):
         async with (asyncio.timeout(settings.webview_timeout), self._session_open_lock,
                     self._profile_lock(spec.source_key)):
             if len(self._sessions) >= settings.webview_max_sessions:
                 raise WebViewError("WebView 会话数量已达上限，请关闭不用的页面", 429)
             if any(s.source == spec.source_key for s in self._sessions.values()):
                 raise WebViewError("该书源已有网页登录/验证会话，请先关闭", 409)
-            context = await self._context(spec.source_key, spec.url, spec.headers, spec.cookie_jar)
+            context = await self._context(spec.source_key, spec.url, spec.headers, spec.cookie_jar, spec.proxy)
             try:
                 page = await context.new_page()
+                if html is not None:
+                    async def document(route):
+                        await route.fulfill(status=200, content_type="text/html", body=html)
+                    await page.route(spec.url, document, times=1)
                 await self._navigate(page, spec)
                 sid = uuid.uuid4().hex
                 self._sessions[sid] = Session(owner, spec.source_key, context, page, spec.cookie_jar)
@@ -294,6 +330,115 @@ class WebViewService:
             except BaseException:
                 await context.close()
                 raise
+
+    async def _verification_code(self, scope, spec, name: str):
+        """Keep the rule suspended until this exact Chromium session is settled."""
+        from dataclasses import replace
+
+        from ...services.rule_interaction import VERIFICATION_WAIT_SECONDS
+
+        validate_url(spec.url)
+        if not scope.active():
+            raise WebViewError("验证码操作已取消", 409)
+        if any(v.scope.owner == scope.owner and v.scope.client == scope.client
+               and v.scope is scope for v in self._verifications.values()):
+            raise WebViewError("当前操作已有待输入的验证码", 409)
+        shell = """<!doctype html><html lang="zh-CN"><meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src data:; style-src 'unsafe-inline'; script-src 'none'; form-action 'none'">
+<title>书源图片验证码</title><style>body{font:20px system-ui;padding:40px;background:#fff;color:#222}
+img{display:block;max-width:900px;max-height:420px;margin:24px 0}input,button{font:inherit;padding:12px;margin:8px 8px 8px 0}</style>
+<h1>图片验证码</h1><p id="source"></p><p id="loading">正在加载验证码…</p>
+<img id="captcha" alt="书源验证码"><form><label for="code">输入图片中的验证码</label><br>
+<input id="code" maxlength="256" autocomplete="off" spellcheck="false" required>
+<button type="submit">提交并继续</button><button id="cancel" type="button">取消操作</button></form>
+<p id="error" role="alert"></p></html>"""
+        opened = await self._open(scope.owner, replace(spec, method="GET", body=None), shell)
+        sid = opened["id"]
+        session = self._sessions[sid]
+        result = asyncio.get_running_loop().create_future()
+        verification = Verification(scope, sid, name, time.time() + VERIFICATION_WAIT_SECONDS, result)
+        self._verifications[sid] = verification
+        try:
+            # Load once using the rule's request options and this browser's cookies.
+            # The displayed bytes are not fetched again when the user submits.
+            async with asyncio.timeout(settings.webview_timeout):
+                response = await session.context.request.fetch(spec.url, method=spec.method,
+                    data=spec.body, headers=spec.headers)
+                try:
+                    kind = response.headers.get("content-type", "").split(";")[0].lower()
+                    if not response.ok or not kind.startswith("image/"):
+                        raise WebViewError("验证码地址未返回图片，请检查书源响应", 502)
+                    image = await response.body()
+                    if not image or len(image) > 8 * 1024 * 1024:
+                        raise WebViewError("验证码图片为空或超过 8 MiB", 502)
+                finally:
+                    await response.dispose()
+            await session.page.evaluate("""({name, image}) => {
+                document.querySelector('#source').textContent = name;
+                document.querySelector('#captcha').src = image;
+                document.querySelector('#loading').remove();
+                document.querySelector('#code').focus();
+            }""", {"name": name, "image": "data:" + kind + ";base64," + base64.b64encode(image).decode()})
+            async def settle(code, cancelled=False):
+                try:
+                    await self._settle_verification(sid, scope.owner, scope.client, code, cancelled)
+                except WebViewError as exc:
+                    if not session.page.is_closed():
+                        await session.page.evaluate("message => document.querySelector('#error').textContent = message", str(exc))
+            await session.page.expose_function("viewerSubmitCode", settle)
+            await session.page.evaluate("""() => {
+                document.querySelector('form').addEventListener('submit', event => {
+                    event.preventDefault(); viewerSubmitCode(document.querySelector('#code').value);
+                });
+                document.querySelector('#cancel').addEventListener('click', () => viewerSubmitCode('', true));
+            }""")
+            while not result.done():
+                if not scope.active():
+                    raise WebViewError("验证码操作已取消", 409)
+                if time.time() >= verification.expires:
+                    raise WebViewError("验证码输入超时，请重新发起操作", 408)
+                if session.page.is_closed():
+                    raise WebViewError("验证码窗口已关闭", 410)
+                await asyncio.wait({result}, timeout=.2)
+            code = result.result()
+            # Sync challenge cookies before resuming the original JS, not afterwards.
+            await self._close(sid, scope.owner, save=True)
+            return code
+        finally:
+            self._verifications.pop(sid, None)
+            if not result.done():
+                result.cancel()
+            elif not result.cancelled():
+                result.exception()  # Consume an error even when the request was cancelled.
+            if sid in self._sessions:
+                await self._close(sid, scope.owner, save=False)
+
+    async def _pending_verifications(self, owner: int, client: str):
+        return {"items": [{"id": sid, "sourceName": v.name, "sourceUrl": self._sessions[sid].source,
+                           "expiresAt": v.expires}
+                          for sid, v in self._verifications.items()
+                          if v.scope.owner == owner and v.scope.client == client
+                          and sid in self._sessions and v.scope.active() and not v.result.done()]}
+
+    async def _settle_verification(self, sid: str, owner: int, client: str,
+                                   code: str | None = None, cancel: bool = False):
+        verification = self._verifications.get(sid)
+        if (verification is None or verification.scope.owner != owner
+                or verification.scope.client != client):
+            raise WebViewError("验证码会话不存在或已过期", 404)
+        if not verification.scope.active() or time.time() >= verification.expires or verification.result.done():
+            raise WebViewError("验证码会话已结束", 410)
+        if cancel:
+            verification.result.set_exception(WebViewError("用户已取消验证码输入", 409))
+        else:
+            if code is None:
+                code = await self._session(sid, owner).page.locator("#code").input_value()
+                if verification.result.done():
+                    raise WebViewError("验证码会话已结束", 410)
+            if not isinstance(code, str) or not code.strip() or len(code) > 256:
+                raise WebViewError("请输入非空验证码（最多 256 字符）", 400)
+            verification.result.set_result(code)
+        return {"ok": True}
 
     def _session(self, sid: str, owner: int) -> Session:
         session = self._sessions.get(sid)
@@ -309,7 +454,15 @@ class WebViewService:
             if not pages:
                 raise WebViewError("网页已关闭", 410)
             session.page = pages[-1]
-            data = await session.page.screenshot(type="jpeg", quality=75, timeout=5000)
+            if sid in self._verifications:
+                captcha = session.page.locator("#captcha")
+                ready = await captcha.evaluate("img => img.complete && img.naturalWidth > 0")
+                if not ready:
+                    return {"image": "", "url": session.page.url,
+                            "title": "图片验证码", "loading": True}
+                data = await captcha.screenshot(type="jpeg", quality=90, timeout=5000)
+            else:
+                data = await session.page.screenshot(type="jpeg", quality=75, timeout=5000)
             return {"image": "data:image/jpeg;base64," + base64.b64encode(data).decode(),
                     "url": session.page.url, "title": await session.page.title()}
 
@@ -336,6 +489,10 @@ class WebViewService:
 
     async def _close(self, sid: str, owner: int, save: bool = True):
         session = self._session(sid, owner)
+        verification = self._verifications.get(sid)
+        if verification and not verification.result.done():
+            verification.result.set_exception(WebViewError("验证码窗口已关闭", 410))
+            save = False
         async with self._profile_lock(session.source), session.lock:
             try:
                 if save and session.cookie_jar:

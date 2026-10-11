@@ -1,0 +1,5 @@
+target-version = "py312"
+
+[lint]
+# Executable correctness, import hygiene and exception/closure hazards.
+select = ["E4", "E9", "F", "I", "B018", "B023", "B904"]

@@ -64,9 +64,9 @@ async function submit() {
       <form class="form" @submit.prevent="submit" @keydown.enter="onEnter">
         <MiuixInput v-model="username" label="用户名" single-line />
         <MiuixInput v-model="displayName" label="昵称（可选）" single-line />
-        <PasswordField v-model="password" label="密码（至少 6 位）" />
-        <PasswordField v-model="confirm" label="确认密码" />
-        <div v-if="error" class="error">{{ error }}</div>
+        <PasswordField v-model="password" label="密码（至少 6 位）" autocomplete="new-password" />
+        <PasswordField v-model="confirm" label="确认密码" autocomplete="new-password" />
+        <div v-if="error" class="error" role="alert">{{ error }}</div>
         <MiuixButton type="primary" :disabled="busy || !username || !password" @click="submit">
           {{ busy ? "注册中…" : "注 册" }}
         </MiuixButton>

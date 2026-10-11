@@ -37,7 +37,11 @@ Viewer 由四个主要层次组成：
 
 启动阶段读取 `plugin_states`，过滤停用组件和缺少前置的组件，然后将每个 `create_router` 挂载到 `/api/<mount>`。规则引擎按 key 延迟创建并缓存实例。
 
-组件启停状态会立即影响注册器判断，但 HTTP 路由只在应用创建时装配，因此启停带 API 的组件后应重启后端。
+组件路由在应用启动时装配，可用性中间件会即时检查组件及依赖状态。启停会同步影响 API、UI 与后台任务；新安装的组件仍需要重启完成路由装配。
+
+Legado 浏览器能力使用 `legado_rule/browser_host.py` 的显式协议。应用启动通过 `services/legado_browser_host.configure_legado_host()` 装配 Viewer 实现；独立 worker 也需要装配。规则层不再直接导入浏览器服务或 WebView 插件。Java 原语模块不依赖网站和数据库；网络、状态、文件仍依赖应用配置，这些剩余耦合见 [引擎兼容性](legado-engine-compatibility.md)。
+
+Java 类入口由 `java_runtime.js` 和 `java_runtime.py` 统一分派，`java_classes.py` 注册纯计算实现；每个 `JsEvaluator` 拥有独立对象、数组和类句柄。OkHttp/Jsoup 通过显式 JS 适配器调用已有宿主。桥接只接受注册的构造器、方法和字段，不公开 Python 反射，不加载 JVM 或任意 Java 类。接口、实际书源调用和语义限制见 [引擎兼容性](legado-engine-compatibility.md)。
 
 ## 前端结构
 

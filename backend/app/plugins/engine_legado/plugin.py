@@ -141,13 +141,13 @@ def create_router(ctx: "PluginContext") -> APIRouter:
 
     from ...core.db import get_db
     from ...core.deps import require_perm
-    from ...legado_rule import source_state, source_login
+    from ...legado_rule import source_login, source_state
     from ...legado_rule.source_bridge import SourceLoginBridge
     from ...models import BookSourceRow
 
     router = APIRouter(tags=["legado"])
-    from ...services.source_browser import BrowserError, source_browser
     from ...legado_rule.web_book import invalidate_explore_kinds
+    from ...services.source_browser import BrowserError, source_browser
 
     async def _load_source(db: AsyncSession, source_url: str) -> dict:
         if not source_url:

@@ -129,6 +129,8 @@ async def main():
                 data = {"name": f"书籍 {id}", "tocUrl": f"toc-{id}"}
             elif path == "/books/chapters":
                 data = {"chapters": [], "cached": True}
+            elif path == "/books/toc":
+                data = {"chapters": [], "cached": False}
             elif path == "/books/progress":
                 data = {"progress": None}
             elif path == "/rss/sources":
@@ -155,6 +157,7 @@ async def main():
         page.on("pageerror", lambda e: errors.append(str(e)))
         base = os.environ.get("UI_BASE_URL", "http://127.0.0.1:5173")
         await page.goto(base + "/search")
+        await page.locator('.source-picker > summary').click()
         await expect(page.locator(".src-row .chip").last).to_be_visible()
         await page.set_viewport_size({"width": 390, "height": 844})
         await page.screenshot(path=str(OUT / "search-mobile.png"), full_page=True)

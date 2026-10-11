@@ -16,18 +16,8 @@ from .analyze_rule import AnalyzeRule
 from .analyze_url import AnalyzeUrl, get_absolute_url
 from .exceptions import FetchError, RuleError
 from .explore_ui import normalize_style
+from .html_formatter import format_html
 from .net import StrResponse, fetch
-from .source_degradation import (
-    explore_parser_for,
-    guest_reader_for,
-    load_builtin,
-    searcher_for,
-)
-
-# Import/register bundled source-capability adapters (e.g. guest-read fallback).
-# The engine core only asks "is there an adapter for this source?" and never
-# branches on concrete book-source domains.
-load_builtin()
 
 _LOG = logging.getLogger("viewer.legado.web_book")
 
@@ -108,22 +98,14 @@ async def fetch_str(analyze_url: AnalyzeUrl, *, content_web_js: str | None = Non
                     source_regex: str | None = None) -> StrResponse:
     spec = analyze_url.spec()
     if spec.web_view and not spec.type:
-        from ..plugins.registry import plugin_enabled
+        from .browser_host import browser_host
         from .net import _rate_limiter
-        if not plugin_enabled("webview"):
+        host = browser_host()
+        if not host.enabled():
             return StrResponse(spec.url, "", status=0, error="该 URL 需要启用 WebView 插件")
         await _rate_limiter.acquire(spec.source_key, spec.concurrent_rate)
-        if source_regex or content_web_js or spec.web_view_delay_time:
-            # MD3 sniffing and content-rule JS retain BackstageWebView semantics.
-            from ..services.source_browser import render_webview
-            resp = await asyncio.to_thread(render_webview, spec.url, method=spec.method,
-                                          headers=spec.headers, body=spec.body,
-                                          js=spec.web_js or content_web_js or "",
-                                          source_regex=source_regex or "",
-                                          delay_time=spec.web_view_delay_time, cookie_jar=spec.cookie_jar)
-        else:
-            from ..plugins.webview.service import service
-            resp = await service.render(spec)
+        resp = await asyncio.to_thread(host.render_request, spec,
+            content_web_js=content_web_js or "", source_regex=source_regex or "")
     else:
         resp = await fetch(
             spec.url,
@@ -303,19 +285,6 @@ def _parse_book_list(
     if not str(body or "").strip():
         return []
 
-    # Some sources expose a large JSON list but use heavy per-field JS rules.
-    # A registered parser may map a recognized response directly; unknown or
-    # failed shapes return None and retain the complete legado rule fallback.
-    if not is_search:
-        adapter = explore_parser_for(source)
-        if adapter is not None:
-            try:
-                adapted = adapter.parse_explore(source, body, base_url)
-            except Exception:  # noqa: BLE001 - fast path must never break fallback
-                adapted = None
-            if adapted is not None:
-                return adapted
-
     # legado BookList: 搜索结果重定向到详情页（URL 命中 bookUrlPattern）时，
     # 直接按详情页规则解析出单本结果。
     if is_search and pattern:
@@ -385,17 +354,6 @@ def _parse_book_list(
 
 async def search_book(source: dict, key: str, page: int = 1,
                       explore_url: str | None = None) -> list[dict]:
-    # 来源专属的替代搜索通过能力注册表接入；核心流程不判断文件名、域名或
-    # 具体接口。适配器返回 None 时无缝回到 legado 通用规则。
-    if explore_url is None:
-        adapter = searcher_for(source)
-        if adapter is not None:
-            try:
-                adapted = await adapter.search(source, key, max(1, page))
-            except Exception:  # noqa: BLE001 - 降级失败不阻断原搜索链路
-                adapted = None
-            if adapted is not None:
-                return adapted
     search_url = explore_url if explore_url else source.get("searchUrl", "")
     if not search_url:
         raise RuleError("书源未配置搜索地址")
@@ -491,28 +449,8 @@ def invalidate_explore_kinds(source: dict | None = None) -> None:
         _KINDS_CACHE.pop(key, None)
 
 
-_DOMAIN_RE = re.compile(r"https?://([^/\s,}]+)", re.IGNORECASE)
 
 
-def _source_domains(source: dict) -> set[str]:
-    """书源常用字段里出现的域名（去端口），用于发现页崩溃时的登录态清洗。
-
-    只收集书源自己声明的 url（bookSourceUrl / loginUrl / searchUrl /
-    exploreUrl / loginUi）里的主机名——通用、不点名具体源。取不到返回空集。
-    """
-    from . import source_state as _ss
-
-    text = " ".join(
-        str(source.get(k) or "")
-        for k in ("bookSourceUrl", "loginUrl", "searchUrl",
-                  "exploreUrl", "loginUi")
-    )
-    doms: set[str] = set()
-    for m in _DOMAIN_RE.finditer(text):
-        dom = _ss.subdomain(m.group(1))
-        if dom:
-            doms.add(dom)
-    return doms
 
 
 def _explore_kinds_uncached(source: dict) -> list[dict]:
@@ -523,8 +461,7 @@ def _explore_kinds_uncached(source: dict) -> list[dict]:
     rule_str: str = explore_url.strip()
     low = rule_str.lower()
     if low.startswith("<js>") or low.startswith("@js:"):
-        from . import source_state as _ss
-        from .js_bridge import JavaBridge, RuleJSError, eval_js
+        from .js_bridge import JavaBridge, eval_js
         from .source_bridge import InfoMapBridge, bridges_for
 
         ns = bridges_for(source)
@@ -578,40 +515,12 @@ def _explore_kinds_uncached(source: dict) -> list[dict]:
 
 
 # ------------------------------------------------------------------ bookinfo
-def _meta_contents(html_text: str) -> dict[str, str]:
-    """All <meta> tag contents keyed by lowercased name/property."""
-    out: dict[str, str] = {}
-    for m in re.finditer(r"<meta\b[^>]*>", html_text or "", re.I):
-        tag = m.group(0)
-        key = re.search(r"""(?:property|name)=["']([^"']+)["']""", tag, re.I)
-        val = re.search(r"""content=["']([^"']*)["']""", tag, re.I)
-        if key and val:
-            out.setdefault(key.group(1).lower(), val.group(1))
-    return out
 
 
-def _fallback_intro(html_text: str, book_name: str) -> str:
-    """书源未配 intro 规则时的通用兜底：取页面 og:description / description。
-
-    不少站点把简介放在 meta 标签里；顺带去掉常见的「书名简介：」前缀。
-    """
-    metas = _meta_contents(html_text)
-    text = (metas.get("og:description") or metas.get("description") or "").strip()
-    if not text:
-        return ""
-    text = html_mod.unescape(text)
-    if book_name:
-        text = re.sub(rf"^{re.escape(book_name)}\s*简介\s*[:：]\s*", "", text).strip()
-        # 「XX最新章节无错更新，…提供XX全文免费在线阅读」一类的推广句不算简介
-        if f"{book_name}最新章节" in text or "全文免费在线阅读" in text:
-            return ""
-    if len(text) < 10:
-        return ""
-    return text
 
 
 def _apply_book_info_rules(source: dict, book: dict, body: str,
-                           url: str) -> dict:
+                           url: str, *, can_re_name: bool = True) -> dict:
     """Run ruleBookInfo over an already-fetched page and merge into ``book``."""
     # fromBookInfo=True：详情页解析上下文（MD3 AnalyzeRule 构造参数，
     # 会作为 fromBookInfo 绑定给规则 JS）。
@@ -641,46 +550,49 @@ def _apply_book_info_rules(source: dict, book: dict, body: str,
     def gs(field: str, is_url: bool = False) -> str:
         return ar.get_string(rbi.get(field) or "", is_url=is_url) if field else ""
 
+    def optional(field: str, *, is_list: bool = False, is_url: bool = False):
+        # BookInfo.kt catches errors in these optional fields individually.
+        try:
+            return ar.get_string_list(rbi.get(field) or "") if is_list else gs(field, is_url)
+        except Exception as exc:
+            _LOG.debug("ruleBookInfo.%s: %s", field, exc)
+            return [] if is_list else ""
+
     info = dict(book)
-    can_re_name = bool(gs("canReName").strip()) if rbi.get("canReName") else False
+    # MD3 treats this field as an opt-in marker, not an executable rule.
+    can_re_name = can_re_name and bool(str(rbi.get("canReName") or "").strip())
     name = gs("name").strip()
     author = gs("author").strip()
     if name and (can_re_name or not info.get("name")):
         info["name"] = name
     if author and (can_re_name or not info.get("author")):
         info["author"] = author
-    info["kind"] = ", ".join(ar.get_string_list(rbi.get("kind") or "") or [])
-    intro = gs("intro")
-    if "&" in intro:
-        intro = html_mod.unescape(intro)
-    if intro.strip():
-        info["intro"] = intro.strip()
-    elif not rbi.get("intro"):
-        # 书源没配简介规则（或规则为空）时，退回页面 meta 描述
-        fb = _fallback_intro(body, str(info.get("name") or book.get("name") or ""))
-        if fb:
-            info["intro"] = fb
-    cover = gs("coverUrl", is_url=True)
+    kinds = optional("kind", is_list=True) or []
+    if kinds:
+        info["kind"] = ",".join(kinds)[:1000]
+    intro = format_html(optional("intro"))[:5000]
+    if intro:
+        info["intro"] = intro
+    cover = optional("coverUrl", is_url=True)
     if cover:
         info["coverUrl"] = cover
     # 字数：legado BookInfo 对 wordCount 做 wordCountFormat（非空才覆盖）
-    word_count = _word_count_format(gs("wordCount"))
+    word_count = _word_count_format(optional("wordCount"))
     if word_count:
         info["wordCount"] = word_count
-    last_chapter = gs("lastChapter")
+    last_chapter = optional("lastChapter")
     if last_chapter:
         info["lastChapter"] = last_chapter
     # 文件型书源：整本下载地址列表（MD3 BookInfo.kt:159，isUrl 规则）。
     # 消费方（下载/本地阅读流程）按条目抓取；空列表不落字段。
-    download_urls = [
-        u for u in (ar.get_string_list(rbi.get("downloadUrls") or "",
-                                       is_url=True) or [])
-        if u
-    ] if rbi.get("downloadUrls") else []
-    if download_urls:
+    if str(source.get("bookSourceType") or 0) == "3":
+        download_urls = ar.get_string_list(rbi.get("downloadUrls") or "", is_url=True) or []
+        if not download_urls:
+            raise RuleError("下载链接为空")
         info["downloadUrls"] = download_urls
-    toc_url = gs("tocUrl", is_url=True)
-    info["tocUrl"] = toc_url.strip() or (url or book.get("bookUrl") or "")
+    else:
+        toc_url = gs("tocUrl", is_url=True)
+        info["tocUrl"] = toc_url.strip() or (url or book.get("bookUrl") or "")
     # 规则在解析期间写入的书籍变量落在原 book dict（put 链目标）上；
     # info 是规则运行前的浅拷贝，须在返回前合并最终 variableMap，
     # 否则 toc_queue/下载流拿不到 @put 产出的书籍变量。
@@ -701,14 +613,8 @@ async def book_info(source: dict, book: dict) -> dict:
     res = await fetch_str(aurl)
     if res.error or not res.ok:
         raise FetchError(res.error or (f"上游 HTTP {res.status}" if res.status else "上游无法连接"), res.status)
-    info = await asyncio.to_thread(
-        _apply_book_info_rules, source, book, res.body, res.url)    # 访客封面兜底：detail API 登录门禁无 thumb_url 时，交给本源适配器
-    ad = guest_reader_for(source)
-    if not info.get("coverUrl") and ad is not None:
-        fb = await ad.guest_cover(source, book_url)
-        if fb:
-            info["coverUrl"] = fb
-    return info
+    return await asyncio.to_thread(
+        _apply_book_info_rules, source, book, res.body, res.url)
 
 
 # ----------------------------------------------------------------------- toc
@@ -855,24 +761,12 @@ async def get_toc(source: dict, book: dict, toc_url: str) -> list[dict]:
     res = await fetch_str(first)
     if res.error or not res.ok:
         raise FetchError(res.error or (f"上游 HTTP {res.status}" if res.status else "上游无法连接"), res.status)
-    try:
-        page_chs, nxt = await asyncio.to_thread(
-            _parse_toc_page_sync, source, book, rule_toc, list_rule,
-            res.url, res.body, res.url, True,
-        )
-    except Exception:  # noqa: BLE001 - 登录门禁的空 body 会让 JSON.parse 抛错
-        page_chs, nxt = [], []
+    page_chs, nxt = await asyncio.to_thread(
+        _parse_toc_page_sync, source, book, rule_toc, list_rule,
+        res.url, res.body, res.url, True,
+    )
     chapters.extend(page_chs)
 
-    # 本源适配器提供的访客降级（如登录门禁的详情/目录）在主线拿空时兜底
-    ad = guest_reader_for(source)
-    if not chapters and ad is not None:
-        guest = await ad.guest_toc(source, book, res.url or toc_url,
-                                   res.url or toc_url)
-        if guest:
-            for i, ch in enumerate(guest):
-                ch["index"] = i
-            return guest
     if not chapters:
         raise RuleError("章节列表为空")
 
@@ -901,7 +795,7 @@ async def get_toc(source: dict, book: dict, toc_url: str) -> list[dict]:
                 seen_pages.append(u)
             sem = asyncio.Semaphore(max(1, _settings().parser_concurrency))
 
-            async def one(u: str) -> list[dict]:
+            async def one(u: str, sem: asyncio.Semaphore = sem) -> list[dict]:
                 async with sem:
                     a3 = await asyncio.to_thread(AnalyzeUrl, u, base_url=u.split(",")[0], source=source,
                                     rule_data=book)
@@ -958,15 +852,6 @@ async def get_content(source: dict, book: dict, chapter: dict,
     # 避免把分卷名当 URL 去抓而 502。
     if chapter.get("isVolume"):
         return ""
-    # 本源适配器产出的访客章节：正文直接走备用读取路径（免登录）。
-    # 须在跑 JS 前拦下（书源 content JS 自带 `let result` 与引擎注入绑定冲突）。
-    ch_url = str(chapter.get("url") or "")
-    ad = guest_reader_for(source)
-    if ad is not None and ad.is_guest_chapter(source, chapter, ch_url):
-        text = await ad.guest_content(source, chapter)
-        if not text:
-            raise RuleError("内容为空")
-        return text
     rule_content = _as_dict(source.get("ruleContent"))
     async def fetch_content(request: AnalyzeUrl) -> StrResponse:
         if not (rule_content.get("webJs") or rule_content.get("sourceRegex")):

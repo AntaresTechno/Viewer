@@ -8,12 +8,7 @@ here because it is the RSS boundary's content sanitization policy.
 from __future__ import annotations
 
 import asyncio
-import re
-from html import unescape
-from typing import Any
 from urllib.parse import urljoin
-
-import xml.etree.ElementTree as ET
 
 from bs4 import BeautifulSoup, Comment
 

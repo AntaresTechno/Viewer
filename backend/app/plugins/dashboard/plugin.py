@@ -3,9 +3,11 @@
 from datetime import datetime, timezone
 from typing import TYPE_CHECKING
 
-from fastapi import APIRouter, Depends
+from fastapi import APIRouter, Depends, Request
 from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
+
+from ...services.accounts import grants
 
 if TYPE_CHECKING:
     from ...plugins.registry import PluginContext
@@ -23,12 +25,11 @@ PLUGIN = {
 
 
 def create_router(ctx: "PluginContext") -> APIRouter:
-    from ...core.deps import require_perm
     from ...core.db import get_db
+    from ...core.deps import require_perm
     from ...models import (
         BookSourceRow,
         MediaSourceRow,
-        PluginState,
         Role,
         RssSourceRow,
         ShelfItem,
@@ -40,10 +41,15 @@ def create_router(ctx: "PluginContext") -> APIRouter:
 
     @router.get("")
     async def summary(
+        request: Request,
         current=Depends(require_perm("dashboard.read")),
         db: AsyncSession = Depends(get_db),
     ):
         users_total = await db.scalar(select(func.count()).select_from(User))
+        users_active = await db.scalar(select(func.count()).select_from(User).where(User.is_active))
+        superusers_active = await db.scalar(select(func.count()).select_from(User).where(
+            User.is_active, User.is_superuser,
+        ))
         sources_total = await db.scalar(select(func.count()).select_from(BookSourceRow))
         rss_sources_total = await db.scalar(
             select(func.count()).select_from(RssSourceRow)
@@ -52,16 +58,19 @@ def create_router(ctx: "PluginContext") -> APIRouter:
         roles_total = await db.scalar(select(func.count()).select_from(Role))
         media_sources_total = await db.scalar(
             select(func.count()).select_from(MediaSourceRow))
-        recent_users = (
-            await db.execute(select(User).order_by(User.created_at.desc()).limit(5))
-        ).scalars().all()
+        actor, perms = current
+        recent_users = []
+        if actor.is_superuser or grants(perms, "users.read"):
+            recent_users = (
+                await db.execute(select(User).order_by(User.created_at.desc()).limit(5))
+            ).scalars().all()
         components = all_plugins()
-        states = {
-            r.name: r.enabled
-            for r in (await db.execute(select(PluginState))).scalars().all()
-        }
+        from ..availability import availability
+        states = availability(request.app)
         return {
             "users_total": users_total or 0,
+            "users_active": users_active or 0,
+            "superusers_active": superusers_active or 0,
             "sources_total": sources_total or 0,
             "rss_sources_total": rss_sources_total or 0,
             "shelf_total": shelf_total or 0,

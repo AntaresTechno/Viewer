@@ -13,6 +13,8 @@ import { computed, ref } from "vue";
 const props = defineProps<{
   modelValue: string;
   label?: string;
+  autocomplete?: "current-password" | "new-password";
+  disabled?: boolean;
 }>();
 const emit = defineEmits<{ "update:modelValue": [v: string] }>();
 
@@ -41,11 +43,14 @@ function onInput(e: Event) {
         :class="{ floated: floating }"
         :type="show ? 'text' : 'password'"
         :value="modelValue"
-        autocomplete="current-password"
+        :autocomplete="autocomplete ?? 'current-password'"
+        :aria-label="label || '密码'"
+        maxlength="128"
+        :disabled="disabled"
         @input="onInput"
       />
     </span>
-    <button type="button" class="pw-eye" tabindex="-1" @click="show = !show">
+    <button type="button" class="pw-eye" :disabled="disabled" :aria-label="show ? '隐藏密码' : '显示密码'" :aria-pressed="show" @click="show = !show">
       {{ show ? "隐藏" : "显示" }}
     </button>
   </label>

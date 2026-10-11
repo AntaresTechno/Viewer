@@ -40,8 +40,8 @@ PLUGIN = {
 
 
 def create_router(ctx: "PluginContext") -> APIRouter:
-    from ...core.deps import require_perm
     from ...core.db import get_db
+    from ...core.deps import require_perm
     from ...legado_rule.exceptions import FetchError
     from ...models import (
         BookRef,
@@ -79,10 +79,6 @@ def create_router(ctx: "PluginContext") -> APIRouter:
     ):
         """三个规则来源的状态：内置(MD3) / 乌云净化 / 自定义入口提示。"""
         from . import presets as preset_lib
-
-        origins = set((await db.execute(
-            select(PurifyPack.origin)
-        )).scalars().all())
 
         wuyun_rows = preset_lib.load_wuyun_rules()
         items = []

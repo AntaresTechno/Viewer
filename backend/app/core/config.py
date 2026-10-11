@@ -4,8 +4,8 @@ from __future__ import annotations
 import secrets
 from pathlib import Path
 
-from pydantic_settings import BaseSettings
 from pydantic import Field
+from pydantic_settings import BaseSettings
 
 BACKEND_DIR = Path(__file__).resolve().parent.parent.parent
 
@@ -29,7 +29,6 @@ class Settings(BaseSettings):
     webview_concurrency: int = Field(default=3, ge=1)
     webview_max_sessions: int = Field(default=4, ge=1)
     webview_session_ttl: float = Field(default=600.0, ge=30, allow_inf_nan=False)
-    webview_render_wait_ms: int = Field(default=500, ge=0)
     browser_cdp_url: str = ""
     browser_novnc_url: str = ""
     browser_headless_cdp_url: str = ""
@@ -55,16 +54,6 @@ class Settings(BaseSettings):
     media_allow_private: list[str] = []  # 媒体代理允许的私网 CIDR，默认禁止
     media_tls_insecure_hosts: list[str] = []  # 仅这些媒体主机跳过 TLS 证书校验
     replace_regex_timeout: float = 5.0  # 单条净化规则正则执行超时
-
-    # ---- 跨域单点登录会话镜像 ----
-    # 某些账号体系把同一个会话 Cookie（默认 key: sessionid）同时下发到多个域名
-    # （如「番茄/头条系」的 fanqienovel.com 与 snssdk.com）。此处用「域名分组」
-    # 声明：写任一组成员域名的 sessionid 时自动镜像到组内兄弟域名，一份登录态
-    # 全局可用。可再加分组覆盖其它同源的跨域 SSO；清空（[]）即关闭该行为。
-    # 书源还可通过 extra.sessionSsoGroup 对该源单独覆盖/关闭。
-    session_sso_groups: list[list[str]] = [
-        ["snssdk.com", "fanqienovel.com"],
-    ]
 
     # ---- 并发控制（"可调线程"） ----
     parser_concurrency: int = 4        # 解析器目录/正文多页并行的最大并发请求数

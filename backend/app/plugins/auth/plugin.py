@@ -1,12 +1,16 @@
 """auth 插件 — 登录 / 注册 / 个人资料。"""
 
+import secrets
 from datetime import datetime, timezone
 from typing import TYPE_CHECKING
 
 from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel, Field
 from sqlalchemy import select
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
+
+from ...services.accounts import Username, permissions_for
 
 if TYPE_CHECKING:
     from ...plugins.registry import PluginContext
@@ -28,8 +32,8 @@ PLUGIN = {
 
 
 def create_router(ctx: "PluginContext") -> APIRouter:
-    from ...core.deps import get_current_user
     from ...core.db import get_db
+    from ...core.deps import get_current_user
     from ...core.security import create_access_token, hash_password, verify_password
     from ...models import Role, ShelfItem, User
 
@@ -40,17 +44,19 @@ def create_router(ctx: "PluginContext") -> APIRouter:
         password: str = Field(min_length=1, max_length=128)
 
     class RegisterBody(LoginBody):
+        username: Username
+        password: str = Field(min_length=6, max_length=128)
         display_name: str = Field(default="", max_length=64)
 
     class PasswordBody(BaseModel):
-        old_password: str
+        old_password: str = Field(min_length=1, max_length=128)
         new_password: str = Field(min_length=6, max_length=128)
 
     class ProfileBody(BaseModel):
-        display_name: str | None = None
-        email: str | None = None
-        bio: str | None = None
-        avatar_hue: int | None = None
+        display_name: str | None = Field(default=None, max_length=64)
+        email: str | None = Field(default=None, max_length=128)
+        bio: str | None = Field(default=None, max_length=2000)
+        avatar_hue: int | None = Field(default=None, ge=0, le=360)
 
     def user_public(user: User, perms: list[str]) -> dict:
         return {
@@ -79,34 +85,35 @@ def create_router(ctx: "PluginContext") -> APIRouter:
         user = User(
             username=body.username,
             password_hash=hash_password(body.password),
+            token_version=secrets.randbelow(2**31 - 1) + 1,
             display_name=body.display_name or body.username,
             role_ids=[default_role.id] if default_role else [],
         )
         db.add(user)
-        await db.commit()
+        try:
+            await db.commit()
+        except IntegrityError:
+            await db.rollback()
+            raise HTTPException(409, "用户名已存在") from None
         await db.refresh(user)
-        token = create_access_token(user.id, user.username, user.is_superuser)
+        token = create_access_token(user.id, user.username, user.is_superuser, user.token_version)
         return {
             "token": token,
-            "user": user_public(user, ["auth.basic", "books.search"]),
+            "user": user_public(user, await permissions_for(db, user)),
         }
 
     @router.post("/login")
     async def login(body: LoginBody, db: AsyncSession = Depends(get_db)):
-        user = await db.scalar(select(User).where(User.username == body.username))
+        user = await db.scalar(select(User).where(User.username == body.username.strip()))
         if not user or not verify_password(body.password, user.password_hash):
             raise HTTPException(401, "用户名或密码错误")
         if not user.is_active:
             raise HTTPException(403, "账号已被禁用")
         user.last_login_at = datetime.now(timezone.utc)
         await db.commit()
-        perms: set[str] = set()
-        for rid in user.role_ids or []:
-            role = await db.get(Role, rid)
-            if role:
-                perms.update(role.permissions or [])
-        token = create_access_token(user.id, user.username, user.is_superuser)
-        return {"token": token, "user": user_public(user, sorted(perms))}
+        perms = await permissions_for(db, user)
+        token = create_access_token(user.id, user.username, user.is_superuser, user.token_version)
+        return {"token": token, "user": user_public(user, perms)}
 
     @router.get("/me")
     async def me(current=Depends(get_current_user), db: AsyncSession = Depends(get_db)):
@@ -128,7 +135,7 @@ def create_router(ctx: "PluginContext") -> APIRouter:
         current=Depends(get_current_user),
         db: AsyncSession = Depends(get_db),
     ):
-        user, _ = current
+        user, perms = current
         if body.display_name is not None:
             user.display_name = body.display_name[:64]
         if body.email is not None:
@@ -138,7 +145,7 @@ def create_router(ctx: "PluginContext") -> APIRouter:
         if body.avatar_hue is not None:
             user.avatar_hue = max(0, min(360, int(body.avatar_hue)))
         await db.commit()
-        return user_public(user, [])
+        return user_public(user, perms)
 
     @router.post("/me/password")
     async def change_password(
@@ -150,7 +157,10 @@ def create_router(ctx: "PluginContext") -> APIRouter:
         if not verify_password(body.old_password, user.password_hash):
             raise HTTPException(400, "原密码不正确")
         user.password_hash = hash_password(body.new_password)
+        user.token_version += 1
         await db.commit()
-        return {"ok": True}
+        return {"ok": True, "token": create_access_token(
+            user.id, user.username, user.is_superuser, user.token_version,
+        )}
 
     return router

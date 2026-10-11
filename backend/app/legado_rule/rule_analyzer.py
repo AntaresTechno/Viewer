@@ -198,11 +198,9 @@ class RuleAnalyzer:
     # ------------------------------------------------------------- innerRule
     def inner_rule_braced(self, inner: str, fr: Callable[[str], str | None]) -> str:
         """Replace ``{$.rule}`` style inner rules using code-balanced braces."""
-        out: list[str] = []
         replaced_any = False
         start_step = 1   # '{' of {$.
         end_step = 1     # closing '}'
-        search_from = self.start_x
         q = self.queue
         result_parts: list[str] = []
         cursor = self.start_x

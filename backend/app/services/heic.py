@@ -50,8 +50,9 @@ def heic_to_jpeg(content: bytes) -> bytes | None:
         import pillow_heif  # noqa: PLC0415
 
         pillow_heif.register_heif_opener()
-        from PIL import Image  # noqa: PLC0415
         import io as _io  # noqa: PLC0415
+
+        from PIL import Image  # noqa: PLC0415
     except Exception:  # noqa: BLE001 - missing dependency → placeholder on caller
         return None
     try:

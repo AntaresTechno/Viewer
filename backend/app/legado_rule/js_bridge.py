@@ -1,10 +1,9 @@
 """QuickJS integration for legado rules.
 
-QuickJS is the single supported JavaScript runtime. The ``java`` object mirrors
-the commonly used subset of legado's JsExtensions that is available to rule
-scripts, and a Rhino compatibility prelude (``rhino_compat.js``) supplies
-``JavaImporter`` / ``Packages`` / ``importClass`` / ``importPackage`` so
-Android-style book sources (e.g. 番茄小说) can run without a second JS backend.
+QuickJS is the single JavaScript runtime. The ``java`` object exposes Legado
+tools; java_runtime registers supported Java classes through an explicit
+Python/JS calling convention. No JVM, Python reflection or class auto-loading
+is exposed to source scripts. Third-party facades use registered JS adapters.
 """
 from __future__ import annotations
 
@@ -12,6 +11,7 @@ import base64
 import hashlib
 import importlib
 import json
+import math
 import re
 import threading
 import time
@@ -20,7 +20,7 @@ import zlib
 from pathlib import Path
 from typing import Any, Callable
 
-from .exceptions import JsUnavailableError, RuleError
+from .exceptions import FetchError, JsUnavailableError, RuleError
 from .rhino_dialect import (
     LEAK_HELPER_JS,
     normalize_eval_leak,
@@ -32,11 +32,13 @@ from .rhino_dialect import (
 # `JavaImporter is not defined`。
 _HERE = Path(__file__).resolve().parent
 _RHINO_COMPAT = (_HERE / "rhino_compat.js").read_text(encoding="utf-8")
+_JSOUP_OBJECTS = (_HERE / "jsoup_objects.js").read_text(encoding="utf-8")
 
 # legado 响应/MAP 对象外形（StrResponse / java.util.Map）。Python 桥只能跨边界
 # 传标量，这里在 JS 侧把 JSON 串还原成带 `.body()` / `.raw().request().url()` /
 # `.get(k)` 的对象，书源才不用改。须在 rhino_compat 之后、jsLib 之前注入。
 _LEGADO_OBJECTS = (_HERE / "legado_objects.js").read_text(encoding="utf-8")
+_JAVA_RUNTIME = (_HERE / "java_runtime.js").read_text(encoding="utf-8")
 
 # java.base64DecodeToByteArray 的 JS 侧实现（覆盖 Python 桥）。
 # 番茄书源的 device_register 用 `okhttpPost(url, java.base64DecodeToByteArray(b64), h)`
@@ -121,52 +123,21 @@ def list_engines() -> dict:
     }
 
 
-def js_unwrap(val: Any) -> Any:
-    """Normalize quickjs return values into plain Python data.
+def _quickjs_callback(fn: Callable[..., Any]) -> Callable[..., str]:
+    """Receive JSON prepared by JS, never serialize live JS objects in Python.
 
-    quickjs 对 JS 对象/数组返回 ``_quickjs.Object``，其上 ``.json`` 是**方法**
-    （``obj.json()`` → JSON 字符串）；对基本类型（int/str/bool/float）直接返回
-    Python 基本类型，不会走到这里。
+    Calling QuickJS Object.json() inside a host callback can evaluate toJSON
+    methods which enter another host callback and abort the native runtime.
     """
-    if val is None or isinstance(val, (str, int, float, bool, bytes)):
-        return val
-    js = getattr(val, "json", None)
-    if callable(js):
+    def callback(payload: str) -> str:
         try:
-            return json.loads(js())
-        except Exception:  # noqa: BLE001
-            return str(val)
-    if isinstance(js, str):
-        try:
-            return json.loads(js)
-        except Exception:  # noqa: BLE001
-            pass
-    return val
-
-
-def _unwrap_arg(a: Any) -> Any:
-    """把 JS 传给 Python 回调的单个实参归一化：Sc再转字符串/数字，对象/数组转 dict/list。"""
-    if a is None or isinstance(a, (str, int, float, bool, bytes)):
-        return a
-    js = getattr(a, "json", None)
-    if callable(js):
-        try:
-            return json.loads(js())
-        except Exception:  # noqa: BLE001
-            return a
-    if isinstance(js, str):
-        try:
-            return json.loads(js)
-        except Exception:  # noqa: BLE001
-            pass
-    return a
-
-
-def _js_args_unwrapped(fn: Callable[..., Any]) -> Callable[..., Any]:
-    """包装 Python 桥方法：把 quickjs 传入的 JS 对象/数组实参转成 dict/list。"""
-    def _inner(*args: Any) -> Any:
-        return fn(*[_unwrap_arg(a) for a in args])
-    return _inner
+            args = json.loads(payload)
+            if not isinstance(args, list):
+                raise ValueError("Host arguments must be an array")
+            return json.dumps({"value": _to_jsonable(fn(*args))}, ensure_ascii=True)
+        except Exception as exc:  # Host failures must be thrown on the JS side.
+            return json.dumps({"error": str(exc), "name": type(exc).__name__}, ensure_ascii=True)
+    return callback
 
 
 def _fetch_shared_js_lib(url: str) -> str:
@@ -182,7 +153,7 @@ def _fetch_shared_js_lib(url: str) -> str:
         body = response.body or ""
         if response.error or not response.ok or not body.strip():
             detail = response.error or f"HTTP {response.status}"
-            raise JsUnavailableError(f"下载 jsLib 失败（{url}）：{detail}")
+            raise FetchError(f"下载 jsLib 失败（{url}）：{detail}", response.status)
         _shared_js_lib_cache[url] = body
         return body
 
@@ -272,6 +243,13 @@ class JavaBridge:
             url = str(base_url) if base_url not in (None, "") else None
             self._owner.set_content(content, url)
         return str(content or "")
+
+    def jsoupDom(self, operation: str, args: list) -> Any:
+        from .jsoup_dom import JsoupDom
+
+        if not hasattr(self, "_jsoup_dom"):
+            self._jsoup_dom = JsoupDom()
+        return self._jsoup_dom.invoke(operation, args)
 
     def jsoup(self, markup: Any, operation: Any, argument: Any = "") -> Any:
         """Small ``org.jsoup.Jsoup`` bridge used by Rhino-style source JS.
@@ -378,20 +356,14 @@ class JavaBridge:
         timeout = (float(call_timeout) / 1000 if call_timeout
                    else _default_ajax_timeout())
         if spec.web_view and not spec.type:
-            from ..plugins.registry import plugin_enabled
-            from .net import StrResponse
-            from .net import _rate_limiter
-            if not plugin_enabled("webview"):
+            from .browser_host import browser_host
+            from .net import StrResponse, _rate_limiter
+            host = browser_host()
+            if not host.enabled():
                 return StrResponse(spec.url, "", status=0, error="该 URL 需要启用 WebView 插件")
             if not skip_rate_limit:
                 _rate_limiter.acquire_blocking(spec.source_key, spec.concurrent_rate)
-            if spec.web_view_delay_time:
-                from ..services.source_browser import render_webview
-                return render_webview(spec.url, method=spec.method, headers=spec.headers,
-                                      body=spec.body, js=spec.web_js or "", cookie_jar=spec.cookie_jar,
-                                      delay_time=spec.web_view_delay_time, timeout=timeout * 1000)
-            from ..plugins.webview.service import service
-            return service.render_sync(spec, timeout)
+            return host.render_request(spec, timeout)
         return fetch_sync_ex(
             spec.url,
             method=spec.method,
@@ -514,6 +486,7 @@ class JavaBridge:
 
     def _ajax_many(self, urls, *, call_timeout=None, skip_rate_limit=False) -> str:
         from concurrent.futures import ThreadPoolExecutor
+
         from ..core.config import settings
 
         # Expand scripts in the owning QuickJS thread before dispatch. QuickJS
@@ -730,6 +703,7 @@ class JavaBridge:
 
     def chacha20Poly1305(self, mode, key, nonce, data) -> str:
         from Crypto.Cipher import ChaCha20_Poly1305
+
         from .symmetric_crypto import coerce_bytes
 
         cipher = ChaCha20_Poly1305.new(key=coerce_bytes(key), nonce=coerce_bytes(nonce))
@@ -884,7 +858,6 @@ class JavaBridge:
     # MD3 JsEncodeUtils 的 aes*/des*/tripleDES* 直呼族，全部委托
     # createSymmetricCrypto（data 为 String 时走 hex/Base64 自动识别）。
     def _direct_sym(self, transformation, key, iv):
-        from .symmetric_crypto import create_symmetric
 
         return self.createSymmetricCrypto(transformation, key, iv)
 
@@ -1174,7 +1147,7 @@ class JavaBridge:
         return json.dumps(list(raw)) if raw is not None else "[]"
 
     def readTxtFile(self, path, charset_name=None) -> str:
-        from .file_tools import read_bytes_resolved, _decode_text
+        from .file_tools import _decode_text, read_bytes_resolved
 
         raw = read_bytes_resolved(str(path or ""))
         if raw is None:
@@ -1296,9 +1269,9 @@ class JavaBridge:
 
     def htmlFormat(self, s) -> str:
         """MD3：HtmlFormatter.formatKeepImg（与 Viewer 正文清洗同一实现）。"""
-        from .web_book import _format_content_keep_img
+        from .web_book import format_content_keep_img
 
-        return _format_content_keep_img(str(s or ""))
+        return format_content_keep_img(str(s or ""), self.base_url)
 
     def toNumChapter(self, s):
         """MD3 toNumChapter：第(.+?)章 中中文数字→阿拉伯数字。"""
@@ -1371,8 +1344,10 @@ class JavaBridge:
         （毫秒值直接喂 localtime 会抛 OSError: Invalid argument）。
         """
         if isinstance(format_, (int, float)) and not isinstance(format_, bool):
-            format_, tms = "yyyy/MM/dd HH:mm", format_
-        t = time.time() if tms in (None, "") else _as_seconds(tms)
+            t = float(format_) / 1000
+            format_ = "yyyy/MM/dd HH:mm"
+        else:
+            t = time.time() if tms in (None, "") else _as_seconds(tms)
         return self._strftime(t, format_, utc=False)
 
     def timeFormatNS(self, tns=None, format_="yyyy-MM-dd HH:mm") -> str:
@@ -1383,16 +1358,13 @@ class JavaBridge:
                       sh: Any = 0) -> str:
         """legado ``timeFormatUTC(time: Long, format: String, sh: Int)``。
 
-        ``sh`` 是 SimpleTimeZone 的小时偏移（番茄书源传 8）。参数是「毫秒在前」。
+        ``sh`` 是 SimpleTimeZone 的原始偏移，单位毫秒。时间也以毫秒传入。
         """
         if isinstance(format_, (int, float)) and not isinstance(format_, bool):
             # 兼容 timeFormatUTC(format, tms) 这类反序写法
             format_, tms = tms, format_
-        t = time.time() if tms in (None, "") else _as_seconds(tms)
-        try:
-            t += float(sh or 0) * 3600
-        except (TypeError, ValueError):
-            pass
+        t = time.time() if tms in (None, "") else float(tms) / 1000
+        t += float(sh or 0) / 1000
         return self._strftime(t, format_, utc=True)
 
     @staticmethod
@@ -1402,8 +1374,27 @@ class JavaBridge:
             .replace("yyyy", "%Y").replace("MM", "%m").replace("dd", "%d")
             .replace("HH", "%H").replace("mm", "%M").replace("ss", "%S")
         )
-        tm = time.gmtime(t) if utc else time.localtime(t)
-        return time.strftime(fmt, tm)
+        # Windows C time functions reject some pre-epoch timestamps. Date
+        # arithmetic also avoids guessing milliseconds from magnitude.
+        from datetime import datetime, timedelta, timezone
+
+        epoch = datetime(1970, 1, 1, tzinfo=timezone.utc)
+        year_shift = 0
+        try:
+            dt = epoch + timedelta(seconds=t)
+        except OverflowError:
+            # java.util.Date permits years beyond datetime's 1..9999 range.
+            # Gregorian month/day/weekdays repeat every 400 years. Format a
+            # representative cycle, then restore the actual era year.
+            anchor = datetime(2000, 1, 1, tzinfo=timezone.utc)
+            cycles, remainder = divmod(t - (anchor - epoch).total_seconds(), 146097 * 86400)
+            dt = anchor + timedelta(seconds=remainder)
+            year_shift = int(cycles) * 400
+        if not utc:
+            dt = dt.astimezone()
+        year = dt.year + year_shift
+        fmt = fmt.replace("%Y", f"{year if year > 0 else 1 - year:04d}")
+        return dt.strftime(fmt)
 
     def androidId(self) -> str:
         return "viewer-web-android-id"
@@ -1447,38 +1438,45 @@ class JavaBridge:
         self.log("[open]", name, url, title, origin)
 
     def _browser_result(self, html, url, js, **options) -> str:
-        from dataclasses import replace
         from .analyze_url import AnalyzeUrl
-        from ..plugins.registry import plugin_enabled
-
-        if not plugin_enabled("webview"):
-            self.log("[webView] 请启用 WebView 插件")
-            return ""
+        from .browser_host import browser_host
 
         source = self._owner_source() or {}
         target = str(url or self.base_url or source.get("bookSourceUrl") or "")
-        if not any(options.values()):
-            from ..plugins.webview.service import service
-            target = target or ("https://legado.invalid/" if html else "")
-            spec = replace(AnalyzeUrl(target, source=source).spec(),
-                           web_view=True, web_js=str(js or ""),
-                           cookie_jar=source.get("enabledCookieJar") is not False)
-            response = service.render_sync(spec, _default_ajax_timeout(),
-                                           html=str(html) if html else None)
-            if response.error:
-                self.log("[webView]", response.error)
-                return ""
-            return response.body
-        # MD3 cache, resource sniffing and navigation interception use the
-        # established BackstageWebView contract instead of generic page eval.
-        from ..services.source_browser import render_webview
         headers = AnalyzeUrl(target, source=source).spec().headers if target else {}
-        return render_webview(target, html=str(html or ""), js=str(js or ""),
-                              headers=headers, cookie_jar=source.get("enabledCookieJar") is not False,
-                              **options).body
+        response = browser_host().render_inline(target, html=str(html or ""), js=str(js or ""),
+            headers=headers, cookie_jar=source.get("enabledCookieJar") is not False,
+            source_key=str(source.get("bookSourceUrl") or target),
+            timeout=_default_ajax_timeout() * 1000, **options)
+        if response.error:
+            raise RuleError(response.error)
+        return response.body
 
     def webView(self, html: Any = "", url: Any = "", js: Any = "", cacheFirst: bool = False) -> str:
         return self._browser_result(html, url, js, cache_first=cacheFirst)
+
+    def getVerificationCode(self, imageUrl: str) -> str:
+        from .browser_host import browser_host
+
+        return browser_host().request_verification_code(str(imageUrl or ""),
+            source=self._owner_source() or {}, base_url=self.base_url)
+
+    def startBrowser(self, url: str, title: str, html: str | None = None) -> None:
+        from .browser_host import browser_host
+
+        browser_host().request_verification(url, title, source=self._owner_source() or {},
+                                            html=html, wait=False, refetch=True)
+
+    def startBrowserAwait(self, url: str, title: str, refetchAfterSuccess: bool = True,
+                          html: str | None = None) -> str:
+        from .browser_host import browser_host
+
+        response = browser_host().request_verification(url, title, source=self._owner_source() or {},
+            html=html, wait=True, refetch=refetchAfterSuccess)
+        if response is None:
+            raise RuleError("浏览器验证未返回结果")
+        return json.dumps({"url": response.url, "body": response.body, "code": response.status,
+                           "headers": response.headers}, ensure_ascii=True)
 
     def webViewGetSource(self, html, url, js, sourceRegex: str,
                          cacheFirst: bool = False, delayTime: int = 0) -> str:
@@ -1527,7 +1525,8 @@ class JavaBridge:
         try:
             from . import source_state
 
-            return source_state.get_cookie(str(url))
+            value = source_state.get_cookie(str(url))
+            return source_state.cookie_to_map(value).get(str(key), "") if key is not None else value
         except Exception:  # noqa: BLE001
             return ""
 
@@ -1841,20 +1840,29 @@ class JsEvaluator:
         import quickjs
 
         ctx = quickjs.Context()
+        ctx.set_memory_limit(128 * 1024 * 1024)
+        ctx.set_max_stack_size(1024 * 1024)
+        from .java_runtime import JavaRuntime
+
+        self.java_runtime = JavaRuntime()
+        ctx.add_callable("__py_java_dispatch", self.java_runtime.dispatch)
         # Embedded page scripts often use window as the global namespace.
         # This alias exposes JS globals only; DOM APIs still require @webjs.
-        lines: list[str] = ["var java = {}; var window = globalThis; var self = globalThis;"]
+        lines: list[str] = ["var java = {}; var window = globalThis; var self = globalThis;",
+            "function __hostCall(fn,args){var payload=JSON.stringify(args,function(k,v){"
+            "return typeof __javaToHost==='function'?__javaToHost(v):v;});var r=JSON.parse(fn(payload));"
+            "if(r.error!==undefined){var e=new Error(r.error);e.name=r.name;throw e;}return r.value;}"]
         for name in self._ns_methods(self.bridge):
             fn = getattr(self.bridge, name, None)
             if fn is None or not callable(fn):
                 continue
             try:
-                ctx.add_callable(f"__py_{name}", _js_args_unwrapped(fn))
+                ctx.add_callable(f"__py_{name}", _quickjs_callback(fn))
             except Exception:  # noqa: BLE001
                 continue
             lines.append(
-                f"java.{name} = function() {{ var r = __py_{name}.apply(null, "
-                f"Array.prototype.slice.call(arguments)); return r === undefined ? null : r; }};"
+                f"java.{name} = function() {{ return __hostCall(__py_{name}, "
+                f"Array.prototype.slice.call(arguments)); }};"
             )
         lines.extend(self._property_bindings("java", self.bridge))
         self._ns_names: set[str] = {
@@ -1870,14 +1878,13 @@ class JsEvaluator:
                     continue
                 try:
                     ctx.add_callable(
-                        f"__py_ns_{ns}_{name}", _js_args_unwrapped(fn)
+                        f"__py_ns_{ns}_{name}", _quickjs_callback(fn)
                     )
                 except Exception:  # noqa: BLE001
                     continue
                 lines.append(
-                    f"{ns}.{name} = function() {{ var r = __py_ns_{ns}_{name}"
-                    f".apply(null, Array.prototype.slice.call(arguments)); "
-                    f"return r === undefined ? null : r; }};"
+                    f"{ns}.{name} = function() {{ return __hostCall(__py_ns_{ns}_{name},"
+                    f"Array.prototype.slice.call(arguments)); }};"
                 )
             lines.extend(self._property_bindings(ns, obj))
         if "cookie" not in self.ns_bridges:
@@ -1889,18 +1896,12 @@ class JsEvaluator:
         # legado_objects 紧随其后，把桥的 JSON 串还原成 StrResponse/Map 对象；
         # LEAK_HELPER_JS 供 normalize_eval_leak 改写后的 eval 调用使用。
         lines.append(_RHINO_COMPAT)
+        lines.append(_JSOUP_OBJECTS)
         lines.append(_LEGADO_OBJECTS)
+        lines.append(_JAVA_RUNTIME)
+        lines.append("__installJavaRuntime(" + json.dumps(self.java_runtime.manifest()) + ");")
         lines.append(LEAK_HELPER_JS)
         lines.append(_B64_BYTES_JS)
-        if self.js_lib:
-            # source jsLib first so rules can call its functions; it may use java.*
-            # （jsLib 用到的类名经 with(javaImport) 从 Packages 解析到兼容实现）
-            lines.append(self.js_lib)
-            # jsLib is user-authored and frequently omits its final semicolon.
-            # The next binding chunk may start with an IIFE, so without an
-            # explicit statement boundary `let host = "..."\n(function(){})()`
-            # is parsed as an attempted call on the string value.
-            lines.append(";")
         for k, v in bindings.items():
             if not k.isidentifier() or k.startswith("__"):
                 continue
@@ -1922,6 +1923,14 @@ class JsEvaluator:
             ctx.eval("\n".join(lines))
         except Exception as exc:  # noqa: BLE001
             raise JsUnavailableError(f"JS 绑定初始化失败: {exc}") from exc
+        if self.js_lib:
+            try:
+                # Rhino installs the complete source/book/result scope before
+                # evaluating jsLib. Library initialization is source code,
+                # so its errors must not be reported as a missing JS runtime.
+                ctx.eval(self.js_lib + "\n;")
+            except Exception as exc:  # noqa: BLE001
+                raise RuleJSError(f"jsLib 执行出错: {exc}") from exc
         self._quickjs_ctx = ctx
 
     # ----------------------------------------------------------------- eval
@@ -1977,12 +1986,25 @@ class JsEvaluator:
             # Give each rule its own lexical declarations while preserving var
             # and global assignments in the shared runtime. Repeated list-field
             # rules commonly declare the same let/const names.
-            result = js_unwrap(self._quickjs_ctx.eval("eval(" + json.dumps(code) + ")"))
+            envelope = json.loads(self._quickjs_ctx.eval("__javaRuleResult(eval(" + json.dumps(code) + "))"))
+            result = envelope.get("value")
+            if envelope["type"] in ("htmlElement", "htmlElements"):
+                from .analyzer_css import HtmlElements
+
+                dom = self.bridge._jsoup_dom
+                result = (dom.node(result) if envelope["type"] == "htmlElement"
+                          else HtmlElements(dom.node(token) for token in result))
+            elif envelope["type"] == "number":
+                result = float(result)
+            elif envelope["type"] == "bigint":
+                result = int(result)
+            elif envelope["type"] == "numberSpecial":
+                result = float(result.lower())
         except JsUnavailableError:
             raise
         except Exception as exc:  # noqa: BLE001
             raise RuleJSError(f"JS 执行出错: {exc}") from exc
-        if isinstance(result, float) and result == int(result) \
+        if isinstance(result, float) and math.isfinite(result) and result == int(result) \
                 and abs(result) < 1e15:
             return str(int(result))
         return result

@@ -1,8 +1,11 @@
 """Synthetic DNS compatibility never grants access to private or rebinding targets."""
 import asyncio
+
 import httpx
 import pytest
+
 from app.plugins.media import proxy
+
 
 @pytest.fixture(autouse=True)
 def clear_dns_cache():

@@ -60,7 +60,7 @@ async function submit() {
       <form class="form" @submit.prevent="submit" @keydown.enter="onEnter">
         <MiuixInput v-model="username" label="用户名" single-line />
         <PasswordField v-model="password" label="密码" />
-        <div v-if="error" class="error">{{ error }}</div>
+        <div v-if="error" class="error" role="alert">{{ error }}</div>
         <MiuixButton type="primary" :disabled="busy || !username || !password" @click="submit">
           {{ busy ? "登录中…" : "登 录" }}
         </MiuixButton>
@@ -70,7 +70,6 @@ async function submit() {
         还没有账号？
         <router-link to="/register">注册一个</router-link>
       </div>
-      <div class="hint">默认管理员：admin / view123456</div>
     </MiuixCard>
   </div>
 </template>

@@ -27,7 +27,7 @@ import re
 import threading
 
 try:  # pycryptodome（backend/requirements.txt 已声明）
-    from Crypto.Cipher import AES, DES, DES3, PKCS1_v1_5, PKCS1_OAEP
+    from Crypto.Cipher import AES, DES, DES3, PKCS1_OAEP, PKCS1_v1_5
     from Crypto.Hash import MD5, SHA1, SHA224, SHA256, SHA384, SHA512
     from Crypto.PublicKey import ECC, RSA
     from Crypto.Signature import DSS, pkcs1_15

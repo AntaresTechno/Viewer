@@ -5,9 +5,9 @@ and maps the book-shaped result onto the unified media DTOs.
 """
 from __future__ import annotations
 
-from typing import Any
 import asyncio
 import logging
+from typing import Any
 
 from ....legado_rule.exceptions import FetchError, RuleError
 from ....legado_rule.web_book import (
@@ -113,7 +113,7 @@ class BookMediaAdapter(MediaSourceAdapter):
         book = _item_to_book(item)
         try:
             info = await book_info(self.source, book)
-        except Exception as exc:  # noqa: BLE001
+        except Exception:  # noqa: BLE001
             info = book
         return _book_to_item(self.source, {**book, **info}, int(item.get("source_id") or 0))
 
@@ -165,8 +165,8 @@ class BookMediaAdapter(MediaSourceAdapter):
                                  if isinstance(self.source.get("mediaRules"), dict) else None)
         if kind == "comic":
             return await self._resolve_comic(item, chapter, content_rules)
-        from .rss import _parse_headers
         from ....legado_rule.analyzer_css import AnalyzeByJSoup
+        from .rss import _parse_headers
 
         try:
             raw = await get_content(self.source, item, chapter, raw_content=True)
@@ -234,8 +234,8 @@ class BookMediaAdapter(MediaSourceAdapter):
             raw = await get_content(self.source, _item_to_book(item), chapter)
         except (FetchError, RuleError) as exc:  # noqa: BLE001
             return ResolvedMedia(kind="comic", warning=str(exc))
-        from ....legado_rule.analyzer_css import AnalyzeByJSoup
         from ....legado_rule.analyze_url import get_absolute_url
+        from ....legado_rule.analyzer_css import AnalyzeByJSoup
 
         images = []
         for image in AnalyzeByJSoup(raw).get_elements("tag.img"):

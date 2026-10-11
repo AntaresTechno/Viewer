@@ -81,7 +81,7 @@ class TestGetImage:
     def test_failure_does_not_warn_never_retrieved(self, cache_dir, capsys):
         """A download failure must not log 'Future exception was never retrieved'
         even though no concurrent request ever awaited the single-flight future."""
-        f = _fetcher(calls := [])
+        f = _fetcher(_calls := [])
         for _ in range(3):  # fresh loop each time -> fresh, unawaited future
             async def run():
                 try:

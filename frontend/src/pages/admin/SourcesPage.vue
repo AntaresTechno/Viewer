@@ -18,6 +18,7 @@ import SourceManageDialog from "@/components/admin/SourceManageDialog.vue";
 import SourceImportPicker from "@/components/admin/SourceImportPicker.vue";
 import { useSourceImportPreview } from "@/composables/useSourceImportPreview";
 import { useAuth } from "@/stores/auth";
+import { pluginAvailable } from "@/services/pluginAvailability";
 import { showAlert, showConfirm } from "@/services/appDialog";
 
 const auth = useAuth();
@@ -36,6 +37,7 @@ function onDropPicked(text: string, name: string) {
 
 const items = ref<SourceRow[]>([]);
 const engines = ref<EngineInfo[]>([]);
+const availableEngines = computed(() => engines.value.filter((engine) => pluginAvailable(engine.pluginName)));
 const keyword = ref("");
 /** 分组筛选；空串 = 全部分组。 */
 const activeGroup = ref("");
@@ -412,7 +414,7 @@ async function batchDelete() {
           <label class="eng-label" for="import-engine">规则引擎</label>
           <div class="eng-select-wrap">
             <select id="import-engine" v-model="importEngine" class="eng-select">
-              <option v-for="e in engines" :key="e.key" :value="e.key">
+              <option v-for="e in availableEngines" :key="e.key" :value="e.key">
                 {{ e.title }}{{ e.sources ? `（${e.sources} 个源）` : "" }}
               </option>
             </select>

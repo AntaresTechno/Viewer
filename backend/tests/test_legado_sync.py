@@ -102,7 +102,10 @@ def env(monkeypatch):
             await conn.run_sync(models.Base.metadata.create_all)
 
     asyncio.run(_create())
-    return {"factory": factory}
+    try:
+        yield {"factory": factory}
+    finally:
+        asyncio.run(engine.dispose())
 
 
 async def _seed(factory):
@@ -186,7 +189,7 @@ def test_push_does_not_clobber_newer_cloud(env):
 
         put_cloud("网页书", "网作", idx=100, pos=999,
                   tms=int(time.time() * 1000) + 60_000, title="第一百章")
-        r = await ls.sync_progress(USER_ID, cfg, "push")
+        await ls.sync_progress(USER_ID, cfg, "push")
         # 云端较新的「网页书」不被本地旧进度覆盖（拒绝降级、避免乒乓）
         saved = json.loads(store[f"{BASE}/bookProgress/网页书_网作.json"])
         assert saved["durChapterIndex"] == 100

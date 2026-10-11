@@ -38,15 +38,17 @@ async def refresh_all_shelves() -> dict:
     """把书架上所有不重复的书排队抓一次最新目录。"""
     from sqlalchemy import select
 
-    from ..models import ShelfItem
     from ..core.db import get_session_factory
+    from ..models import ShelfItem
     from .toc_queue import toc_queue
 
     factory = get_session_factory()
     async with factory() as db:
-        pairs = (await db.execute(
-            select(ShelfItem.source_url, ShelfItem.book_url).distinct()
-        )).all()
+        pairs = (
+            await db.execute(
+                select(ShelfItem.source_url, ShelfItem.book_url).distinct()
+            )
+        ).all()
         queued = 0
         for source_url, book_url in pairs:
             job = await toc_queue.create_job(db, source_url, book_url)
@@ -70,9 +72,16 @@ async def auto_backup_enabled_users() -> int:
 
     factory = get_session_factory()
     async with factory() as db:
-        user_ids = [r[0] for r in (await db.execute(
-            select(WebDavConfig.user_id).where(WebDavConfig.auto_backup.is_(True))
-        )).all()]
+        user_ids = [
+            r[0]
+            for r in (
+                await db.execute(
+                    select(WebDavConfig.user_id).where(
+                        WebDavConfig.auto_backup.is_(True)
+                    )
+                )
+            ).all()
+        ]
 
     done = 0
     for uid in user_ids:
@@ -119,8 +128,13 @@ async def run_once(reason: str) -> dict | None:
         media_stats = await refresh_all_media()
         backups = await auto_backup_enabled_users()
         await mark_ran()
-        log.info("daily refresh (%s): %s, media=%s, webdav backups=%s",
-                 reason, stats, media_stats, backups)
+        log.info(
+            "daily refresh (%s): %s, media=%s, webdav backups=%s",
+            reason,
+            stats,
+            media_stats,
+            backups,
+        )
         return {**stats, "media": media_stats, "backups": backups}
     except Exception as exc:  # noqa: BLE001 — 调度循环绝不因此退出
         log.error("daily refresh failed: %r", exc)
@@ -161,3 +175,12 @@ def start() -> None:
         log.warning("daily_refresh.start() called without a running loop")
         return
     _task = loop.create_task(_bootstrap())
+
+
+async def stop() -> None:
+    """Release the scheduler before its database/browser services shut down."""
+    global _task
+    task, _task = _task, None
+    if task is not None:
+        task.cancel()
+        await asyncio.gather(task, return_exceptions=True)

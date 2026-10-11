@@ -7,15 +7,14 @@ import re
 import threading
 from typing import Any
 
+from .analyze_url import get_absolute_url
 from .analyzer_css import AnalyzeByJSoup, HtmlElements
 from .analyzer_json import AnalyzeByJSonPath, json_loads_lenient
 from .analyzer_regex import get_element as regex_get_element
 from .analyzer_regex import get_elements as regex_get_elements
 from .analyzer_xpath import AnalyzeByXPath
-from .analyze_url import get_absolute_url
 from .exceptions import RuleError
-from .js_bridge import JavaBridge, JsEvaluator, detect_engine, _to_jsonable
-from .rule_analyzer import RuleAnalyzer
+from .js_bridge import JavaBridge, JsEvaluator, _to_jsonable, detect_engine
 
 JS_PATTERN = re.compile(r"<js>([\w\W]*?)</js>|@js:([\w\W]*)", re.IGNORECASE)
 WEBJS_PATTERN = re.compile(r"@webjs:([\w\W]{5,})", re.IGNORECASE)
@@ -183,7 +182,7 @@ class AnalyzeRule:
         self.variable_map: dict[str, str] = {}
         self.next_chapter_url: str | None = None
         self.chapter_title: str | None = None
-        self._string_cache: dict[str, list[SourceRule]] = {}
+        self._string_cache: dict[tuple[str, bool, bool], list[SourceRule]] = {}
         self._cache_lock = threading.Lock()
         self.bridge = JavaBridge(owner=self, base_url=self.base_url)
         # JS 求值器按实例复用：构造一次 QuickJS 运行时（含桥接注册
@@ -198,7 +197,7 @@ class AnalyzeRule:
         if content is None:
             raise RuleError("内容不可空")
         self.content = content
-        self.is_json = isinstance(content, (dict, list)) or (
+        self.is_json = (isinstance(content, (dict, list)) and not isinstance(content, HtmlElements)) or (
             isinstance(content, str) and _looks_like_json(content))
         if base_url:
             self.base_url = base_url
@@ -361,10 +360,11 @@ class AnalyzeRule:
 
     def _split_cached(self, rule_str: str) -> list[SourceRule]:
         with self._cache_lock:
-            cached = self._string_cache.get(rule_str)
+            cache_key = (rule_str, self.is_json, self.is_regex)
+            cached = self._string_cache.get(cache_key)
             if cached is None:
                 cached = self._split_source_rule(rule_str)
-                self._string_cache[rule_str] = cached
+                self._string_cache[cache_key] = cached
             return cached
 
     # ---------------------------------------------------------- makeUpRule
@@ -771,17 +771,19 @@ class AnalyzeRule:
         The four result APIs have different JSON restoration contracts. A
         string is returned verbatim; element APIs require maps/map arrays.
         """
-        from ..services.source_browser import render_webview
         from .analyze_url import AnalyzeUrl
+        from .browser_host import browser_host
 
         url = self.base_url or str(self.source.get("bookSourceUrl") or "")
         headers = AnalyzeUrl(url, source=self.source).spec().headers if url else {}
-        response = render_webview(
+        response = browser_host().render_inline(
             url, html=_to_str(self.content), js=code, headers=headers,
             cookie_jar=self.source.get("enabledCookieJar") is not False,
             result=json.dumps(_to_jsonable(result), ensure_ascii=False),
             rule_bridge=self.bridge, timeout=10000, cache_first=True,
         )
+        if response.error:
+            raise RuleError(response.error)
         raw = response.body
         if want == "string":
             return raw
@@ -817,9 +819,11 @@ def _to_str(obj: Any) -> str:
 
     if isinstance(obj, HTML_ELEMENT):
         return _outer_html(obj)
+    if isinstance(obj, HtmlElements):
+        return "\n".join(_outer_html(item) for item in obj)
     if isinstance(obj, (dict, list)):
         try:
-            return json.dumps(obj, ensure_ascii=False)
+            return json.dumps(_to_jsonable(obj), ensure_ascii=False)
         except Exception:  # noqa: BLE001
             return str(obj)
     return str(obj)

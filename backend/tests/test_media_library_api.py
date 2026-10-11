@@ -321,7 +321,7 @@ def test_media_multi_user_isolation(monkeypatch):
             await connection.run_sync(models.Base.metadata.create_all)
         transport = httpx.ASGITransport(app=app)
         async with httpx.AsyncClient(transport=transport, base_url="http://test") as client:
-            imp = await _run(client, "POST", "/api/media/sources/import", json={
+            await _run(client, "POST", "/api/media/sources/import", json={
                 "data": json.dumps({"sourceUrl": "S", "ruleContent": "<video>"},
                                    ensure_ascii=False)})
             src_id = (await _run(client, "GET", "/api/media/sources")).json()["items"][0]["id"]

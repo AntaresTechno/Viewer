@@ -9,10 +9,9 @@ from sqlalchemy.ext.asyncio import (
     async_sessionmaker,
     create_async_engine,
 )
-from sqlalchemy.orm import DeclarativeBase
 
-from .config import settings
 from ..models import Base  # noqa: F401  (ensures tables registered)
+from .config import settings
 
 
 class _Db:
@@ -45,6 +44,12 @@ async def get_db() -> AsyncGenerator[AsyncSession, None]:
 async def _migrate_sqlite(conn) -> None:
     """Tiny additive-column migrations for pre-existing dev databases."""
     from sqlalchemy import text
+
+    res = await conn.execute(text("PRAGMA table_info(users)"))
+    user_cols = {row[1] for row in res.fetchall()}
+    if user_cols and "token_version" not in user_cols:
+        await conn.execute(text(
+            "ALTER TABLE users ADD COLUMN token_version INTEGER NOT NULL DEFAULT 0"))
 
     # Media BookSources also carry book/chapter variables and separate toc URLs.
     for table in ("media_library_items", "media_units"):
@@ -168,9 +173,8 @@ async def init_db() -> None:
     """Create tables and seed defaults (roles, admin user)."""
     from sqlalchemy import select
 
-    from .security import hash_password
     from ..models import AppKV, Role, User
-    from ..plugins.registry import all_permission_keys
+    from .security import hash_password
 
     factory = get_session_factory()
     engine = get_engine()
@@ -200,7 +204,9 @@ async def init_db() -> None:
         by_name = {r.name: r for r in existing}
         for name, (desc, perms) in roles.items():
             if name not in by_name:
-                session.add(Role(name=name, description=desc, permissions=perms))
+                session.add(Role(name=name, description=desc, permissions=perms, is_system=True))
+            else:
+                by_name[name].is_system = True
 
         # 一次性为旧库补种后加的默认权限（只跑一次，之后以界面编辑为准）
         seeded = await session.get(AppKV, "seeded_default_perms")
@@ -239,6 +245,8 @@ async def init_db() -> None:
 
 async def permission_catalog() -> list[dict]:
     """Aggregate permission declarations from all plugins."""
+    from ..plugins.registry import all_permission_keys
+
     return [
         {"key": k, "title": t}
         for k, t in all_permission_keys()

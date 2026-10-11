@@ -1,12 +1,13 @@
 """Viewer — FastAPI application factory with plugin architecture."""
+
 from __future__ import annotations
 
+import logging
 from contextlib import asynccontextmanager
 from pathlib import Path
 
-from fastapi import FastAPI, Request
+from fastapi import APIRouter, FastAPI, Request
 from fastapi.middleware.cors import CORSMiddleware
-from fastapi.responses import FileResponse
 from fastapi.staticfiles import StaticFiles
 
 from .core.config import settings
@@ -16,8 +17,11 @@ from .plugins.registry import (
     all_plugins,
     discover_plugins,
     enabled_plugin_names,
+    plugin_enabled,
     set_disabled_plugins,
 )
+
+log = logging.getLogger(__name__)
 
 
 @asynccontextmanager
@@ -27,16 +31,34 @@ async def lifespan(app: FastAPI):
     from .services import daily_refresh
 
     daily_refresh.start()
-    yield
-    from .services.source_browser import source_browser
-    await source_browser.shutdown()
+    try:
+        yield
+    finally:
+        await daily_refresh.stop()
+        from .plugins.registry import shutdown_component
+        from .services.source_browser import source_browser
+        from .services.toc_queue import toc_queue
+
+        await toc_queue.shutdown()
+        for info in reversed(app.state.components):
+            try:
+                await shutdown_component(info)
+            except Exception:
+                log.exception("Component shutdown failed: %s", info.name)
+        await source_browser.shutdown()
 
 
 FRONTEND_DIST = Path(__file__).resolve().parents[2] / "frontend" / "dist"
 
 
 def create_app() -> FastAPI:
+    from .services.legado_browser_host import configure_legado_host
+
+    configure_legado_host()
     app = FastAPI(title=settings.app_name, lifespan=lifespan)
+    from .services.rule_interaction import InteractionMiddleware
+
+    app.add_middleware(InteractionMiddleware)
     app.add_middleware(
         CORSMiddleware,
         allow_origins=settings.cors_origins + ["*"],
@@ -49,7 +71,8 @@ def create_app() -> FastAPI:
     ctx = PluginContext(settings=settings)
     known = set(discover_plugins().keys())
     enabled = enabled_plugin_names()
-    set_disabled_plugins(known - enabled)
+    disabled = known - enabled
+    set_disabled_plugins(disabled)
 
     # 缓存策略：HTML 页面（含 SPA 回退页）强制协商缓存，更新后浏览器立刻
     # 拿到新版本；接口与 DAV 响应不缓存；带 hash 的 /assets 资源保持默认。
@@ -63,30 +86,78 @@ def create_app() -> FastAPI:
             response.headers.setdefault("Cache-Control", "no-cache")
         return response
 
-    api_root = f"/api"
+    api_root = "/api"
     mounted: list[str] = []
+    app.state.mounted_plugins = set()
+    app.state.components = all_plugins()
+    plugin_prefixes = []
 
     for info in all_plugins():
-        if info.name not in enabled:
+        if info.mount:
+            plugin_prefixes.append((f"{api_root}/{info.mount}", info.name))
+        if info.mount_root:
+            plugin_prefixes.append((f"/{info.mount_root}", info.name))
+        if info.name not in enabled or not plugin_enabled(info.name):
             continue
         if info.create_router is None:
             continue  # engine-only plugin, nothing to mount
-        router = info.create_router(ctx)
+        try:
+            router = info.create_router(ctx)
+            root_router = (
+                info.create_root_router(ctx)
+                if info.create_root_router and info.mount_root
+                else None
+            )
+            if not isinstance(router, APIRouter) or (
+                root_router is not None and not isinstance(root_router, APIRouter)
+            ):
+                raise TypeError("Component factories must return APIRouter")
+        except Exception:
+            if info.kind == "core":
+                raise
+            log.exception("Optional component failed to initialize: %s", info.name)
+            disabled.add(info.name)
+            set_disabled_plugins(disabled)
+            continue
         app.include_router(router, prefix=f"{api_root}/{info.mount}")
+        app.state.mounted_plugins.add(info.name)
         mounted.append(info.mount)
         # 可选的站点根路径路由（如 WebDAV 服务端 /dav）
         if info.create_root_router is not None and info.mount_root:
-            app.include_router(
-                info.create_root_router(ctx), prefix=f"/{info.mount_root}"
-            )
+            app.include_router(root_router, prefix=f"/{info.mount_root}")
             mounted.append(f"{info.mount_root} (root)")
+
+    from .plugins.availability import PluginAvailabilityMiddleware, snapshot
+
+    app.add_middleware(
+        PluginAvailabilityMiddleware,
+        owner_app=app,
+        prefixes=sorted(plugin_prefixes, key=lambda item: -len(item[0])),
+    )
+    original_openapi = app.openapi
+
+    def active_openapi():
+        schema = dict(original_openapi())
+        active = snapshot(app)["plugins"]
+        schema["paths"] = {
+            path: item
+            for path, item in schema["paths"].items()
+            if not any(
+                (path == prefix or path.startswith(prefix + "/"))
+                and not active.get(owner, False)
+                for prefix, owner in plugin_prefixes
+            )
+        }
+        return schema
+
+    app.openapi = active_openapi
 
     @app.get("/api/health")
     async def health():
         return {
             "status": "ok",
             "app": settings.app_name,
-            "plugins": {p.name: (p.name in enabled) for p in all_plugins()},
+            **snapshot(app),
         }
 
     # Serve built frontend when present (production mode).
