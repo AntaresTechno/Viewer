@@ -39,7 +39,8 @@ function handleMessage(ev: MessageEvent) {
     return;
   }
   if (kind === "kv") {
-    if (data.t === "set" && typeof data.k === "string") kv.value = { ...kv.value, [data.k]: data.v };
+    if (data.t === "set" && typeof data.k === "string")
+      kv.value = { ...kv.value, [data.k]: data.v };
     else if (data.t === "remove" && typeof data.k === "string") {
       const next = { ...kv.value };
       delete next[data.k];

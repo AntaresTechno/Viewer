@@ -1,4 +1,5 @@
 """Media source adapters."""
+
 from .base import (
     LegacyDocument,
     MediaCatalogPage,

@@ -4,6 +4,7 @@ Splits rules by top-level separators ("&&", "||", "%%") while skipping
 balanced bracket groups; supports inner-rule replacement for {{$....}}
 style blocks with code-balanced braces.
 """
+
 from __future__ import annotations
 
 from collections.abc import Callable
@@ -29,9 +30,7 @@ class RuleAnalyzer:
             c = q[self.pos]
             if c == "@" or c < "!":
                 self.pos += 1
-                while self.pos < len(q) and (
-                    q[self.pos] == "@" or q[self.pos] < "!"
-                ):
+                while self.pos < len(q) and (q[self.pos] == "@" or q[self.pos] < "!"):
                     self.pos += 1
                 self.start = self.pos
                 self.start_x = self.pos
@@ -71,7 +70,9 @@ class RuleAnalyzer:
         return -1
 
     # ------------------------------------------------------- balanced groups
-    def _chomp_code_balanced(self, open_ch: str, close_ch: str, pos: int) -> tuple[bool, int]:
+    def _chomp_code_balanced(
+        self, open_ch: str, close_ch: str, pos: int
+    ) -> tuple[bool, int]:
         """Balance [...] nesting and open/close at depth 0; quote aware; ESC always escapes."""
         q = self.queue
         depth = 0
@@ -106,7 +107,9 @@ class RuleAnalyzer:
         ok = depth <= 0 and other_depth <= 0
         return ok, pos
 
-    def _chomp_rule_balanced(self, open_ch: str, close_ch: str, pos: int) -> tuple[bool, int]:
+    def _chomp_rule_balanced(
+        self, open_ch: str, close_ch: str, pos: int
+    ) -> tuple[bool, int]:
         """Quote aware; backslash escapes; balances open/close only."""
         q = self.queue
         depth = 0
@@ -165,14 +168,16 @@ class RuleAnalyzer:
             st = self._find_to_any(q, i, "[(")
             if best_sep == -1:
                 # no separator at all
-                rule.append(q[self.start_x:])
+                rule.append(q[self.start_x :])
                 self.elements_type = ""
                 return rule
             if st != -1 and st < best_sep:
                 # skip the balanced group then rescan after it
                 ok, after = self._chomp_balanced(q[st], st)
                 if not ok:
-                    raise ValueError(f"rule unbalanced near: {q[max(0, st - 10):st + 20]!r}")
+                    raise ValueError(
+                        f"rule unbalanced near: {q[max(0, st - 10) : st + 20]!r}"
+                    )
                 i = after
                 continue
             found_sep = best_s
@@ -183,7 +188,7 @@ class RuleAnalyzer:
         step = len(found_sep)
 
         # first segment
-        rule.append(q[self.start_x:sep_pos])
+        rule.append(q[self.start_x : sep_pos])
         pos = sep_pos + step
         # subsequent occurrences matched naively (same as legado)
         while True:
@@ -199,8 +204,8 @@ class RuleAnalyzer:
     def inner_rule_braced(self, inner: str, fr: Callable[[str], str | None]) -> str:
         """Replace ``{$.rule}`` style inner rules using code-balanced braces."""
         replaced_any = False
-        start_step = 1   # '{' of {$.
-        end_step = 1     # closing '}'
+        start_step = 1  # '{' of {$.
+        end_step = 1  # closing '}'
         q = self.queue
         result_parts: list[str] = []
         cursor = self.start_x
@@ -210,7 +215,7 @@ class RuleAnalyzer:
                 break
             ok, after = self._chomp_code_balanced("{", "}", idx)
             if ok:
-                content = q[idx + start_step: after - end_step]
+                content = q[idx + start_step : after - end_step]
                 frv = fr(content)
                 if frv is not None and frv != "":
                     result_parts.append(q[cursor:idx])
@@ -224,7 +229,9 @@ class RuleAnalyzer:
         result_parts.append(q[cursor:])
         return "".join(result_parts)
 
-    def inner_rule(self, start_str: str, end_str: str, fr: Callable[[str], str | None]) -> str:
+    def inner_rule(
+        self, start_str: str, end_str: str, fr: Callable[[str], str | None]
+    ) -> str:
         """Replace {{...}} style inner rules (naive end matching)."""
         q = self.queue
         parts: list[str] = []
@@ -251,7 +258,9 @@ class RuleAnalyzer:
         return "".join(parts)
 
 
-def split_top_level(rule: str, seps: tuple[str, ...] = ("&&", "||", "%%"), code: bool = False) -> tuple[list[str], str]:
+def split_top_level(
+    rule: str, seps: tuple[str, ...] = ("&&", "||", "%%"), code: bool = False
+) -> tuple[list[str], str]:
     """Convenience: returns (segments, elements_type)."""
     ra = RuleAnalyzer(rule, code=code)
     segments = ra.split_rule(*seps)

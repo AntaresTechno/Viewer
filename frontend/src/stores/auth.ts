@@ -2,7 +2,11 @@ import { defineStore } from "pinia";
 import { api } from "@/api/client";
 import type { UserPublic } from "@/api/client";
 import { readStorage, writeStorage } from "@/utils/storage";
-import { applyCapabilities, beginCapabilitiesRefresh, permissionAvailable } from "@/services/pluginAvailability";
+import {
+  applyCapabilities,
+  beginCapabilitiesRefresh,
+  permissionAvailable,
+} from "@/services/pluginAvailability";
 import { hasPermission } from "@/utils/permissions";
 
 let userRevision = 0;
@@ -10,10 +14,18 @@ let userRevision = 0;
 function readUser(): UserPublic | null {
   try {
     const user = JSON.parse(readStorage("viewer_user") ?? "null");
-    if (!user || typeof user.username !== "string" || typeof user.is_superuser !== "boolean"
-      || !Array.isArray(user.permissions) || !user.permissions.every((p: unknown) => typeof p === "string")) return null;
+    if (
+      !user ||
+      typeof user.username !== "string" ||
+      typeof user.is_superuser !== "boolean" ||
+      !Array.isArray(user.permissions) ||
+      !user.permissions.every((p: unknown) => typeof p === "string")
+    )
+      return null;
     return user;
-  } catch { return null; }
+  } catch {
+    return null;
+  }
 }
 
 export const useAuth = defineStore("auth", {
@@ -67,8 +79,11 @@ export const useAuth = defineStore("auth", {
     },
     async refreshCapabilities() {
       const ticket = beginCapabilitiesRefresh();
-      try { applyCapabilities(await api.health(), ticket); }
-      catch { /* Keep the last confirmed capabilities during an outage. */ }
+      try {
+        applyCapabilities(await api.health(), ticket);
+      } catch {
+        /* Keep the last confirmed capabilities during an outage. */
+      }
     },
     logout() {
       userRevision++;

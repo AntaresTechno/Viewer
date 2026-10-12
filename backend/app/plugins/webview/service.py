@@ -4,6 +4,7 @@ The worker also accepts synchronous JS-bridge calls. On Windows its Proactor
 loop supports Chromium subprocesses even when uvicorn uses a Selector loop.
 No browser, thread or filesystem work happens at module import.
 """
+
 from __future__ import annotations
 
 import asyncio
@@ -93,8 +94,11 @@ class WebViewService:
             def worker():
                 import sys
 
-                loop = (asyncio.ProactorEventLoop() if sys.platform == "win32"
-                        else asyncio.new_event_loop())
+                loop = (
+                    asyncio.ProactorEventLoop()
+                    if sys.platform == "win32"
+                    else asyncio.new_event_loop()
+                )
                 asyncio.set_event_loop(loop)
                 self._loop = loop
                 self._slots = asyncio.Semaphore(settings.webview_concurrency)
@@ -105,7 +109,9 @@ class WebViewService:
                 loop.run_forever()
                 loop.close()
 
-            self._thread = threading.Thread(target=worker, name="viewer-webview", daemon=True)
+            self._thread = threading.Thread(
+                target=worker, name="viewer-webview", daemon=True
+            )
             self._thread.start()
             if not ready.wait(5):
                 raise WebViewError("WebView 工作线程启动超时")
@@ -143,21 +149,34 @@ class WebViewService:
             try:
                 from playwright.async_api import async_playwright
             except ImportError as exc:
-                raise WebViewError("缺少 Playwright：请安装 backend/requirements-webview.txt") from exc
+                raise WebViewError(
+                    "缺少 Playwright：请安装 backend/requirements-webview.txt"
+                ) from exc
             if self._playwright is None:
                 self._playwright = await async_playwright().start()
             try:
                 # Always headless: users interact with the rendered page in Viewer.
                 from ...services.chromium_runtime import chromium_path
+
                 executable = await asyncio.to_thread(chromium_path)
-                self._browser = await self._playwright.chromium.launch(headless=True, executable_path=executable)
+                self._browser = await self._playwright.chromium.launch(
+                    headless=True, executable_path=executable
+                )
             except Exception as exc:
-                raise WebViewError("Chromium 启动失败，请检查网络和浏览器缓存，或配置 "
-                                   "VIEWER_BROWSER_EXECUTABLE_PATH；Linux 还需安装浏览器系统依赖") from exc
+                raise WebViewError(
+                    "Chromium 启动失败，请检查网络和浏览器缓存，或配置 "
+                    "VIEWER_BROWSER_EXECUTABLE_PATH；Linux 还需安装浏览器系统依赖"
+                ) from exc
             return self._browser
 
-    async def _context(self, source: str, url: str, headers: dict, cookie_jar: bool,
-                       proxy: str | None = None):
+    async def _context(
+        self,
+        source: str,
+        url: str,
+        headers: dict,
+        cookie_jar: bool,
+        proxy: str | None = None,
+    ):
         browser = await self._ensure_browser()
         opts = {"viewport": {"width": 1000, "height": 720}, "accept_downloads": False}
         if proxy:
@@ -166,7 +185,8 @@ class WebViewService:
         if ua:
             opts["user_agent"] = ua
         opts["extra_http_headers"] = {
-            k: v for k, v in headers.items()
+            k: v
+            for k, v in headers.items()
             if k.lower() not in ("cookie", "user-agent", "host", "content-length")
         }
         path = self._profile_path(source)
@@ -178,6 +198,7 @@ class WebViewService:
         context = await browser.new_context(**opts)
         try:
             context.set_default_timeout(settings.webview_timeout * 1000)
+
             # Block file:// and other local resource schemes on redirects/popups too.
             async def guard(route):
                 if urlsplit(route.request.url).scheme in ("http", "https"):
@@ -192,19 +213,27 @@ class WebViewService:
                         continue
                     cookie = source_state.cookie_to_map(source_state.get_cookie(target))
                     if cookie:
-                        await context.add_cookies([
-                            {"name": k, "value": v, "url": target.split("#")[0]}
-                            for k, v in cookie.items()
-                        ])
-            explicit = next((v for k, v in headers.items() if k.lower() == "cookie"), "")
+                        await context.add_cookies(
+                            [
+                                {"name": k, "value": v, "url": target.split("#")[0]}
+                                for k, v in cookie.items()
+                            ]
+                        )
+            explicit = next(
+                (v for k, v in headers.items() if k.lower() == "cookie"), ""
+            )
             if explicit:
-                await context.add_cookies([
-                    {"name": k, "value": v, "url": url}
-                    for k, v in source_state.cookie_to_map(explicit).items()
-                ])
+                await context.add_cookies(
+                    [
+                        {"name": k, "value": v, "url": url}
+                        for k, v in source_state.cookie_to_map(explicit).items()
+                    ]
+                )
             context._viewer_initial_cookies = await context.cookies()
             # Remote control follows OAuth/login popups, which share this context.
-            context.on("page", lambda page: page.on("dialog", lambda dialog: dialog.dismiss()))
+            context.on(
+                "page", lambda page: page.on("dialog", lambda dialog: dialog.dismiss())
+            )
             return context
         except BaseException:
             await context.close()
@@ -233,20 +262,24 @@ class WebViewService:
             existing = source_state.cookie_to_map(source_state.get_cookie(domain))
             for removed in previous.get(domain, set()) - cookies.keys():
                 existing.pop(removed, None)
-            source_state.set_cookie(domain, source_state.map_to_cookie({**existing, **cookies}))
+            source_state.set_cookie(
+                domain, source_state.map_to_cookie({**existing, **cookies})
+            )
 
     async def _navigate(self, page, spec):
         validate_url(spec.url)
         # Override only the initial main-document request; redirects keep browser semantics.
         if spec.method.upper() != "GET":
+
             async def initial(route):
                 await route.continue_(method=spec.method.upper(), post_data=spec.body)
 
             await page.route(spec.url, initial, times=1)
         return await page.goto(spec.url, wait_until="domcontentloaded")
 
-    async def _render(self, spec, timeout: float | None = None,
-                      html: str | None = None) -> StrResponse:
+    async def _render(
+        self, spec, timeout: float | None = None, html: str | None = None
+    ) -> StrResponse:
         budget = timeout or settings.webview_timeout
         deadline = time.monotonic() + budget
         try:
@@ -254,46 +287,77 @@ class WebViewService:
                 async with self._slots, self._profile_lock(spec.source_key or spec.url):
                     source = spec.source_key or spec.url
                     if any(s.source == source for s in self._sessions.values()):
-                        raise WebViewError("该书源正在网页登录/验证，请完成并关闭 WebView 后重试", 409)
+                        raise WebViewError(
+                            "该书源正在网页登录/验证，请完成并关闭 WebView 后重试", 409
+                        )
                     for attempt in range(max(0, min(spec.retry, 3)) + 1):
-                        context = await self._context(source, spec.url, spec.headers,
-                                                      spec.cookie_jar, spec.proxy)
+                        context = await self._context(
+                            source, spec.url, spec.headers, spec.cookie_jar, spec.proxy
+                        )
                         try:
                             if spec.method.upper() == "HEAD":
                                 response = await context.request.head(spec.url)
                                 if spec.cookie_jar:
                                     await self._save(source, context)
-                                return StrResponse(response.url, "", response.status, response.headers)
+                                return StrResponse(
+                                    response.url, "", response.status, response.headers
+                                )
                             page = await context.new_page()
                             if html is not None:
+
                                 async def supplied_document(route):
-                                    await route.fulfill(status=200, content_type="text/html", body=html)
+                                    await route.fulfill(
+                                        status=200, content_type="text/html", body=html
+                                    )
+
                                 await page.route(spec.url, supplied_document)
                             response = await self._navigate(page, spec)
                             await page.wait_for_load_state("load")
-                            await page.wait_for_timeout(INITIAL_WAIT_MS + max(0, spec.web_view_delay_time))
+                            await page.wait_for_timeout(
+                                INITIAL_WAIT_MS + max(0, spec.web_view_delay_time)
+                            )
                             if spec.web_js:
                                 client = await context.new_cdp_session(page)
                                 try:
                                     for evaluation in range(MAX_EVALUATIONS):
-                                        response_value = await client.send("Runtime.evaluate",
-                                            evaluation_request(spec.web_js, (deadline - time.monotonic()) * 1000))
+                                        response_value = await client.send(
+                                            "Runtime.evaluate",
+                                            evaluation_request(
+                                                spec.web_js,
+                                                (deadline - time.monotonic()) * 1000,
+                                            ),
+                                        )
                                         value = evaluation_result(response_value)
                                         if value is not None:
                                             break
                                         if evaluation == MAX_EVALUATIONS - 1:
-                                            raise WebViewError("WebView JS 执行超时，结果为 null", 504)
+                                            raise WebViewError(
+                                                "WebView JS 执行超时，结果为 null", 504
+                                            )
                                         await page.wait_for_timeout(RETRY_WAIT_MS)
-                                    body = value if isinstance(value, str) else json.dumps(value, ensure_ascii=False, separators=(",", ":"))
+                                    body = (
+                                        value
+                                        if isinstance(value, str)
+                                        else json.dumps(
+                                            value,
+                                            ensure_ascii=False,
+                                            separators=(",", ":"),
+                                        )
+                                    )
                                 finally:
                                     await client.detach()
                             else:
-                                body = await page.evaluate("document.documentElement.outerHTML")
+                                body = await page.evaluate(
+                                    "document.documentElement.outerHTML"
+                                )
                             if spec.cookie_jar:
                                 await self._save(source, context)
-                            return StrResponse(page.url, body,
-                                               response.status if response else 200,
-                                               await response.all_headers() if response else {})
+                            return StrResponse(
+                                page.url,
+                                body,
+                                response.status if response else 200,
+                                await response.all_headers() if response else {},
+                            )
                         except Exception:
                             if attempt >= max(0, min(spec.retry, 3)):
                                 raise
@@ -310,22 +374,33 @@ class WebViewService:
         return self.submit(self._render(spec, timeout, html)).result()
 
     async def _open(self, owner: int, spec, html: str | None = None):
-        async with (asyncio.timeout(settings.webview_timeout), self._session_open_lock,
-                    self._profile_lock(spec.source_key)):
+        async with (
+            asyncio.timeout(settings.webview_timeout),
+            self._session_open_lock,
+            self._profile_lock(spec.source_key),
+        ):
             if len(self._sessions) >= settings.webview_max_sessions:
                 raise WebViewError("WebView 会话数量已达上限，请关闭不用的页面", 429)
             if any(s.source == spec.source_key for s in self._sessions.values()):
                 raise WebViewError("该书源已有网页登录/验证会话，请先关闭", 409)
-            context = await self._context(spec.source_key, spec.url, spec.headers, spec.cookie_jar, spec.proxy)
+            context = await self._context(
+                spec.source_key, spec.url, spec.headers, spec.cookie_jar, spec.proxy
+            )
             try:
                 page = await context.new_page()
                 if html is not None:
+
                     async def document(route):
-                        await route.fulfill(status=200, content_type="text/html", body=html)
+                        await route.fulfill(
+                            status=200, content_type="text/html", body=html
+                        )
+
                     await page.route(spec.url, document, times=1)
                 await self._navigate(page, spec)
                 sid = uuid.uuid4().hex
-                self._sessions[sid] = Session(owner, spec.source_key, context, page, spec.cookie_jar)
+                self._sessions[sid] = Session(
+                    owner, spec.source_key, context, page, spec.cookie_jar
+                )
                 return {"id": sid, "url": page.url, "width": 1000, "height": 720}
             except BaseException:
                 await context.close()
@@ -340,8 +415,12 @@ class WebViewService:
         validate_url(spec.url)
         if not scope.active():
             raise WebViewError("验证码操作已取消", 409)
-        if any(v.scope.owner == scope.owner and v.scope.client == scope.client
-               and v.scope is scope for v in self._verifications.values()):
+        if any(
+            v.scope.owner == scope.owner
+            and v.scope.client == scope.client
+            and v.scope is scope
+            for v in self._verifications.values()
+        ):
             raise WebViewError("当前操作已有待输入的验证码", 409)
         shell = """<!doctype html><html lang="zh-CN"><meta charset="utf-8">
 <meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src data:; style-src 'unsafe-inline'; script-src 'none'; form-action 'none'">
@@ -352,20 +431,27 @@ img{display:block;max-width:900px;max-height:420px;margin:24px 0}input,button{fo
 <input id="code" maxlength="256" autocomplete="off" spellcheck="false" required>
 <button type="submit">提交并继续</button><button id="cancel" type="button">取消操作</button></form>
 <p id="error" role="alert"></p></html>"""
-        opened = await self._open(scope.owner, replace(spec, method="GET", body=None), shell)
+        opened = await self._open(
+            scope.owner, replace(spec, method="GET", body=None), shell
+        )
         sid = opened["id"]
         session = self._sessions[sid]
         result = asyncio.get_running_loop().create_future()
-        verification = Verification(scope, sid, name, time.time() + VERIFICATION_WAIT_SECONDS, result)
+        verification = Verification(
+            scope, sid, name, time.time() + VERIFICATION_WAIT_SECONDS, result
+        )
         self._verifications[sid] = verification
         try:
             # Load once using the rule's request options and this browser's cookies.
             # The displayed bytes are not fetched again when the user submits.
             async with asyncio.timeout(settings.webview_timeout):
-                response = await session.context.request.fetch(spec.url, method=spec.method,
-                    data=spec.body, headers=spec.headers)
+                response = await session.context.request.fetch(
+                    spec.url, method=spec.method, data=spec.body, headers=spec.headers
+                )
                 try:
-                    kind = response.headers.get("content-type", "").split(";")[0].lower()
+                    kind = (
+                        response.headers.get("content-type", "").split(";")[0].lower()
+                    )
                     if not response.ok or not kind.startswith("image/"):
                         raise WebViewError("验证码地址未返回图片，请检查书源响应", 502)
                     image = await response.body()
@@ -373,18 +459,34 @@ img{display:block;max-width:900px;max-height:420px;margin:24px 0}input,button{fo
                         raise WebViewError("验证码图片为空或超过 8 MiB", 502)
                 finally:
                     await response.dispose()
-            await session.page.evaluate("""({name, image}) => {
+            await session.page.evaluate(
+                """({name, image}) => {
                 document.querySelector('#source').textContent = name;
                 document.querySelector('#captcha').src = image;
                 document.querySelector('#loading').remove();
                 document.querySelector('#code').focus();
-            }""", {"name": name, "image": "data:" + kind + ";base64," + base64.b64encode(image).decode()})
+            }""",
+                {
+                    "name": name,
+                    "image": "data:"
+                    + kind
+                    + ";base64,"
+                    + base64.b64encode(image).decode(),
+                },
+            )
+
             async def settle(code, cancelled=False):
                 try:
-                    await self._settle_verification(sid, scope.owner, scope.client, code, cancelled)
+                    await self._settle_verification(
+                        sid, scope.owner, scope.client, code, cancelled
+                    )
                 except WebViewError as exc:
                     if not session.page.is_closed():
-                        await session.page.evaluate("message => document.querySelector('#error').textContent = message", str(exc))
+                        await session.page.evaluate(
+                            "message => document.querySelector('#error').textContent = message",
+                            str(exc),
+                        )
+
             await session.page.expose_function("viewerSubmitCode", settle)
             await session.page.evaluate("""() => {
                 document.querySelector('form').addEventListener('submit', event => {
@@ -399,7 +501,7 @@ img{display:block;max-width:900px;max-height:420px;margin:24px 0}input,button{fo
                     raise WebViewError("验证码输入超时，请重新发起操作", 408)
                 if session.page.is_closed():
                     raise WebViewError("验证码窗口已关闭", 410)
-                await asyncio.wait({result}, timeout=.2)
+                await asyncio.wait({result}, timeout=0.2)
             code = result.result()
             # Sync challenge cookies before resuming the original JS, not afterwards.
             await self._close(sid, scope.owner, save=True)
@@ -414,25 +516,51 @@ img{display:block;max-width:900px;max-height:420px;margin:24px 0}input,button{fo
                 await self._close(sid, scope.owner, save=False)
 
     async def _pending_verifications(self, owner: int, client: str):
-        return {"items": [{"id": sid, "sourceName": v.name, "sourceUrl": self._sessions[sid].source,
-                           "expiresAt": v.expires}
-                          for sid, v in self._verifications.items()
-                          if v.scope.owner == owner and v.scope.client == client
-                          and sid in self._sessions and v.scope.active() and not v.result.done()]}
+        return {
+            "items": [
+                {
+                    "id": sid,
+                    "sourceName": v.name,
+                    "sourceUrl": self._sessions[sid].source,
+                    "expiresAt": v.expires,
+                }
+                for sid, v in self._verifications.items()
+                if v.scope.owner == owner
+                and v.scope.client == client
+                and sid in self._sessions
+                and v.scope.active()
+                and not v.result.done()
+            ]
+        }
 
-    async def _settle_verification(self, sid: str, owner: int, client: str,
-                                   code: str | None = None, cancel: bool = False):
+    async def _settle_verification(
+        self,
+        sid: str,
+        owner: int,
+        client: str,
+        code: str | None = None,
+        cancel: bool = False,
+    ):
         verification = self._verifications.get(sid)
-        if (verification is None or verification.scope.owner != owner
-                or verification.scope.client != client):
+        if (
+            verification is None
+            or verification.scope.owner != owner
+            or verification.scope.client != client
+        ):
             raise WebViewError("验证码会话不存在或已过期", 404)
-        if not verification.scope.active() or time.time() >= verification.expires or verification.result.done():
+        if (
+            not verification.scope.active()
+            or time.time() >= verification.expires
+            or verification.result.done()
+        ):
             raise WebViewError("验证码会话已结束", 410)
         if cancel:
             verification.result.set_exception(WebViewError("用户已取消验证码输入", 409))
         else:
             if code is None:
-                code = await self._session(sid, owner).page.locator("#code").input_value()
+                code = (
+                    await self._session(sid, owner).page.locator("#code").input_value()
+                )
                 if verification.result.done():
                     raise WebViewError("验证码会话已结束", 410)
             if not isinstance(code, str) or not code.strip() or len(code) > 256:
@@ -456,15 +584,26 @@ img{display:block;max-width:900px;max-height:420px;margin:24px 0}input,button{fo
             session.page = pages[-1]
             if sid in self._verifications:
                 captcha = session.page.locator("#captcha")
-                ready = await captcha.evaluate("img => img.complete && img.naturalWidth > 0")
+                ready = await captcha.evaluate(
+                    "img => img.complete && img.naturalWidth > 0"
+                )
                 if not ready:
-                    return {"image": "", "url": session.page.url,
-                            "title": "图片验证码", "loading": True}
+                    return {
+                        "image": "",
+                        "url": session.page.url,
+                        "title": "图片验证码",
+                        "loading": True,
+                    }
                 data = await captcha.screenshot(type="jpeg", quality=90, timeout=5000)
             else:
-                data = await session.page.screenshot(type="jpeg", quality=75, timeout=5000)
-            return {"image": "data:image/jpeg;base64," + base64.b64encode(data).decode(),
-                    "url": session.page.url, "title": await session.page.title()}
+                data = await session.page.screenshot(
+                    type="jpeg", quality=75, timeout=5000
+                )
+            return {
+                "image": "data:image/jpeg;base64," + base64.b64encode(data).decode(),
+                "url": session.page.url,
+                "title": await session.page.title(),
+            }
 
     async def _input(self, sid: str, owner: int, event: dict):
         session = self._session(sid, owner)

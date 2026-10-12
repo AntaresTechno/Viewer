@@ -9,6 +9,7 @@
 - MD5("WORLDT!")：legado 社区广泛引用向量（与 T1 测试一致）。
 DES/3DES 的模式/填充/密钥截断管线另与 pycryptodome 原语直比对。
 """
+
 import base64
 import gzip as gzip_mod
 import zlib
@@ -57,8 +58,7 @@ def test_aes_cbc_nist_vector():
 
 
 def test_des_classic_vector():
-    crypto = SymmetricCrypto("DES/ECB/PKCS5Padding",
-                             bytes.fromhex("0E329232EA6D0D73"))
+    crypto = SymmetricCrypto("DES/ECB/PKCS5Padding", bytes.fromhex("0E329232EA6D0D73"))
     out = crypto.encrypt(bytes.fromhex("8787878787878787"))
     assert out[:8].hex() == "0000000000000000"
 
@@ -71,16 +71,18 @@ def test_des_cbc_matches_pycryptodome():
     payload = b"DES/CBC data!"
     crypto = SymmetricCrypto("DES/CBC/PKCS5Padding", key)
     crypto.set_iv(iv)
-    assert crypto.encrypt(payload) == DES.new(
-        key, DES.MODE_CBC, iv=iv).encrypt(
-        payload + bytes([3]) * 3)
+    assert crypto.encrypt(payload) == DES.new(key, DES.MODE_CBC, iv=iv).encrypt(
+        payload + bytes([3]) * 3
+    )
 
 
 def test_tripledes_key_truncation_and_roundtrip():
     # MD3：DESede key>24 截 24
     crypto = SymmetricCrypto("DESede/ECB/PKCS5Padding", b"K" * 32)
     assert len(crypto.key) == 24
-    assert crypto.decrypt(crypto.encrypt("三重 DES 中文")) == "三重 DES 中文".encode("utf-8")
+    assert crypto.decrypt(crypto.encrypt("三重 DES 中文")) == "三重 DES 中文".encode(
+        "utf-8"
+    )
 
 
 def test_decrypt_str_auto_hex_then_base64():
@@ -90,8 +92,11 @@ def test_decrypt_str_auto_hex_then_base64():
     assert crypto.decrypt_str(crypto.encrypt_hex("hello")).endswith("hello")
     assert crypto.decrypt_str(token) == "自动识别明文"
     # UrlSafe Base64 兼容
-    urlsafe = base64.urlsafe_b64encode(
-        crypto.encrypt("urlsafe明文")).decode().replace("=", "")
+    urlsafe = (
+        base64.urlsafe_b64encode(crypto.encrypt("urlsafe明文"))
+        .decode()
+        .replace("=", "")
+    )
     assert crypto.decrypt_str(urlsafe) == "urlsafe明文"
 
 
@@ -109,23 +114,32 @@ def test_unsupported_algorithm_is_explicit():
 # ------------------------------------------------------------ 摘要与 HMAC
 def test_digest_known_vectors():
     assert digest_hex("abc", "SHA-256") == (
-        "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad")
-    assert digest_hex("WORLDT!", "MD5") == (
-        "29ad45f7758c2b5da137d5da6a106462")
-    assert digest_base64("abc", "SHA-256") == base64.b64encode(
-        bytes.fromhex(
-            "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad")
-    ).decode()
+        "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad"
+    )
+    assert digest_hex("WORLDT!", "MD5") == ("29ad45f7758c2b5da137d5da6a106462")
+    assert (
+        digest_base64("abc", "SHA-256")
+        == base64.b64encode(
+            bytes.fromhex(
+                "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad"
+            )
+        ).decode()
+    )
 
 
 def test_hmac_rfc4231_case1():
     key = bytes([0x0B] * 20)
     assert hmac_hex("Hi There", "SHA-256", key) == (
-        "b0344c61d8db38535ca8afceaf0bf12b881dc200c9833da726e9376c2e32cff7")
-    assert hmac_base64("Hi There", "SHA-256", key) == base64.b64encode(
-        bytes.fromhex(
-            "b0344c61d8db38535ca8afceaf0bf12b881dc200c9833da726e9376c2e32cff7")
-    ).decode()
+        "b0344c61d8db38535ca8afceaf0bf12b881dc200c9833da726e9376c2e32cff7"
+    )
+    assert (
+        hmac_base64("Hi There", "SHA-256", key)
+        == base64.b64encode(
+            bytes.fromhex(
+                "b0344c61d8db38535ca8afceaf0bf12b881dc200c9833da726e9376c2e32cff7"
+            )
+        ).decode()
+    )
 
 
 # ------------------------------------------------------------- JS 门面
@@ -182,7 +196,8 @@ def test_js_digest_hmac_bridge():
     """
     assert _bridge_js(code) == (
         "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad|"
-        "b0344c61d8db38535ca8afceaf0bf12b881dc200c9833da726e9376c2e32cff7")
+        "b0344c61d8db38535ca8afceaf0bf12b881dc200c9833da726e9376c2e32cff7"
+    )
 
 
 # ------------------------------------------------------------- RSA/EC
@@ -234,8 +249,10 @@ def test_rsa_asymmetric_roundtrip_cross_checked():
     priv = RSA.import_key(base64.b64decode(private_b64))
     raw = PKCS1_v1_5.new(priv).decrypt(cipher[:256], sentinel=None)
     assert long_text.encode("utf-8")[:20] in raw
-    assert asym_decrypt(handle, cipher.hex(), use_public=False).decode(
-        "utf-8") == long_text
+    assert (
+        asym_decrypt(handle, cipher.hex(), use_public=False).decode("utf-8")
+        == long_text
+    )
 
 
 def test_ecdsa_sign_verify():
@@ -243,8 +260,7 @@ def test_ecdsa_sign_verify():
 
     pair = ECC.generate(curve="P-256")
     private_b64 = base64.b64encode(pair.export_key(format="DER")).decode()
-    public_b64 = base64.b64encode(
-        pair.public_key().export_key(format="DER")).decode()
+    public_b64 = base64.b64encode(pair.public_key().export_key(format="DER")).decode()
     handle = create_sign("SHA256withECDSA")
     sign_set_key(handle, private_b64, private=True)
     sign_set_key(handle, public_b64, private=False)
@@ -258,21 +274,21 @@ def test_gzip_output_is_standard_gzip():
     payload = "gzip 互解测试 " * 50
     encoded = bridge.gzip(payload)
     raw = base64.b64decode(encoded)
-    assert raw[:2] == b"\x1f\x8b"          # RFC 1952 魔数
+    assert raw[:2] == b"\x1f\x8b"  # RFC 1952 魔数
     assert gzip_mod.decompress(raw).decode("utf-8") == payload
     assert bridge.ungzip(encoded) == payload
 
 
 def test_ungzip_accepts_legacy_zlib_payload():
     bridge = JavaBridge()
-    legacy = base64.b64encode(
-        zlib.compress("旧 zlib 数据".encode("utf-8"))).decode()
+    legacy = base64.b64encode(zlib.compress("旧 zlib 数据".encode("utf-8"))).decode()
     assert bridge.ungzip(legacy) == "旧 zlib 数据"
 
 
 def test_gzip_js_bridge_roundtrip():
-    assert _bridge_js(
-        "java.ungzip(java.gzip('js gzip roundtrip'))") == "js gzip roundtrip"
+    assert (
+        _bridge_js("java.ungzip(java.gzip('js gzip roundtrip'))") == "js gzip roundtrip"
+    )
 
 
 # ------------------------------------------------------------- 杂项工具
@@ -280,5 +296,5 @@ def test_coerce_bytes_semantics():
     assert coerce_bytes([0x89, 0xFF]) == b"\x89\xff"
     assert coerce_bytes("§".encode("utf-8")) == "§".encode("utf-8")
     assert base64_to_bytes("aGVsbG8=") == b"hello"
-    assert base64_to_bytes("aGVsbG8") == b"hello"        # 缺省补齐
-    assert base64_to_bytes("aGVsbG 8=\n") == b"hello"    # 空白剥离
+    assert base64_to_bytes("aGVsbG8") == b"hello"  # 缺省补齐
+    assert base64_to_bytes("aGVsbG 8=\n") == b"hello"  # 空白剥离

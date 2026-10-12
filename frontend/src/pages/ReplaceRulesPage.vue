@@ -1,12 +1,6 @@
 <script setup lang="ts">
 import { onMounted, reactive, ref } from "vue";
-import {
-  MiuixButton,
-  MiuixCard,
-  MiuixCheckbox,
-  MiuixInput,
-  MiuixText,
-} from "miuix-vue";
+import { MiuixButton, MiuixCard, MiuixCheckbox, MiuixInput, MiuixText } from "miuix-vue";
 import { api, errMsg } from "@/api/client";
 import type { ReplaceRuleItem } from "@/api/client";
 import { useAuth } from "@/stores/auth";
@@ -24,17 +18,21 @@ const msg = ref("");
 const importText = ref("");
 
 /* test drive */
-const testIn = ref(
-  "　　本章未做任何修改。广告内容请关注公众号xxx获取更多精彩内容。",
-);
+const testIn = ref("　　本章未做任何修改。广告内容请关注公众号xxx获取更多精彩内容。");
 const testOut = ref("");
 const testApplied = ref<string[]>([]);
 
 /* editing */
 const editingId = ref<number | null>(null);
 const draft = reactive({
-  name: "", group: "", order: 0, pattern: "",
-  replacement: "", scope: "", regex: true, caseSensitive: true,
+  name: "",
+  group: "",
+  order: 0,
+  pattern: "",
+  replacement: "",
+  scope: "",
+  regex: true,
+  caseSensitive: true,
 });
 
 async function load() {
@@ -73,10 +71,14 @@ async function toggle(r: ReplaceRuleItem) {
 }
 
 async function remove(r: ReplaceRuleItem) {
-  if (!await showConfirm(
-    `删除规则「${r.name || r.pattern.slice(0, 20)}」？`,
-    { title: "删除替换规则", confirmText: "删除", danger: true },
-  )) return;
+  if (
+    !(await showConfirm(`删除规则「${r.name || r.pattern.slice(0, 20)}」？`, {
+      title: "删除替换规则",
+      confirmText: "删除",
+      danger: true,
+    }))
+  )
+    return;
   try {
     await api.replaceDelete([r.id]);
     items.value = items.value.filter((x) => x.id !== r.id);
@@ -88,9 +90,14 @@ async function remove(r: ReplaceRuleItem) {
 function startEdit(r: ReplaceRuleItem) {
   editingId.value = r.id;
   Object.assign(draft, {
-    name: r.name, group: r.group, order: r.order,
-    pattern: r.pattern, replacement: r.replacement, scope: r.scope,
-    regex: r.regex, caseSensitive: r.caseSensitive,
+    name: r.name,
+    group: r.group,
+    order: r.order,
+    pattern: r.pattern,
+    replacement: r.replacement,
+    scope: r.scope,
+    regex: r.regex,
+    caseSensitive: r.caseSensitive,
   });
 }
 
@@ -120,14 +127,15 @@ async function runTest() {
   <div>
     <h2 class="page-title">净化规则</h2>
     <p class="sub">
-      按分组与序号依次应用到所有章节正文（全局生效）。支持从「阅读 · legado」导出的替换规则 JSON 直接导入。
+      按分组与序号依次应用到所有章节正文（全局生效）。支持从「阅读 · legado」导出的替换规则 JSON
+      直接导入。
     </p>
 
     <MiuixCard class="card" :show-indication="false">
       <MiuixText type="title3">导入规则</MiuixText>
       <p class="hint">
-        粘贴 legado 替换规则 JSON（对象或数组）。scope 写法：留空=全部书籍；
-        多个条件用换行 / 分号 / || 分隔；子串匹配书名、源名或源地址；前缀 “-” 表示排除。
+        粘贴 legado 替换规则 JSON（对象或数组）。scope 写法：留空=全部书籍； 多个条件用换行 / 分号 /
+        || 分隔；子串匹配书名、源名或源地址；前缀 “-” 表示排除。
       </p>
       <textarea
         v-model="importText"
@@ -135,11 +143,9 @@ async function runTest() {
         placeholder='[{"name":"去广告","group":"基础","groupOrder":0,"order":1,"isActive":true,"pattern":"广告.*?结束","replacement":"","regex":true,"scope":""}]'
       />
       <div class="row">
-        <MiuixButton
-          type="primary"
-          :disabled="!canManage() || !importText.trim()"
-          @click="doImport"
-        >导入</MiuixButton>
+        <MiuixButton type="primary" :disabled="!canManage() || !importText.trim()" @click="doImport"
+          >导入</MiuixButton
+        >
         <span v-if="msg" class="ok">{{ msg }}</span>
       </div>
     </MiuixCard>
@@ -149,9 +155,7 @@ async function runTest() {
       <textarea v-model="testIn" rows="2" />
       <div class="row">
         <MiuixButton @click="runTest">应用规则预览</MiuixButton>
-        <span v-if="testApplied.length" class="applied">
-          命中：{{ testApplied.join("、") }}
-        </span>
+        <span v-if="testApplied.length" class="applied"> 命中：{{ testApplied.join("、") }} </span>
       </div>
       <pre v-if="testOut" class="preview">{{ testOut }}</pre>
     </MiuixCard>
@@ -173,18 +177,23 @@ async function runTest() {
               <label>分组<MiuixInput v-model="draft.group" single-line /></label>
               <label>序号<MiuixInput v-model.number="draft.order" single-line /></label>
               <label>作用范围(scope)<MiuixInput v-model="draft.scope" single-line /></label>
-              <label class="wide">匹配内容
+              <label class="wide"
+                >匹配内容
                 <textarea v-model="draft.pattern" rows="2" />
               </label>
               <label class="wide">替换为<textarea v-model="draft.replacement" rows="2" /></label>
               <label class="chk">
-                <MiuixCheckbox :model-value="draft.regex"
-                               @update:model-value="draft.regex = $event" />
+                <MiuixCheckbox
+                  :model-value="draft.regex"
+                  @update:model-value="draft.regex = $event"
+                />
                 正则替换
               </label>
               <label class="chk">
-                <MiuixCheckbox :model-value="draft.caseSensitive"
-                               @update:model-value="draft.caseSensitive = $event" />
+                <MiuixCheckbox
+                  :model-value="draft.caseSensitive"
+                  @update:model-value="draft.caseSensitive = $event"
+                />
                 区分大小写
               </label>
             </div>
@@ -254,9 +263,18 @@ textarea {
   gap: 12px;
   margin-top: 10px;
 }
-.ok { color: var(--m-color-primary); font-size: 13px; }
-.err { color: var(--m-color-error); font-size: 13px; }
-.applied { font-size: 12px; color: var(--m-color-primary); }
+.ok {
+  color: var(--m-color-primary);
+  font-size: 13px;
+}
+.err {
+  color: var(--m-color-error);
+  font-size: 13px;
+}
+.applied {
+  font-size: 12px;
+  color: var(--m-color-primary);
+}
 .preview {
   background: var(--m-color-surface-container-lowest);
   border-radius: 10px;
@@ -277,7 +295,10 @@ textarea {
   place-items: center;
   padding: 22px 0;
 }
-.dim { color: var(--m-color-on-background-variant); font-size: 13px; }
+.dim {
+  color: var(--m-color-on-background-variant);
+  font-size: 13px;
+}
 .spin {
   width: 24px;
   height: 24px;
@@ -286,7 +307,11 @@ textarea {
   border-top-color: var(--m-color-primary);
   animation: spin 0.9s linear infinite;
 }
-@keyframes spin { to { transform: rotate(360deg); } }
+@keyframes spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
 
 .rules {
   list-style: none;
@@ -300,7 +325,10 @@ textarea {
   gap: 10px;
   align-items: flex-start;
 }
-.rule-main { flex: 1; min-width: 0; }
+.rule-main {
+  flex: 1;
+  min-width: 0;
+}
 .rule-top {
   display: flex;
   flex-wrap: wrap;
@@ -308,8 +336,13 @@ textarea {
   align-items: center;
   margin-bottom: 5px;
 }
-.name { font-weight: 600; font-size: 13px; }
-.grp, .badge, .order {
+.name {
+  font-weight: 600;
+  font-size: 13px;
+}
+.grp,
+.badge,
+.order {
   font-size: 11px;
   background: var(--m-color-surface-container-high);
   border-radius: 6px;
@@ -324,15 +357,22 @@ textarea {
   text-overflow: ellipsis;
   white-space: nowrap;
 }
-.pat, .rep {
+.pat,
+.rep {
   display: block;
   font-size: 12px;
   color: var(--m-color-on-background-variant);
   white-space: pre-wrap;
   word-break: break-all;
 }
-.rep { color: var(--m-color-primary); }
-.rule-ops { display: flex; gap: 6px; flex: none; }
+.rep {
+  color: var(--m-color-primary);
+}
+.rule-ops {
+  display: flex;
+  gap: 6px;
+  flex: none;
+}
 .mini {
   border: 1px solid var(--m-color-outline);
   background: transparent;
@@ -354,6 +394,12 @@ textarea {
   font-size: 12px;
   color: var(--m-color-on-background-variant);
 }
-.edit-grid .wide { grid-column: 1 / -1; }
-.chk { display: flex; align-items: center; gap: 6px; }
+.edit-grid .wide {
+  grid-column: 1 / -1;
+}
+.chk {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
 </style>

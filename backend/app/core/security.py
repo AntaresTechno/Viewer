@@ -1,4 +1,5 @@
 """Password hashing & JWT helpers (stdlib hashlib + PyJWT)."""
+
 from __future__ import annotations
 
 import hashlib
@@ -29,7 +30,10 @@ def verify_password(password: str, stored: str) -> bool:
 
 
 def create_access_token(
-    user_id: int, username: str, is_superuser: bool, token_version: int = 0,
+    user_id: int,
+    username: str,
+    is_superuser: bool,
+    token_version: int = 0,
 ) -> str:
     payload = {
         "sub": str(user_id),
@@ -45,6 +49,8 @@ def create_access_token(
 
 def decode_token(token: str) -> dict | None:
     try:
-        return jwt.decode(token, settings.secret_key, algorithms=[settings.token_algorithm])
+        return jwt.decode(
+            token, settings.secret_key, algorithms=[settings.token_algorithm]
+        )
     except jwt.PyJWTError:
         return None

@@ -21,7 +21,10 @@ after(async () => {
 
 function deferred() {
   let resolve, reject;
-  const promise = new Promise((yes, no) => { resolve = yes; reject = no; });
+  const promise = new Promise((yes, no) => {
+    resolve = yes;
+    reject = no;
+  });
   return { promise, resolve, reject };
 }
 async function flush() {
@@ -30,11 +33,20 @@ async function flush() {
 function harness(t) {
   t.mock.timers.enable({ apis: ["setTimeout"] });
   const h = { id: "one", requests: [], draws: [], errors: [], bitmaps: [], decodes: [] };
-  const context = { canvas: { width: 1100, height: 720 }, drawImage: (...args) => h.draws.push(args) };
+  const context = {
+    canvas: { width: 1100, height: 720 },
+    drawImage: (...args) => h.draws.push(args),
+  };
   globalThis.createImageBitmap = async (blob) => {
     h.decodes.push(blob);
     if (h.decode) return h.decode(blob);
-    const bitmap = { blob, closed: false, close() { this.closed = true; } };
+    const bitmap = {
+      blob,
+      closed: false,
+      close() {
+        this.closed = true;
+      },
+    };
     h.bitmaps.push(bitmap);
     return bitmap;
   };
@@ -46,7 +58,10 @@ function harness(t) {
       h.requests.push({ id, signal, ...result });
       return result.promise;
     },
-    onError: (e) => { h.errors.push(e); return e !== "expired"; },
+    onError: (e) => {
+      h.errors.push(e);
+      return e !== "expired";
+    },
   });
   t.after(() => h.frames.stop(true));
   return h;
@@ -94,7 +109,7 @@ test("pausing aborts the request and a late response cannot restart polling", as
 test("resuming ignores old decoding work and releases its bitmap", async (t) => {
   const h = harness(t);
   const decoding = deferred();
-  h.decode = (blob) => blob === "old" ? decoding.promise : Promise.resolve({ close() {} });
+  h.decode = (blob) => (blob === "old" ? decoding.promise : Promise.resolve({ close() {} }));
   h.frames.start();
   h.requests[0].resolve("old");
   await flush();

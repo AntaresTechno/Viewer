@@ -1,4 +1,5 @@
 """Shared book-source import service used by UI and protocol plugins."""
+
 from __future__ import annotations
 
 import json
@@ -42,10 +43,14 @@ def has_explore(source: dict | str) -> bool:
     return isinstance(rule, str) and bool(rule.strip())
 
 
-async def import_book_sources(db: AsyncSession, values: list, *,
-                              default_engine: str,
-                              known_engines: set[str],
-                              commit: bool = True) -> dict[str, int]:
+async def import_book_sources(
+    db: AsyncSession,
+    values: list,
+    *,
+    default_engine: str,
+    known_engines: set[str],
+    commit: bool = True,
+) -> dict[str, int]:
     if default_engine not in known_engines:
         raise BookSourceImportError(f"未知引擎: {default_engine}")
     existing = {
@@ -74,8 +79,7 @@ async def import_book_sources(db: AsyncSession, values: list, *,
             continue
         group_raw = source.get("bookSourceGroup") or ""
         group = (
-            str(group_raw.split(",")[0]).strip()
-            if isinstance(group_raw, str) else ""
+            str(group_raw.split(",")[0]).strip() if isinstance(group_raw, str) else ""
         )
         raw = json.dumps(source, ensure_ascii=False)
         if source_url in existing:

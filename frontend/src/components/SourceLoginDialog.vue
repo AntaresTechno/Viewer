@@ -9,11 +9,7 @@
  * - 登录头 / Cookie 状态展示与清除。
  */
 import { computed, reactive, ref, watch } from "vue";
-import {
-  MiuixButton,
-  MiuixDialog,
-  MiuixInput,
-} from "miuix-vue";
+import { MiuixButton, MiuixDialog, MiuixInput } from "miuix-vue";
 import { api, errMsg } from "@/api/client";
 import type { LoginForm, LoginRow } from "@/api/client";
 import PasswordField from "@/components/PasswordField.vue";
@@ -47,7 +43,9 @@ let isSessionCurrent = () => false;
 const webviewOpen = ref(false);
 const webviewUrl = ref("");
 const webviewTarget = ref("");
-const webviewAvailable = computed(() => !!form.value?.webView && auth.can("webview.use") && auth.can("legado.login"));
+const webviewAvailable = computed(
+  () => !!form.value?.webView && auth.can("webview.use") && auth.can("legado.login"),
+);
 
 /** Cookie 默认归属域名：去掉 #fragment（如 reading.snssdk.com#mgz0326 → reading.snssdk.com）。 */
 const defaultCookieUrl = computed(() => {
@@ -120,12 +118,15 @@ async function runBusy(fn: (source: string, isCurrent: () => boolean) => Promise
   }
 }
 
-function applyResult(res: {
-  error?: string | null;
-  log?: string[];
-  values?: Record<string, string>;
-  openUrl?: string | null;
-}, isCurrent: () => boolean) {
+function applyResult(
+  res: {
+    error?: string | null;
+    log?: string[];
+    values?: Record<string, string>;
+    openUrl?: string | null;
+  },
+  isCurrent: () => boolean,
+) {
   if (!isCurrent()) return;
   log.value = res.log ?? [];
   if (res.error) error.value = res.error;
@@ -161,11 +162,7 @@ const doRowAction = (row: LoginRow) =>
 
 const doSaveCookie = () =>
   runBusy(async (source, isCurrent) => {
-    const r = await api.legadoLoginCookie(
-      source,
-      cookieInput.value.trim(),
-      cookieUrl.value,
-    );
+    const r = await api.legadoLoginCookie(source, cookieInput.value.trim(), cookieUrl.value);
     if (!isCurrent()) return;
     cookieInput.value = r.cookie;
     await refreshStatus(source, isCurrent);
@@ -216,10 +213,19 @@ async function webviewSaved() {
     @update:model-value="emit('update:modelValue', $event)"
   >
     <div class="dlg">
-      <MiuixButton v-if="auth.can('books.sources.manage') && !webviewAvailable" @click="showBrowser = true">独立浏览器登录 / 人机验证</MiuixButton>
+      <MiuixButton
+        v-if="auth.can('books.sources.manage') && !webviewAvailable"
+        @click="showBrowser = true"
+        >独立浏览器登录 / 人机验证</MiuixButton
+      >
       <div v-if="loading" class="empty">加载中…</div>
       <template v-else-if="form">
-        <MiuixInput v-if="webviewAvailable" v-model="webviewTarget" label="登录 / 验证网址" single-line />
+        <MiuixInput
+          v-if="webviewAvailable"
+          v-model="webviewTarget"
+          label="登录 / 验证网址"
+          single-line
+        />
         <div v-if="webviewAvailable" class="btn-row">
           <MiuixButton :disabled="busy" @click="openWebUrl()">WebView 登录 / 人机验证</MiuixButton>
         </div>
@@ -244,11 +250,7 @@ async function webviewSaved() {
             <div v-else-if="row.type === 'select'" class="sel-wrap">
               <label class="row-label" :for="`sel-${row.name}`">{{ row.title }}</label>
               <div class="sel-outer">
-                <select
-                  :id="`sel-${row.name}`"
-                  v-model="values[row.name]"
-                  class="sel"
-                >
+                <select :id="`sel-${row.name}`" v-model="values[row.name]" class="sel">
                   <option v-for="c in row.chars ?? []" :key="c" :value="c">{{ c }}</option>
                 </select>
                 <span class="caret" aria-hidden="true"></span>
@@ -261,11 +263,9 @@ async function webviewSaved() {
               </button>
             </div>
             <div v-else-if="row.type === 'button'" class="btn-row">
-              <MiuixButton
-                type="secondary"
-                :disabled="busy"
-                @click="doRowAction(row)"
-              >{{ row.title }}</MiuixButton>
+              <MiuixButton type="secondary" :disabled="busy" @click="doRowAction(row)">{{
+                row.title
+              }}</MiuixButton>
             </div>
           </div>
 
@@ -278,11 +278,12 @@ async function webviewSaved() {
             class="linkbtn"
             :disabled="busy"
             @click="showCookie = !showCookie"
-          >{{ showCookie ? "收起 Cookie 登录" : "⟨/⟩ 手工粘贴 Cookie（账号会话）" }}</button>
+            >{{ showCookie ? "收起 Cookie 登录" : "⟨/⟩ 手工粘贴 Cookie（账号会话）" }}</button
+          >
           <template v-if="showCookie">
             <p class="hint">
-              若书源需要登录后的 Cookie，可从对应网站复制并粘贴保存。
-              Cookie 仅写入下方归属域名；跨域登录由书源自己的规则处理。
+              若书源需要登录后的 Cookie，可从对应网站复制并粘贴保存。 Cookie
+              仅写入下方归属域名；跨域登录由书源自己的规则处理。
             </p>
             <MiuixInput v-model="cookieUrl" label="Cookie 归属域名" single-line />
             <textarea
@@ -302,7 +303,9 @@ async function webviewSaved() {
         <template v-else-if="form.mode === 'web'">
           <p class="hint">
             该书源需要网页登录。
-            <template v-if="webviewAvailable">点击「WebView 登录 / 人机验证」完成登录并保存状态，或打开</template>
+            <template v-if="webviewAvailable"
+              >点击「WebView 登录 / 人机验证」完成登录并保存状态，或打开</template
+            >
             <template v-else>打开</template>
             <a :href="form.webUrl || '#'" target="_blank" rel="noopener">登录网址</a>
             完成登录后，从浏览器复制 Cookie 粘贴保存。
@@ -337,7 +340,8 @@ async function webviewSaved() {
             class="linkbtn"
             type="button"
             @click="showHeader = !showHeader"
-          >{{ showHeader ? "隐藏登录头" : "查看登录头" }}</button>
+            >{{ showHeader ? "隐藏登录头" : "查看登录头" }}</button
+          >
         </div>
         <pre v-if="showHeader && form.loginHeader" class="mono">{{ form.loginHeader }}</pre>
 
@@ -353,20 +357,33 @@ async function webviewSaved() {
         type="button"
         :disabled="busy"
         @click="doRemoveHeader"
-      >清除登录头</button>
+        >清除登录头</button
+      >
       <button
         v-if="form?.hasInfo"
         class="linkbtn danger"
         type="button"
         :disabled="busy"
         @click="doLogout"
-      >退出登录</button>
+        >退出登录</button
+      >
       <span class="spacer"></span>
       <MiuixButton @click="emit('update:modelValue', false)">关闭</MiuixButton>
     </div>
   </MiuixDialog>
-  <SourceBrowserDialog v-if="showBrowser" v-model="showBrowser" :source-url="sourceUrl" :source-name="sourceName" />
-  <WebViewDialog v-if="webviewOpen" v-model="webviewOpen" :source-url="sourceUrl" :url="webviewUrl" @saved="webviewSaved" />
+  <SourceBrowserDialog
+    v-if="showBrowser"
+    v-model="showBrowser"
+    :source-url="sourceUrl"
+    :source-name="sourceName"
+  />
+  <WebViewDialog
+    v-if="webviewOpen"
+    v-model="webviewOpen"
+    :source-url="sourceUrl"
+    :url="webviewUrl"
+    @saved="webviewSaved"
+  />
 </template>
 
 <style scoped>

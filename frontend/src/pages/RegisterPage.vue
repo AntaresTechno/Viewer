@@ -1,12 +1,7 @@
 <script setup lang="ts">
 import { ref } from "vue";
 import { useRouter } from "vue-router";
-import {
-  MiuixButton,
-  MiuixCard,
-  MiuixInput,
-  MiuixText,
-} from "miuix-vue";
+import { MiuixButton, MiuixCard, MiuixInput, MiuixText } from "miuix-vue";
 import PasswordField from "@/components/PasswordField.vue";
 import { useAuth } from "@/stores/auth";
 import { errMsg } from "@/api/client";
@@ -22,7 +17,8 @@ const busy = ref(false);
 const error = ref("");
 
 function onEnter(event: KeyboardEvent) {
-  if (event.isComposing || event.keyCode === 229 || !(event.target instanceof HTMLInputElement)) return;
+  if (event.isComposing || event.keyCode === 229 || !(event.target instanceof HTMLInputElement))
+    return;
   event.preventDefault();
   void submit();
 }
@@ -71,9 +67,7 @@ async function submit() {
           {{ busy ? "注册中…" : "注 册" }}
         </MiuixButton>
       </form>
-      <div class="alt">
-        已有账号？<router-link to="/login">去登录</router-link>
-      </div>
+      <div class="alt"> 已有账号？<router-link to="/login">去登录</router-link> </div>
     </MiuixCard>
   </div>
 </template>

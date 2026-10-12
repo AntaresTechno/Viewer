@@ -4,6 +4,7 @@
 这里与内建 /dav 不同，连接的是"外部 WebDAV 服务器"（坚果云/Alist…），
 因此用一个内存版假 WebDAV（替换 ``legado_sync._dav``）来编排 PROPFIND/GET/PUT。
 """
+
 from __future__ import annotations
 
 import asyncio
@@ -37,13 +38,23 @@ def _propfind(paths):
             f"</D:prop><D:status>HTTP/1.1 200 OK</D:status></D:propstat></D:response>"
         )
     return (
-        '<?xml version="1.0"?><D:multistatus xmlns:D="DAV:">' + items
+        '<?xml version="1.0"?><D:multistatus xmlns:D="DAV:">'
+        + items
         + "</D:multistatus>"
     ).encode()
 
 
-async def fake_dav(cfg, method, url, username="", password="", data=None,
-                   headers=None, timeout=25.0, **kw):
+async def fake_dav(
+    cfg,
+    method,
+    url,
+    username="",
+    password="",
+    data=None,
+    headers=None,
+    timeout=25.0,
+    **kw,
+):
     """签名与 legado_sync._dav(cfg, method, url, **kw) 一致的内存 WebDAV。"""
     path = urlparse(url).path.rstrip("/") or "/"
     if method == "GET":
@@ -68,15 +79,26 @@ async def fake_dav(cfg, method, url, username="", password="", data=None,
 store: dict[str, bytes] = {}
 
 
-def put_cloud(name: str, author: str, idx: int, pos: int = 3,
-              tms: int | None = None, title: str = "") -> str:
+def put_cloud(
+    name: str,
+    author: str,
+    idx: int,
+    pos: int = 3,
+    tms: int | None = None,
+    title: str = "",
+) -> str:
     fname = f"{name}_{author}.json"
-    store[f"{BASE}/bookProgress/{fname}"] = json.dumps({
-        "name": name, "author": author, "durChapterIndex": idx,
-        "durChapterPos": pos,
-        "durChapterTime": tms if tms is not None else int(time.time() * 1000),
-        "durChapterTitle": title,
-    }, ensure_ascii=False).encode()
+    store[f"{BASE}/bookProgress/{fname}"] = json.dumps(
+        {
+            "name": name,
+            "author": author,
+            "durChapterIndex": idx,
+            "durChapterPos": pos,
+            "durChapterTime": tms if tms is not None else int(time.time() * 1000),
+            "durChapterTitle": title,
+        },
+        ensure_ascii=False,
+    ).encode()
     return fname
 
 
@@ -110,27 +132,63 @@ def env(monkeypatch):
 
 async def _seed(factory):
     async with factory() as s:
-        role = Role(name="admin", description="", permissions=["*"],
-                    is_system=True)
+        role = Role(name="admin", description="", permissions=["*"], is_system=True)
         s.add(role)
         await s.flush()
-        s.add(User(id=USER_ID, username=USER, password_hash="x",
-                   display_name="Tester", is_superuser=False,
-                   is_active=True, role_ids=[role.id]))
-        cfg = WebDavConfig(user_id=USER_ID, url="https://example.com/",
-                           username="u", password_enc="cGFzcw==",
-                           legado_enabled=True, legado_directory=("legado"))
+        s.add(
+            User(
+                id=USER_ID,
+                username=USER,
+                password_hash="x",
+                display_name="Tester",
+                is_superuser=False,
+                is_active=True,
+                role_ids=[role.id],
+            )
+        )
+        cfg = WebDavConfig(
+            user_id=USER_ID,
+            url="https://example.com/",
+            username="u",
+            password_enc="cGFzcw==",
+            legado_enabled=True,
+            legado_directory=("legado"),
+        )
         s.add(cfg)
         # 书架两本书
-        s.add(ShelfItem(user_id=USER_ID, book_url="http://s.example/b1",
-                        name="测试书", author="作者一"))
-        s.add(ReadProgress(user_id=USER_ID, book_url="http://s.example/b1",
-                           chapter_index=2, chapter_title="第二章",
-                           updated_at=datetime(2024, 1, 1)))
-        s.add(ShelfItem(user_id=USER_ID, book_url="http://s.example/b2",
-                        name="网页书", author="网作"))
-        s.add(ReadProgress(user_id=USER_ID, book_url="http://s.example/b2",
-                           chapter_index=9, chapter_title="第九章"))
+        s.add(
+            ShelfItem(
+                user_id=USER_ID,
+                book_url="http://s.example/b1",
+                name="测试书",
+                author="作者一",
+            )
+        )
+        s.add(
+            ReadProgress(
+                user_id=USER_ID,
+                book_url="http://s.example/b1",
+                chapter_index=2,
+                chapter_title="第二章",
+                updated_at=datetime(2024, 1, 1),
+            )
+        )
+        s.add(
+            ShelfItem(
+                user_id=USER_ID,
+                book_url="http://s.example/b2",
+                name="网页书",
+                author="网作",
+            )
+        )
+        s.add(
+            ReadProgress(
+                user_id=USER_ID,
+                book_url="http://s.example/b2",
+                chapter_index=9,
+                chapter_title="第九章",
+            )
+        )
         await s.commit()
         return await s.get(WebDavConfig, USER_ID)
 
@@ -155,8 +213,17 @@ def test_pull_merges_cloud_progress(env, monkeypatch):
         assert r["progressUpdated"] >= 1
         # 云端较新的进度已合入本地（书名+作者匹配）
         async with factory() as s:
-            prog = (await s.execute(select(ReadProgress).where(
-                ReadProgress.book_url == "http://s.example/b1"))).scalars().first()
+            prog = (
+                (
+                    await s.execute(
+                        select(ReadProgress).where(
+                            ReadProgress.book_url == "http://s.example/b1"
+                        )
+                    )
+                )
+                .scalars()
+                .first()
+            )
             assert prog.chapter_index == 42
             assert prog.chapter_title == "第四十二章"
             assert prog.offset == 120
@@ -187,8 +254,14 @@ def test_push_does_not_clobber_newer_cloud(env):
         cfg = await _seed(factory)
         from app.plugins.webdav import legado_sync as ls
 
-        put_cloud("网页书", "网作", idx=100, pos=999,
-                  tms=int(time.time() * 1000) + 60_000, title="第一百章")
+        put_cloud(
+            "网页书",
+            "网作",
+            idx=100,
+            pos=999,
+            tms=int(time.time() * 1000) + 60_000,
+            title="第一百章",
+        )
         await ls.sync_progress(USER_ID, cfg, "push")
         # 云端较新的「网页书」不被本地旧进度覆盖（拒绝降级、避免乒乓）
         saved = json.loads(store[f"{BASE}/bookProgress/网页书_网作.json"])
@@ -208,8 +281,7 @@ def test_no_match_spawns_ingest(env, monkeypatch):
         from app.plugins.webdav import sync_ingest as si
 
         calls = []
-        monkeypatch.setattr(si, "spawn_ingest",
-                            lambda *a, **k: calls.append((a, k)))
+        monkeypatch.setattr(si, "spawn_ingest", lambda *a, **k: calls.append((a, k)))
 
         put_cloud("云端新书", "云端作者", idx=12, title="第十二章")
         r = await ls.sync_progress(USER_ID, cfg, "pull")
@@ -230,12 +302,25 @@ def test_import_shelf_from_zip(env):
 
         buf = io.BytesIO()
         with zipfile.ZipFile(buf, "w") as z:
-            z.writestr("bookshelf.json", json.dumps([
-                {"name": "Z书", "author": "作者Z", "bookUrl": "http://z/book",
-                 "tocUrl": "", "origin": "http://zsrc", "durChapterIndex": 3,
-                 "durChapterPos": 5, "durChapterTime": 1704067200000,
-                 "durChapterTitle": "第3章"},
-            ], ensure_ascii=False))
+            z.writestr(
+                "bookshelf.json",
+                json.dumps(
+                    [
+                        {
+                            "name": "Z书",
+                            "author": "作者Z",
+                            "bookUrl": "http://z/book",
+                            "tocUrl": "",
+                            "origin": "http://zsrc",
+                            "durChapterIndex": 3,
+                            "durChapterPos": 5,
+                            "durChapterTime": 1704067200000,
+                            "durChapterTitle": "第3章",
+                        },
+                    ],
+                    ensure_ascii=False,
+                ),
+            )
         store[f"{BASE}/backup2026.zip"] = buf.getvalue()
 
         r = await ls.import_shelf(USER_ID, cfg)
@@ -244,12 +329,30 @@ def test_import_shelf_from_zip(env):
         assert r["backup"] == "backup2026.zip"
 
         async with factory() as s:
-            item = (await s.execute(select(ShelfItem).where(
-                ShelfItem.user_id == USER_ID, ShelfItem.name == "Z书"))).scalars().first()
+            item = (
+                (
+                    await s.execute(
+                        select(ShelfItem).where(
+                            ShelfItem.user_id == USER_ID, ShelfItem.name == "Z书"
+                        )
+                    )
+                )
+                .scalars()
+                .first()
+            )
             assert item is not None and item.book_url == "http://z/book"
-            prog = (await s.execute(select(ReadProgress).where(
-                ReadProgress.user_id == USER_ID,
-                ReadProgress.book_url == "http://z/book"))).scalars().first()
+            prog = (
+                (
+                    await s.execute(
+                        select(ReadProgress).where(
+                            ReadProgress.user_id == USER_ID,
+                            ReadProgress.book_url == "http://z/book",
+                        )
+                    )
+                )
+                .scalars()
+                .first()
+            )
             assert prog is not None and prog.chapter_index == 3
 
     asyncio.run(scenario())

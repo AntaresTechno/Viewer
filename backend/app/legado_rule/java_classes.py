@@ -142,11 +142,30 @@ def register_classes(rt):
     from .java_security import register_security
 
     register_security(rt)
-    rt.register(JavaClass("android.text.TextUtils", statics={
-        "isEmpty": [ov("String", lambda r, value: value is None or len(utf16(value)) == 0)],
-        "equals": [ov("String String", lambda r, a, b: a == b)],
-        "getTrimmedLength": [ov("String", lambda r, value: len(utf16(require(value).strip(''.join(chr(i) for i in range(33))))))],
-    }))
+    rt.register(
+        JavaClass(
+            "android.text.TextUtils",
+            statics={
+                "isEmpty": [
+                    ov(
+                        "String",
+                        lambda r, value: value is None or len(utf16(value)) == 0,
+                    )
+                ],
+                "equals": [ov("String String", lambda r, a, b: a == b)],
+                "getTrimmedLength": [
+                    ov(
+                        "String",
+                        lambda r, value: len(
+                            utf16(
+                                require(value).strip("".join(chr(i) for i in range(33)))
+                            )
+                        ),
+                    )
+                ],
+            },
+        )
+    )
     register_buffers(rt)
     register_encodings(rt)
     register_hutool(rt)
@@ -155,9 +174,19 @@ def register_classes(rt):
     register_hutool_crypto(rt)
     from .jsoup_entities import unescape_entities
 
-    rt.register(JavaClass("org.jsoup.parser.Parser", statics={
-        "unescapeEntities": [ov("String boolean", lambda r, value, attr: unescape_entities(require(value), attr))],
-    }))
+    rt.register(
+        JavaClass(
+            "org.jsoup.parser.Parser",
+            statics={
+                "unescapeEntities": [
+                    ov(
+                        "String boolean",
+                        lambda r, value, attr: unescape_entities(require(value), attr),
+                    )
+                ],
+            },
+        )
+    )
     # Explicit host identity: SDK_INT=0 means this is not an Android runtime.
     rt.register(
         JavaClass(

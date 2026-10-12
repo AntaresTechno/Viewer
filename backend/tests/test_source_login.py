@@ -1,4 +1,5 @@
 """legado 规则插件登录功能测试（source_state / source_login / 请求管线 / API）。"""
+
 from __future__ import annotations
 
 import json
@@ -30,9 +31,9 @@ _SOURCE = {
     "bookSourceName": "示例源",
     "loginUrl": "@js:" + _LOGIN_JS,
     "loginUi": '[{"name":"username","type":"text","default":""},'
-               '{"name":"password","type":"password"},'
-               '{"name":"level","type":"select","chars":["A","B"],"default":"B"},'
-               '{"name":"go","type":"button","action":"java.log(1)"}]',
+    '{"name":"password","type":"password"},'
+    '{"name":"level","type":"select","chars":["A","B"],"default":"B"},'
+    '{"name":"go","type":"button","action":"java.log(1)"}]',
     "enabledCookieJar": True,
 }
 
@@ -69,13 +70,15 @@ class TestCookieStore:
     def test_replace_merges(self, state_file):
         source_state.set_cookie("https://www.example.com", "a=1; b=2")
         source_state.replace_cookie("https://www.example.com", "b=9; c=3")
-        assert source_state.get_cookie("https://www.example.com") == \
-            "a=1; b=9; c=3"
+        assert source_state.get_cookie("https://www.example.com") == "a=1; b=9; c=3"
 
-    @pytest.mark.parametrize("first,second", [
-        ("https://reading.snssdk.com", "https://fanqienovel.com"),
-        ("https://auth.example.org", "https://reader.example.net"),
-    ])
+    @pytest.mark.parametrize(
+        "first,second",
+        [
+            ("https://reading.snssdk.com", "https://fanqienovel.com"),
+            ("https://auth.example.org", "https://reader.example.net"),
+        ],
+    )
     def test_cookies_are_not_copied_across_domains(self, state_file, first, second):
         source_state.set_cookie(first, "sessionid=one; token=two")
         assert source_state.get_cookie(second) == ""
@@ -101,11 +104,13 @@ class TestCookieStore:
     def test_put_login_header_merges_cookie(self, state_file):
         source_state.set_cookie("https://www.example.com", "old=1")
         source_state.put_login_header(
-            "https://www.example.com/", '{"Cookie": "token=abc"}')
-        assert source_state.get_login_header("https://www.example.com/") == \
-            '{"Cookie": "token=abc"}'
-        assert source_state.get_cookie("https://www.example.com/") == \
-            "old=1; token=abc"
+            "https://www.example.com/", '{"Cookie": "token=abc"}'
+        )
+        assert (
+            source_state.get_login_header("https://www.example.com/")
+            == '{"Cookie": "token=abc"}'
+        )
+        assert source_state.get_cookie("https://www.example.com/") == "old=1; token=abc"
         source_state.remove_login_header("https://www.example.com/")
         assert source_state.get_login_header("https://www.example.com/") is None
         assert source_state.get_cookie("https://www.example.com/") == ""
@@ -116,8 +121,7 @@ class TestCookieStore:
 class TestLoginUi:
     def test_rows_and_defaults(self, state_file):
         rows = source_login.login_rows(_SOURCE)
-        assert [r["name"] for r in rows] == \
-            ["username", "password", "level", "go"]
+        assert [r["name"] for r in rows] == ["username", "password", "level", "go"]
         info = source_login.default_login_info(_SOURCE, rows)
         assert info == {"username": "", "password": "", "level": "B"}
 
@@ -134,8 +138,7 @@ class TestLoginUi:
     def test_get_login_info_defaults_not_persisted(self, state_file):
         info = source_login.get_login_info(_SOURCE)
         assert info["level"] == "B"
-        assert source_state.get_login_info(
-            "https://www.example.com/") is None
+        assert source_state.get_login_info("https://www.example.com/") is None
 
     def test_dynamic_defaults_do_not_recurse_through_jslib(self, state_file):
         """Cold sources may read login info while jsLib itself is loading."""
@@ -144,8 +147,7 @@ class TestLoginUi:
             "jsLib": "var bootInfo = source.getLoginInfoMap();",
             "loginUrl": "@js:function login() {}",
             "loginUi": (
-                "@js:JSON.stringify([{name:'level', type:'select', "
-                "default:'B'}]);"
+                "@js:JSON.stringify([{name:'level', type:'select', default:'B'}]);"
             ),
         }
 
@@ -156,20 +158,21 @@ class TestLoginUi:
 @pytest.mark.skipif(not _js_available(), reason="需要 QuickJS")
 class TestRunLogin:
     def test_login_flow(self, state_file):
-        source_state.put_login_info(_SOURCE["bookSourceUrl"],
-                                    {"username": "u1", "password": "p1"})
+        source_state.put_login_info(
+            _SOURCE["bookSourceUrl"], {"username": "u1", "password": "p1"}
+        )
         result = source_login.run_login(_SOURCE)
         assert result["ok"] is True
         assert result["error"] is None
         assert result["log"] == ["login done"]
         # putLoginHeader 已写登录头并合并 Cookie
-        header = json.loads(
-            source_state.get_login_header(_SOURCE["bookSourceUrl"]))
+        header = json.loads(source_state.get_login_header(_SOURCE["bookSourceUrl"]))
         assert header == {"Cookie": "token=abc; uid=7"}
-        assert source_state.get_cookie("https://www.example.com/book") == \
-            "token=abc; uid=7"
-        assert source_state.get_source_variable(
-            _SOURCE["bookSourceUrl"]) == "vip=1"
+        assert (
+            source_state.get_cookie("https://www.example.com/book")
+            == "token=abc; uid=7"
+        )
+        assert source_state.get_source_variable(_SOURCE["bookSourceUrl"]) == "vip=1"
 
     def test_missing_login_function(self, state_file):
         src = {**_SOURCE, "loginUrl": "@js:function notLogin(){}"}
@@ -190,19 +193,28 @@ class TestRunLogin:
 class TestRunAction:
     def test_button_action_js(self, state_file):
         result = source_login.run_action(_SOURCE, "go")
-        assert result == {"openUrl": None, "values": {"username": "", "password": "", "level": "B"},
-                          "rebuild": False, "error": None, "log": ["1"]}
+        assert result == {
+            "openUrl": None,
+            "values": {"username": "", "password": "", "level": "B"},
+            "rebuild": False,
+            "error": None,
+            "log": ["1"],
+        }
 
     def test_open_url_abs(self, state_file):
-        src = {**_SOURCE, "loginUi":
-               '[{"name":"reg","type":"button","action":"https://a.com/reg"}]'}
+        src = {
+            **_SOURCE,
+            "loginUi": '[{"name":"reg","type":"button","action":"https://a.com/reg"}]',
+        }
         result = source_login.run_action(src, "reg")
         assert result["openUrl"] == "https://a.com/reg"
 
     def test_up_login_data(self, state_file):
-        src = {**_SOURCE, "loginUi":
-               '[{"name":"fill","type":"button",'
-               '"action":"java.upLoginData({username: \'js\', password: \'pw\'})"}]'}
+        src = {
+            **_SOURCE,
+            "loginUi": '[{"name":"fill","type":"button",'
+            "\"action\":\"java.upLoginData({username: 'js', password: 'pw'})\"}]",
+        }
         result = source_login.run_action(src, "fill")
         assert result["values"]["username"] == "js"
         assert source_state.get_login_info(src["bookSourceUrl"])["password"] == "pw"
@@ -212,7 +224,8 @@ class TestRunAction:
 class TestHeaderPipeline:
     def test_header_merge_ua_and_login_header(self, state_file):
         source_state.put_login_header(
-            _SOURCE["bookSourceUrl"], '{"Token": "t1", "User-Agent": "UA/1"}')
+            _SOURCE["bookSourceUrl"], '{"Token": "t1", "User-Agent": "UA/1"}'
+        )
         aurl = AnalyzeUrl("https://www.example.com/search", source=_SOURCE)
         headers = aurl.spec().headers
         # 登录头覆盖合并；UA 缺省补齐
@@ -226,11 +239,9 @@ class TestHeaderPipeline:
         assert h2["User-Agent"]
 
     def test_source_header_json_and_login_header(self, state_file):
-        source_state.put_login_header(
-            _SOURCE["bookSourceUrl"], '{"Cookie": "c=1"}')
+        source_state.put_login_header(_SOURCE["bookSourceUrl"], '{"Cookie": "c=1"}')
         src = {**_SOURCE, "header": '{"Referer": "https://www.example.com"}'}
-        headers = AnalyzeUrl(
-            "https://www.example.com/", source=src).spec().headers
+        headers = AnalyzeUrl("https://www.example.com/", source=src).spec().headers
         assert headers["Referer"] == "https://www.example.com"
         assert headers["Cookie"] == "c=1"
 
@@ -238,13 +249,15 @@ class TestHeaderPipeline:
         spec = AnalyzeUrl("https://www.example.com/s", source=_SOURCE).spec()
         assert spec.cookie_jar is True
         assert spec.source_key == _SOURCE["bookSourceUrl"]
-        off = AnalyzeUrl("https://www.example.com/s",
-                         source={**_SOURCE, "enabledCookieJar": False}).spec()
+        off = AnalyzeUrl(
+            "https://www.example.com/s", source={**_SOURCE, "enabledCookieJar": False}
+        ).spec()
         assert off.cookie_jar is False
         # legado JSON 语义：字段缺省 = 启用
         implicit = AnalyzeUrl(
             "https://www.example.com/s",
-            source={"bookSourceUrl": "https://www.example.com/"}).spec()
+            source={"bookSourceUrl": "https://www.example.com/"},
+        ).spec()
         assert implicit.cookie_jar is True
 
 
@@ -256,9 +269,9 @@ class TestNetCookieJar:
             seen["cookie"] = request.headers.get("cookie")
             seen["url"] = str(request.url)
             return httpx.Response(
-                200, text="ok",
-                headers=[("Set-Cookie", "sid=xyz; Path=/"),
-                         ("Set-Cookie", "k=v")],
+                200,
+                text="ok",
+                headers=[("Set-Cookie", "sid=xyz; Path=/"), ("Set-Cookie", "k=v")],
             )
 
         client = httpx.Client(
@@ -270,13 +283,11 @@ class TestNetCookieJar:
 
     def test_attach_and_capture(self, state_file, monkeypatch):
         seen = self._install_client(monkeypatch)
-        resp = net.fetch_sync_ex(
-            "https://www.example.com/login", cookie_jar=True)
+        resp = net.fetch_sync_ex("https://www.example.com/login", cookie_jar=True)
         assert resp.ok
         # 首次无 Cookie；响应 Set-Cookie 已入库
         assert seen["cookie"] is None
-        assert source_state.get_cookie("https://www.example.com/x") == \
-            "sid=xyz; k=v"
+        assert source_state.get_cookie("https://www.example.com/x") == "sid=xyz; k=v"
         # 第二次请求自动附加
         net.fetch_sync_ex("https://www.example.com/page", cookie_jar=True)
         assert seen["cookie"] == "sid=xyz; k=v"
@@ -290,8 +301,11 @@ class TestNetCookieJar:
     def test_explicit_cookie_wins(self, state_file, monkeypatch):
         seen = self._install_client(monkeypatch)
         source_state.set_cookie("https://www.example.com", "stored=1")
-        net.fetch_sync_ex("https://www.example.com/page",
-                          headers={"Cookie": "explicit=1"}, cookie_jar=True)
+        net.fetch_sync_ex(
+            "https://www.example.com/page",
+            headers={"Cookie": "explicit=1"},
+            cookie_jar=True,
+        )
         assert seen["cookie"] == "explicit=1"
 
 
@@ -346,12 +360,14 @@ def api_env(monkeypatch, tmp_path):
     async def seed():
         await make_tables()
         async with factory() as s:
-            s.add(models.BookSourceRow(
-                source_url=_SOURCE["bookSourceUrl"],
-                source_name="示例源",
-                raw_json=json.dumps(_SOURCE),
-                enabled=True,
-            ))
+            s.add(
+                models.BookSourceRow(
+                    source_url=_SOURCE["bookSourceUrl"],
+                    source_name="示例源",
+                    raw_json=json.dumps(_SOURCE),
+                    enabled=True,
+                )
+            )
             await s.commit()
 
     asyncio.run(seed())
@@ -378,8 +394,12 @@ class TestLoginApi:
         app = api_env["app"]
 
         async def scenario():
-            r = await _call(app, "GET", "/api/legado/login/form",
-                            params={"source_url": _SOURCE["bookSourceUrl"]})
+            r = await _call(
+                app,
+                "GET",
+                "/api/legado/login/form",
+                params={"source_url": _SOURCE["bookSourceUrl"]},
+            )
             assert r.status_code == 200
             data = r.json()
             assert data["mode"] == "form"
@@ -400,27 +420,44 @@ class TestLoginApi:
         app = api_env["app"]
 
         async def scenario():
-            r = await _call(app, "POST", "/api/legado/login/submit", json={
-                "source_url": _SOURCE["bookSourceUrl"],
-                "values": {"username": "u", "password": "p"},
-            })
+            r = await _call(
+                app,
+                "POST",
+                "/api/legado/login/submit",
+                json={
+                    "source_url": _SOURCE["bookSourceUrl"],
+                    "values": {"username": "u", "password": "p"},
+                },
+            )
             assert r.status_code == 200
             data = r.json()
             assert data["ok"] is True
             assert data["log"] == ["login done"]
             # 登录头 / Cookie 落库
-            r2 = await _call(app, "GET", "/api/legado/login/form",
-                             params={"source_url": _SOURCE["bookSourceUrl"]})
+            r2 = await _call(
+                app,
+                "GET",
+                "/api/legado/login/form",
+                params={"source_url": _SOURCE["bookSourceUrl"]},
+            )
             form = r2.json()
             assert form["hasInfo"] is True
             assert form["hasLoginHeader"] is True
             assert form["cookie"] == "token=abc; uid=7"
             # 退出登录
-            r3 = await _call(app, "POST", "/api/legado/login/info/remove",
-                             json={"source_url": _SOURCE["bookSourceUrl"]})
+            r3 = await _call(
+                app,
+                "POST",
+                "/api/legado/login/info/remove",
+                json={"source_url": _SOURCE["bookSourceUrl"]},
+            )
             assert r3.status_code == 200
-            r4 = await _call(app, "GET", "/api/legado/login/form",
-                             params={"source_url": _SOURCE["bookSourceUrl"]})
+            r4 = await _call(
+                app,
+                "GET",
+                "/api/legado/login/form",
+                params={"source_url": _SOURCE["bookSourceUrl"]},
+            )
             assert r4.json()["hasInfo"] is False
 
         import asyncio
@@ -431,14 +468,23 @@ class TestLoginApi:
         app = api_env["app"]
 
         async def scenario():
-            r = await _call(app, "POST", "/api/legado/login/cookie", json={
-                "source_url": _SOURCE["bookSourceUrl"],
-                "cookie": "sid=manual",
-            })
+            r = await _call(
+                app,
+                "POST",
+                "/api/legado/login/cookie",
+                json={
+                    "source_url": _SOURCE["bookSourceUrl"],
+                    "cookie": "sid=manual",
+                },
+            )
             assert r.status_code == 200
             assert r.json()["domain"] == "example.com"
-            r2 = await _call(app, "GET", "/api/legado/login/form",
-                             params={"source_url": _SOURCE["bookSourceUrl"]})
+            r2 = await _call(
+                app,
+                "GET",
+                "/api/legado/login/form",
+                params={"source_url": _SOURCE["bookSourceUrl"]},
+            )
             assert r2.json()["cookie"] == "sid=manual"
 
         import asyncio
@@ -449,8 +495,12 @@ class TestLoginApi:
         app = api_env["app"]
 
         async def scenario():
-            r = await _call(app, "GET", "/api/legado/login/form",
-                            params={"source_url": "https://nope.example"})
+            r = await _call(
+                app,
+                "GET",
+                "/api/legado/login/form",
+                params={"source_url": "https://nope.example"},
+            )
             assert r.status_code == 404
 
         import asyncio

@@ -88,7 +88,11 @@ html[data-design="md3e"] .m-input {
 }
 
 html[data-design="md3e"] .m-input:hover {
-  background: color-mix(in srgb, var(--m-color-primary) 4%, var(--m-color-surface-container-lowest));
+  background: color-mix(
+    in srgb,
+    var(--m-color-primary) 4%,
+    var(--m-color-surface-container-lowest)
+  );
 }
 
 html[data-design="md3e"] .m-input:focus-within {

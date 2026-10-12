@@ -1,4 +1,5 @@
 """Tests for the disk-backed image cache (path mapping, LRU, single-flight)."""
+
 from __future__ import annotations
 
 import asyncio
@@ -16,13 +17,16 @@ def cache_dir(monkeypatch, tmp_path) -> Path:
     return tmp_path
 
 
-def _fetcher(calls: list[str], body: bytes = b"\xff\xd8fake", ctype: str = "image/jpeg"):
+def _fetcher(
+    calls: list[str], body: bytes = b"\xff\xd8fake", ctype: str = "image/jpeg"
+):
     async def _f(url, *, headers=None, timeout=None):
         calls.append(url)
         await asyncio.sleep(0.01)
         if url.endswith("#404"):
             raise ValueError("HTTP 404")
         return body, ctype
+
     return _f
 
 
@@ -30,10 +34,8 @@ class TestGetImage:
     def test_miss_then_hit(self, cache_dir):
         calls: list[str] = []
         f = _fetcher(calls)
-        b1, mt1 = asyncio.run(
-            ic.get_image("http://x/a.jpg", _fetcher=f))
-        b2, mt2 = asyncio.run(
-            ic.get_image("http://x/a.jpg", _fetcher=f))
+        b1, mt1 = asyncio.run(ic.get_image("http://x/a.jpg", _fetcher=f))
+        b2, mt2 = asyncio.run(ic.get_image("http://x/a.jpg", _fetcher=f))
         assert b1 == b2 and mt1 == mt2 == "image/jpeg"
         assert len(calls) == 1  # second served from disk
         assert any(p.suffix == ".jpg" for p in cache_dir.iterdir())
@@ -64,9 +66,9 @@ class TestGetImage:
         f = _fetcher(calls)
 
         async def run():
-            return await asyncio.gather(*[
-                ic.get_image("http://x/same.webp", _fetcher=f) for _ in range(5)
-            ])
+            return await asyncio.gather(
+                *[ic.get_image("http://x/same.webp", _fetcher=f) for _ in range(5)]
+            )
 
         results = asyncio.run(run())
         assert len(calls) == 1
@@ -77,14 +79,17 @@ class TestGetImage:
         even though no concurrent request ever awaited the single-flight future."""
         f = _fetcher(_calls := [])
         for _ in range(3):  # fresh loop each time -> fresh, unawaited future
+
             async def run():
                 try:
                     await ic.get_image("http://x/broken.jpg#404", _fetcher=f)
                 except ValueError:
                     pass
+
             asyncio.run(run())
             # force GC of the abandoned future so the warning would fire
             import gc
+
             gc.collect()
         err = capsys.readouterr().err
         assert "never retrieved" not in err

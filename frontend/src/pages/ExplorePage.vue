@@ -12,8 +12,10 @@ const tabs = computed(() => [
   ...(auth.can("books.explore") ? [{ key: "books", label: "书籍" }] : []),
   ...(auth.can("media.sources.read") ? [{ key: "media", label: "媒体" }] : []),
 ]);
-const selected = computed(() => tabs.value.find(tab => tab.key === route.query.tab)?.key ?? tabs.value[0]?.key);
-const component = computed(() => selected.value === "media" ? MediaDiscover : BookDiscover);
+const selected = computed(
+  () => tabs.value.find((tab) => tab.key === route.query.tab)?.key ?? tabs.value[0]?.key,
+);
+const component = computed(() => (selected.value === "media" ? MediaDiscover : BookDiscover));
 
 function selectTab(tab: string) {
   void router.replace({ path: "/explore", query: { ...route.query, tab } });
@@ -29,8 +31,15 @@ function selectTab(tab: string) {
       </div>
     </div>
     <nav v-if="tabs.length" class="discover-tabs" aria-label="发现内容类型">
-      <button v-for="tab in tabs" :key="tab.key" type="button" :aria-pressed="selected === tab.key"
-        :class="{ selected: selected === tab.key }" @click="selectTab(tab.key)">{{ tab.label }}</button>
+      <button
+        v-for="tab in tabs"
+        :key="tab.key"
+        type="button"
+        :aria-pressed="selected === tab.key"
+        :class="{ selected: selected === tab.key }"
+        @click="selectTab(tab.key)"
+        >{{ tab.label }}</button
+      >
     </nav>
     <KeepAlive v-if="selected">
       <component :is="component" :embedded="true" />
@@ -40,10 +49,32 @@ function selectTab(tab: string) {
 </template>
 
 <style scoped>
-.discover-tabs { display: flex; gap: 4px; padding: 4px; margin: 4px 0 18px; width: fit-content;
-  border-radius: var(--app-shape-full, 999px); background: var(--app-segment-track); }
-.discover-tabs button { padding: 8px 28px; border: 0; border-radius: inherit; cursor: pointer;
-  background: transparent; color: var(--app-color-text-muted); font: inherit; font-size: 14px; }
-.discover-tabs button.selected { background: var(--app-segment-thumb); color: var(--app-segment-thumb-foreground); font-weight: 600; }
-.discover-tabs button:focus-visible { outline: 2px solid var(--app-color-primary); outline-offset: 2px; }
+.discover-tabs {
+  display: flex;
+  gap: 4px;
+  padding: 4px;
+  margin: 4px 0 18px;
+  width: fit-content;
+  border-radius: var(--app-shape-full, 999px);
+  background: var(--app-segment-track);
+}
+.discover-tabs button {
+  padding: 8px 28px;
+  border: 0;
+  border-radius: inherit;
+  cursor: pointer;
+  background: transparent;
+  color: var(--app-color-text-muted);
+  font: inherit;
+  font-size: 14px;
+}
+.discover-tabs button.selected {
+  background: var(--app-segment-thumb);
+  color: var(--app-segment-thumb-foreground);
+  font-weight: 600;
+}
+.discover-tabs button:focus-visible {
+  outline: 2px solid var(--app-color-primary);
+  outline-offset: 2px;
+}
 </style>

@@ -1,4 +1,5 @@
 """Media kind detection tests (plan §6.2/§15.1)."""
+
 from __future__ import annotations
 
 from app.plugins.media import schemas
@@ -41,12 +42,30 @@ def test_rss_type_explicit_numbers():
 
 
 def test_book_source_type_mapping():
-    assert schemas.detect_media_kind({"bookSourceUrl": "y", "bookSourceType": 1})[0] == "audio"
-    assert schemas.detect_media_kind({"bookSourceUrl": "y", "bookSourceType": 2})[0] == "comic"
-    assert schemas.detect_media_kind({"bookSourceUrl": "y", "bookSourceType": 3})[0] is None
-    assert schemas.detect_media_kind({"bookSourceUrl": "y", "bookSourceType": 4})[0] == "video"
-    assert schemas.detect_media_kind({"bookSourceUrl": "y", "bookSourceType": "0"})[0] is None
-    assert schemas.detect_media_kind({"bookSourceUrl": "y", "bookSourceType": "2"})[0] == "comic"
+    assert (
+        schemas.detect_media_kind({"bookSourceUrl": "y", "bookSourceType": 1})[0]
+        == "audio"
+    )
+    assert (
+        schemas.detect_media_kind({"bookSourceUrl": "y", "bookSourceType": 2})[0]
+        == "comic"
+    )
+    assert (
+        schemas.detect_media_kind({"bookSourceUrl": "y", "bookSourceType": 3})[0]
+        is None
+    )
+    assert (
+        schemas.detect_media_kind({"bookSourceUrl": "y", "bookSourceType": 4})[0]
+        == "video"
+    )
+    assert (
+        schemas.detect_media_kind({"bookSourceUrl": "y", "bookSourceType": "0"})[0]
+        is None
+    )
+    assert (
+        schemas.detect_media_kind({"bookSourceUrl": "y", "bookSourceType": "2"})[0]
+        == "comic"
+    )
 
 
 def test_static_media_type_wins_over_heuristic():
@@ -74,29 +93,68 @@ def test_source_format_and_key():
 
 def test_text_and_download_types_override_media_looking_rules():
     for source_type in (0, "0", 3, "3"):
-        source = {"bookSourceUrl": "x", "bookSourceType": source_type,
-                  "ruleContent": {"content": "<video src='x.mp3'>", "imageStyle": "FULL", "imageDecode": "js", "imageList": "img@src"}}
+        source = {
+            "bookSourceUrl": "x",
+            "bookSourceType": source_type,
+            "ruleContent": {
+                "content": "<video src='x.mp3'>",
+                "imageStyle": "FULL",
+                "imageDecode": "js",
+                "imageList": "img@src",
+            },
+        }
         assert schemas.detect_media_kind(source)[0] is None
 
 
 def test_presentation_options_are_not_comic_content():
     for style in ("0", "FULL"):
-        source = {"bookSourceUrl": "x", "ruleContent": {
-            "content": ".article@html", "imageStyle": style, "imageDecode": "result"}}
+        source = {
+            "bookSourceUrl": "x",
+            "ruleContent": {
+                "content": ".article@html",
+                "imageStyle": style,
+                "imageDecode": "result",
+            },
+        }
         assert schemas.detect_media_kind(source)[0] is None
 
 
 def test_missing_type_uses_content_rules_conservatively_and_handles_strings():
-    for content in (None, {}, ".article@html", {"content": "@js:result.replace(/.mp3/g, '')"}, {"content": "<js>result.replace('<audio>', '')</js>"}):
-        assert schemas.detect_media_kind({"bookSourceUrl": "x", "ruleContent": content})[0] is None
-    for rule, kind in (("audio@src", "audio"), ("video@src", "video"), ("img@src", "comic"), ({"imageList": "img@src"}, "comic")):
-        assert schemas.detect_media_kind({"bookSourceUrl": "x", "ruleContent": rule})[0] == kind
+    for content in (
+        None,
+        {},
+        ".article@html",
+        {"content": "@js:result.replace(/.mp3/g, '')"},
+        {"content": "<js>result.replace('<audio>', '')</js>"},
+    ):
+        assert (
+            schemas.detect_media_kind({"bookSourceUrl": "x", "ruleContent": content})[0]
+            is None
+        )
+    for rule, kind in (
+        ("audio@src", "audio"),
+        ("video@src", "video"),
+        ("img@src", "comic"),
+        ({"imageList": "img@src"}, "comic"),
+    ):
+        assert (
+            schemas.detect_media_kind({"bookSourceUrl": "x", "ruleContent": rule})[0]
+            == kind
+        )
 
 
 def test_explicit_media_type_can_override_declared_text_type():
-    assert schemas.detect_media_kind({"bookSourceUrl": "x", "bookSourceType": 0, "mediaType": "video"})[0] == "video"
+    assert (
+        schemas.detect_media_kind(
+            {"bookSourceUrl": "x", "bookSourceType": 0, "mediaType": "video"}
+        )[0]
+        == "video"
+    )
 
 
 def test_rss_script_filter_strings_do_not_imply_media():
-    source = {"sourceUrl": "x", "ruleContent": "<js>result.replace('<video>', '')</js>\n<p>文章</p>"}
+    source = {
+        "sourceUrl": "x",
+        "ruleContent": "<js>result.replace('<video>', '')</js>\n<p>文章</p>",
+    }
     assert schemas.detect_media_kind(source)[0] is None

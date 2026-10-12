@@ -10,6 +10,7 @@
    updateTime 一并入库；
 3. 正文规则能读到上面两处变量（插件按行装配后传入引擎）。
 """
+
 from __future__ import annotations
 
 import asyncio
@@ -29,11 +30,11 @@ SOURCE = {
     "bookSourceName": "变量测试源",
     "ruleBookInfo": {
         # @put 值作为规则求值（legado putRule → getString(value)）
-        "name": "@put:{\"bk_token\":\"@js:'BT-1'\"}h1@text",
+        "name": '@put:{"bk_token":"@js:\'BT-1\'"}h1@text',
     },
     "ruleToc": {
         "chapterList": "li.ch",
-        "chapterName": "@put:{\"ch_token\":\"@js:'CT-' + (chapter.index + 1)\"}a@text",
+        "chapterName": '@put:{"ch_token":"@js:\'CT-\' + (chapter.index + 1)"}a@text',
         "chapterUrl": "a@href",
         "updateTime": "span.t@text",
     },
@@ -98,20 +99,34 @@ def db_env(monkeypatch):
 
     async def seed() -> int:
         async with factory() as s:
-            s.add(BookSourceRow(
-                source_url="http://s.example", source_name="变量测试源",
-                source_group="", raw_json=json.dumps(SOURCE, ensure_ascii=False),
-                enabled=True, engine="legado",
-            ))
+            s.add(
+                BookSourceRow(
+                    source_url="http://s.example",
+                    source_name="变量测试源",
+                    source_group="",
+                    raw_json=json.dumps(SOURCE, ensure_ascii=False),
+                    enabled=True,
+                    engine="legado",
+                )
+            )
             shelf = ShelfItem(
-                user_id=1, book_url="http://s.example/b1", name="旧名",
-                author="作者", cover_url="", source_url="http://s.example",
+                user_id=1,
+                book_url="http://s.example/b1",
+                name="旧名",
+                author="作者",
+                cover_url="",
+                source_url="http://s.example",
             )
             s.add(shelf)
-            s.add(BookRef(
-                source_url="http://s.example", book_url="http://s.example/b1",
-                name="旧名", author="作者", cover_url="",
-            ))
+            s.add(
+                BookRef(
+                    source_url="http://s.example",
+                    book_url="http://s.example/b1",
+                    name="旧名",
+                    author="作者",
+                    cover_url="",
+                )
+            )
             await s.commit()
             return shelf.id
 
@@ -144,19 +159,21 @@ def test_variable_persists_across_detail_toc_content(db_env, monkeypatch):
 
         async with factory() as s:
             job = await tq.TocQueue.create_job(
-                s, "http://s.example", "http://s.example/b1")
+                s, "http://s.example", "http://s.example/b1"
+            )
             jid = job.id
         # 详情+目录刷新：引擎读 detail 页面跑 ruleBookInfo/ruleToc
         await tq.process_job(jid)
         async with factory() as s:
             shelf = await s.get(ShelfItem, shelf_id)
-            rows = (await s.execute(
-                select(BookChapter).order_by(BookChapter.idx)
-            )).scalars().all()
+            rows = (
+                (await s.execute(select(BookChapter).order_by(BookChapter.idx)))
+                .scalars()
+                .all()
+            )
             shelf_variable_map = shelf.variable_map
             chapter_states = [
-                (c.title, c.variable_map, c.update_time, c.url)
-                for c in rows
+                (c.title, c.variable_map, c.update_time, c.url) for c in rows
             ]
             # 模拟插件层装配（_load_book_state/_load_chapter_state 的行→dict）
             book = {
@@ -168,8 +185,10 @@ def test_variable_persists_across_detail_toc_content(db_env, monkeypatch):
                 book["variableMap"] = shelf.variable_map
             first = rows[0]
             chapter = {
-                "url": first.url, "title": first.title,
-                "bookUrl": first.book_url, "index": first.idx,
+                "url": first.url,
+                "title": first.title,
+                "bookUrl": first.book_url,
+                "index": first.idx,
             }
             if first.variable_map:
                 chapter["variableMap"] = first.variable_map
@@ -187,7 +206,10 @@ def test_variable_persists_across_detail_toc_content(db_env, monkeypatch):
     tokens = [json.loads(vm)["ch_token"] for _, vm, _, _ in chapter_states]
     assert tokens == ["CT-1", "CT-2", "CT-3"]
     assert [u for _, _, u, _ in chapter_states] == [
-        "2026-01-01", "2026-01-02", "2026-01-03"]
+        "2026-01-01",
+        "2026-01-02",
+        "2026-01-03",
+    ]
     # legado BookChapter.url 保留相对路径（取用时按 baseUrl 绝对化）
     assert [u for _, _, _, u in chapter_states] == ["/c1", "/c2", "/c3"]
     # 3. 正文规则跨流程读到章节变量与书变量
@@ -196,13 +218,25 @@ def test_variable_persists_across_detail_toc_content(db_env, monkeypatch):
 
 def test_chapters_to_dicts_exposes_update_time_and_is_pay():
     class Row:
-        url = "u"; base_url = "b"; title = "t"; idx = 0
-        is_volume = False; is_vip = False
-        is_pay = True; update_time = "2026-01-01"
+        url = "u"
+        base_url = "b"
+        title = "t"
+        idx = 0
+        is_volume = False
+        is_vip = False
+        is_pay = True
+        update_time = "2026-01-01"
 
     out = tq.chapters_to_dicts([Row()])
-    assert out == [{
-        "url": "u", "baseUrl": "b", "title": "t", "index": 0,
-        "isVolume": False, "isVip": False, "isPay": True,
-        "updateTime": "2026-01-01",
-    }]
+    assert out == [
+        {
+            "url": "u",
+            "baseUrl": "b",
+            "title": "t",
+            "index": 0,
+            "isVolume": False,
+            "isVip": False,
+            "isPay": True,
+            "updateTime": "2026-01-01",
+        }
+    ]

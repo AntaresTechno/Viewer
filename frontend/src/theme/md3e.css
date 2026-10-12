@@ -94,16 +94,8 @@ html[data-design="md3e"] {
   --app-cover-radius: var(--app-shape-lg);
 
   --app-font:
-    "Roboto Flex",
-    "MiSans VF",
-    "MiSans",
-    "HarmonyOS Sans SC",
-    "Segoe UI Variable",
-    system-ui,
-    -apple-system,
-    "PingFang SC",
-    "Microsoft YaHei",
-    sans-serif;
+    "Roboto Flex", "MiSans VF", "MiSans", "HarmonyOS Sans SC", "Segoe UI Variable", system-ui,
+    -apple-system, "PingFang SC", "Microsoft YaHei", sans-serif;
   --app-type-page-size: clamp(1.9rem, 3vw, 2.5rem);
   --app-type-page-leading: 1.08;
   --app-type-page-tracking: -0.035em;
@@ -117,12 +109,8 @@ html[data-design="md3e"] {
 
   /* Low elevation + tonal containment. */
   --app-shadow-card: 0 1px 2px rgb(44 38 57 / 7%);
-  --app-shadow-card-hover:
-    0 2px 4px rgb(44 38 57 / 8%),
-    0 12px 28px rgb(44 38 57 / 12%);
-  --app-shadow-pop:
-    0 2px 6px rgb(44 38 57 / 10%),
-    0 18px 48px rgb(44 38 57 / 18%);
+  --app-shadow-card-hover: 0 2px 4px rgb(44 38 57 / 8%), 0 12px 28px rgb(44 38 57 / 12%);
+  --app-shadow-pop: 0 2px 6px rgb(44 38 57 / 10%), 0 18px 48px rgb(44 38 57 / 18%);
 
   /* Shell/application semantics. */
   --app-nav-rail-container: color-mix(in srgb, var(--m-color-surface-container) 92%, transparent);
@@ -132,7 +120,11 @@ html[data-design="md3e"] {
   --app-chrome-background: color-mix(in srgb, var(--m-color-surface) 78%, transparent);
   --app-chrome-filter: blur(24px) saturate(135%);
   --app-chrome-edge: color-mix(in srgb, var(--m-color-outline-variant) 70%, transparent);
-  --app-popover-background: color-mix(in srgb, var(--m-color-surface-container-high) 88%, transparent);
+  --app-popover-background: color-mix(
+    in srgb,
+    var(--m-color-surface-container-high) 88%,
+    transparent
+  );
   --app-popover-filter: blur(28px) saturate(135%);
   --app-segment-track: var(--m-color-surface-container-high);
   --app-segment-thumb: var(--m-color-secondary-container);
@@ -148,7 +140,11 @@ html[data-design="md3e"] {
     color-mix(in srgb, var(--m-color-tertiary-container) 84%, transparent),
     transparent 66%
   );
-  --app-auth-panel-background: color-mix(in srgb, var(--m-color-surface-container-lowest) 82%, transparent);
+  --app-auth-panel-background: color-mix(
+    in srgb,
+    var(--m-color-surface-container-lowest) 82%,
+    transparent
+  );
   --app-auth-panel-filter: blur(26px) saturate(130%);
   --app-auth-panel-border: color-mix(in srgb, var(--m-color-outline-variant) 72%, transparent);
 }
@@ -220,12 +216,8 @@ html[data-design="md3e"].m-theme-dark {
   --m-fab-color: var(--m-color-primary-container);
   --m-card-color: var(--m-color-surface-container-lowest);
   --app-shadow-card: 0 1px 2px rgb(0 0 0 / 28%);
-  --app-shadow-card-hover:
-    0 2px 4px rgb(0 0 0 / 28%),
-    0 14px 30px rgb(0 0 0 / 32%);
-  --app-shadow-pop:
-    0 3px 8px rgb(0 0 0 / 36%),
-    0 20px 56px rgb(0 0 0 / 42%);
+  --app-shadow-card-hover: 0 2px 4px rgb(0 0 0 / 28%), 0 14px 30px rgb(0 0 0 / 32%);
+  --app-shadow-pop: 0 3px 8px rgb(0 0 0 / 36%), 0 20px 56px rgb(0 0 0 / 42%);
 }
 
 @media (prefers-contrast: more) {

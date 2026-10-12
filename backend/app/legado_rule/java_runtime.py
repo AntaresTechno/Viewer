@@ -105,7 +105,11 @@ class JavaRuntime:
             "org.jsoup.nodes.Document",
             "org.jsoup.select.Elements",
         ):
-            parents = ("org.jsoup.nodes.Element",) if name == "org.jsoup.nodes.Document" else ("java.lang.Object",)
+            parents = (
+                ("org.jsoup.nodes.Element",)
+                if name == "org.jsoup.nodes.Document"
+                else ("java.lang.Object",)
+            )
             self.register(JavaClass(name, parents=parents, adapter="javascript"))
 
     def register(self, definition: JavaClass):

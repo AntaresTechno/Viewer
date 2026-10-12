@@ -4,9 +4,14 @@ import { onScopeDispose } from "vue";
 export function useRequestGate() {
   let version = 0;
   let disposed = false;
-  onScopeDispose(() => { disposed = true; version++; });
+  onScopeDispose(() => {
+    disposed = true;
+    version++;
+  });
   return {
-    invalidate() { version++; },
+    invalidate() {
+      version++;
+    },
     start() {
       const current = ++version;
       return () => !disposed && current === version;

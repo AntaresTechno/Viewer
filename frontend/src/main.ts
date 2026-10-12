@@ -21,7 +21,11 @@ document.addEventListener(
   "animationstart",
   (e) => {
     const t = e.target;
-    if (e instanceof AnimationEvent && e.animationName === "onAutoFillStart" && t instanceof HTMLInputElement) {
+    if (
+      e instanceof AnimationEvent &&
+      e.animationName === "onAutoFillStart" &&
+      t instanceof HTMLInputElement
+    ) {
       // 给浏览器一拍时间填充 value，再以菊花链 rAF 确保取到实际值
       requestAnimationFrame(() => {
         requestAnimationFrame(() => {

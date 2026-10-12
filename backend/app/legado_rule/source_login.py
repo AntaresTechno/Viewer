@@ -11,6 +11,7 @@
 服务端没有 WebView：``loginUi`` 为空而 ``loginUrl`` 是网址的源（Web 模式）
 由登录接口返回该地址并允许手工粘贴 Cookie，不做无头渲染伪造。
 """
+
 from __future__ import annotations
 
 import json
@@ -29,7 +30,8 @@ _JS_PREFIXES = ("@js:", "<js>")
 # create the same JS context forever.  Track sources currently resolving their
 # defaults so that the nested lookup can safely observe an empty map.
 _DEFAULT_INFO_STACK: ContextVar[tuple[str, ...]] = ContextVar(
-    "source_login_default_info_stack", default=(),
+    "source_login_default_info_stack",
+    default=(),
 )
 
 
@@ -75,8 +77,9 @@ def web_login_url(source: dict | None) -> str | None:
 
 
 # ------------------------------------------------------------------ loginUi
-def _eval_login_snippet(source: dict, code: str, login_info: dict[str, str],
-                        bridge: SourceLoginBridge) -> Any:
+def _eval_login_snippet(
+    source: dict, code: str, login_info: dict[str, str], bridge: SourceLoginBridge
+) -> Any:
     """登录上下文的 JS 求值（bindings 对齐 SourceLoginViewModel.evaluate）。"""
     from .js_bridge import eval_js
 
@@ -93,8 +96,11 @@ def _eval_login_snippet(source: dict, code: str, login_info: dict[str, str],
     return eval_js(code, bindings)
 
 
-def login_rows(source: dict, login_info: dict[str, str] | None = None,
-               bridge: SourceLoginBridge | None = None) -> list[dict]:
+def login_rows(
+    source: dict,
+    login_info: dict[str, str] | None = None,
+    bridge: SourceLoginBridge | None = None,
+) -> list[dict]:
     """解析 loginUi 为 RowUi 行列表（name/type/action/chars/default/viewName）。"""
     login_ui = source.get("loginUi")
     if not login_ui or not isinstance(login_ui, str) or not login_ui.strip():
@@ -122,14 +128,18 @@ def login_rows(source: dict, login_info: dict[str, str] | None = None,
         if not name:
             continue
         chars = row.get("chars")
-        out.append({
-            "name": name,
-            "type": str(row.get("type") or "text"),
-            "action": row.get("action"),
-            "chars": [c for c in chars if isinstance(c, str)] if isinstance(chars, list) else None,
-            "default": row.get("default"),
-            "viewName": row.get("viewName"),
-        })
+        out.append(
+            {
+                "name": name,
+                "type": str(row.get("type") or "text"),
+                "action": row.get("action"),
+                "chars": [c for c in chars if isinstance(c, str)]
+                if isinstance(chars, list)
+                else None,
+                "default": row.get("default"),
+                "viewName": row.get("viewName"),
+            }
+        )
     return out
 
 
@@ -139,8 +149,11 @@ def row_title(row: dict) -> str:
     if not view_name or not isinstance(view_name, str):
         return str(row.get("name") or "")
     view_name = view_name.strip()
-    if 3 <= len(view_name) <= 19 and view_name.startswith("'") \
-            and view_name.endswith("'"):
+    if (
+        3 <= len(view_name) <= 19
+        and view_name.startswith("'")
+        and view_name.endswith("'")
+    ):
         return view_name[1:-1]
     return str(row.get("name") or "")
 
@@ -175,8 +188,12 @@ def get_login_info(source: dict) -> dict[str, str]:
 
 
 # ---------------------------------------------------------------- execution
-def _login_bindings(source: dict, login_info: dict[str, str],
-                    bridge: SourceLoginBridge, long_click: bool = False) -> dict:
+def _login_bindings(
+    source: dict,
+    login_info: dict[str, str],
+    bridge: SourceLoginBridge,
+    long_click: bool = False,
+) -> dict:
     bindings: dict[str, Any] = {
         "baseUrl": source_key(source),
         "result": login_info,
@@ -203,14 +220,15 @@ def run_login(source: dict) -> dict:
         info_updater["data"] = data
 
     bridge = SourceLoginBridge(
-        source, base_url=source_key(source),
-        on_login_data=_on_data, log_sink=log,
+        source,
+        base_url=source_key(source),
+        on_login_data=_on_data,
+        log_sink=log,
     )
     login_info = get_login_info(source)
     if not login_info:
         source_state.remove_login_info(source_key(source))
-        return {"ok": True, "error": None, "log": log,
-                "values": dict(login_info)}
+        return {"ok": True, "error": None, "log": log, "values": dict(login_info)}
     source_state.put_login_info(source_key(source), login_info)
 
     js = (
@@ -226,12 +244,10 @@ def run_login(source: dict) -> dict:
 
         eval_js(js, _login_bindings(source, login_info, bridge))
     except Exception as exc:  # noqa: BLE001 - 登录失败要回传错误而非炸接口
-        return {"ok": False, "error": str(exc), "log": log,
-                "values": dict(login_info)}
+        return {"ok": False, "error": str(exc), "log": log, "values": dict(login_info)}
     if isinstance(info_updater["data"], dict):
         login_info = {
-            k: "" if v is None else str(v)
-            for k, v in info_updater["data"].items()
+            k: "" if v is None else str(v) for k, v in info_updater["data"].items()
         }
         source_state.put_login_info(source_key(source), login_info)
     return {"ok": True, "error": None, "log": log, "values": dict(login_info)}
@@ -248,11 +264,21 @@ def run_action(source: dict, key: str, long_click: bool = False) -> dict:
     if row and row.get("action"):
         action = str(row["action"]).strip()
     if not action:
-        return {"openUrl": None, "values": dict(get_login_info(source)),
-                "rebuild": False, "error": "按钮未配置动作", "log": []}
+        return {
+            "openUrl": None,
+            "values": dict(get_login_info(source)),
+            "rebuild": False,
+            "error": "按钮未配置动作",
+            "log": [],
+        }
     if action.startswith(("http://", "https://")):
-        return {"openUrl": action, "values": dict(get_login_info(source)),
-                "rebuild": False, "error": None, "log": []}
+        return {
+            "openUrl": action,
+            "values": dict(get_login_info(source)),
+            "rebuild": False,
+            "error": None,
+            "log": [],
+        }
 
     log: list[str] = []
     login_info = dict(get_login_info(source))
@@ -264,26 +290,39 @@ def run_action(source: dict, key: str, long_click: bool = False) -> dict:
             login_info = default_login_info(source)
             source_state.put_login_info(source_key(source), login_info)
         elif isinstance(data, dict):
-            login_info.update({
-                k: "" if v is None else str(v) for k, v in data.items()
-            })
+            login_info.update({k: "" if v is None else str(v) for k, v in data.items()})
 
     def _on_rebuild(_delta: bool) -> None:
         rebuild["flag"] = True
 
     bridge = SourceLoginBridge(
-        source, base_url=source_key(source),
-        on_login_data=_on_data, on_rebuild=_on_rebuild, log_sink=log,
+        source,
+        base_url=source_key(source),
+        on_login_data=_on_data,
+        on_rebuild=_on_rebuild,
+        log_sink=log,
     )
     login_js = get_login_js(source) or ""
     try:
         from .js_bridge import eval_js
 
-        eval_js(f"{login_js}\n{action}",
-                _login_bindings(source, login_info, bridge, long_click))
+        eval_js(
+            f"{login_js}\n{action}",
+            _login_bindings(source, login_info, bridge, long_click),
+        )
     except Exception as exc:  # noqa: BLE001
-        return {"openUrl": None, "values": dict(login_info),
-                "rebuild": rebuild["flag"], "error": str(exc), "log": log}
+        return {
+            "openUrl": None,
+            "values": dict(login_info),
+            "rebuild": rebuild["flag"],
+            "error": str(exc),
+            "log": log,
+        }
     source_state.put_login_info(source_key(source), login_info)
-    return {"openUrl": None, "values": dict(login_info),
-            "rebuild": rebuild["flag"], "error": None, "log": log}
+    return {
+        "openUrl": None,
+        "values": dict(login_info),
+        "rebuild": rebuild["flag"],
+        "error": None,
+        "log": log,
+    }

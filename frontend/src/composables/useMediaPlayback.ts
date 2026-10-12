@@ -1,9 +1,17 @@
 import { nextTick, ref } from "vue";
-import type { api, MediaLibraryItem, MediaLegacyDoc, MediaProgressDto,
-  MediaResolveResult, MediaUnit } from "@/api/client";
+import type {
+  api,
+  MediaLibraryItem,
+  MediaLegacyDoc,
+  MediaProgressDto,
+  MediaResolveResult,
+  MediaUnit,
+} from "@/api/client";
 
-type PlaybackApi = Pick<typeof api, "mediaLibraryGet" | "mediaLibraryUnits" |
-  "mediaResolve" | "mediaLegacyDoc" | "mediaProgressPut">;
+type PlaybackApi = Pick<
+  typeof api,
+  "mediaLibraryGet" | "mediaLibraryUnits" | "mediaResolve" | "mediaLegacyDoc" | "mediaProgressPut"
+>;
 
 /** One owner for episode requests, native events and ordered progress writes. */
 export function useMediaPlayback(options: {
@@ -57,7 +65,11 @@ export function useMediaPlayback(options: {
     progressByUnit.set(key, { ...progressByUnit.get(key), ...snapshot });
     lastSavedAt = Date.now();
     writes = writes.then(async () => {
-      try { await options.api.mediaProgressPut(id, snapshot); } catch { /* best effort */ }
+      try {
+        await options.api.mediaProgressPut(id, snapshot);
+      } catch {
+        /* best effort */
+      }
     });
     return writes;
   }
@@ -105,10 +117,16 @@ export function useMediaPlayback(options: {
     el.onplay = () => {
       if (!current()) return;
       clearTimeout(saveTimer);
-      saveTimer = setTimeout(() => { if (current()) void saveNow(); }, 800);
+      saveTimer = setTimeout(() => {
+        if (current()) void saveNow();
+      }, 800);
     };
-    el.onpause = () => { if (current()) void saveNow(); };
-    el.onended = () => { if (current()) void saveNow(true); };
+    el.onpause = () => {
+      if (current()) void saveNow();
+    };
+    el.onended = () => {
+      if (current()) void saveNow(true);
+    };
     // A cached resource can have metadata before handlers are installed.
     if (el.readyState >= 1) metadata();
   }
@@ -148,8 +166,13 @@ export function useMediaPlayback(options: {
         legacyState = { ...progress.legacyState };
         doc = { ...doc, restore: legacyState };
       }
-      if (res.mode === "native" && progress?.unitKey === unitKey && !progress.completed &&
-          (progress.positionMs ?? 0) > 0 && (progress.positionMs ?? 0) < (progress.durationMs ?? 0)) {
+      if (
+        res.mode === "native" &&
+        progress?.unitKey === unitKey &&
+        !progress.completed &&
+        (progress.positionMs ?? 0) > 0 &&
+        (progress.positionMs ?? 0) < (progress.durationMs ?? 0)
+      ) {
         startingSeek = progress.positionMs!;
         positionMs.value = startingSeek;
         durationMs.value = progress.durationMs!;
@@ -186,7 +209,11 @@ export function useMediaPlayback(options: {
       const it = await options.api.mediaLibraryGet(libraryId);
       if (!isCurrent(request)) return;
       let fetchedUnits: MediaUnit[] = [];
-      try { fetchedUnits = await options.api.mediaLibraryUnits(libraryId); } catch { /* legacy fallback */ }
+      try {
+        fetchedUnits = await options.api.mediaLibraryUnits(libraryId);
+      } catch {
+        /* legacy fallback */
+      }
       if (!isCurrent(request)) return;
       item.value = it;
       units.value = fetchedUnits;
@@ -225,6 +252,21 @@ export function useMediaPlayback(options: {
     return pending;
   }
 
-  return { item, units, loading, error, resolved, legacyDoc, currentUnitKey,
-    positionMs, durationMs, load, openUnit, saveNow, onLegacyKv, onLegacyMedia, dispose };
+  return {
+    item,
+    units,
+    loading,
+    error,
+    resolved,
+    legacyDoc,
+    currentUnitKey,
+    positionMs,
+    durationMs,
+    load,
+    openUnit,
+    saveNow,
+    onLegacyKv,
+    onLegacyMedia,
+    dispose,
+  };
 }

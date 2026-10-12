@@ -1,4 +1,5 @@
 """Media source service — import recognition, source CRUD, normalization."""
+
 from __future__ import annotations
 
 import json
@@ -19,24 +20,28 @@ def source_dict(row: MediaSourceRow) -> dict:
     if not isinstance(source, dict):
         source = {}
     if row.source_format == "rss":
-        source.update({
-            "sourceUrl": row.source_key,
-            "sourceName": row.source_name,
-            "sourceIcon": row.source_icon,
-            "sourceGroup": row.source_group,
-            "sourceComment": row.source_comment,
-            "enabled": row.enabled,
-            "customOrder": row.custom_order,
-        })
+        source.update(
+            {
+                "sourceUrl": row.source_key,
+                "sourceName": row.source_name,
+                "sourceIcon": row.source_icon,
+                "sourceGroup": row.source_group,
+                "sourceComment": row.source_comment,
+                "enabled": row.enabled,
+                "customOrder": row.custom_order,
+            }
+        )
     else:
-        source.update({
-            "bookSourceUrl": row.source_key,
-            "bookSourceName": row.source_name,
-            "sourceGroup": row.source_group,
-            "sourceComment": row.source_comment,
-            "enabled": row.enabled,
-            "customOrder": row.custom_order,
-        })
+        source.update(
+            {
+                "bookSourceUrl": row.source_key,
+                "bookSourceName": row.source_name,
+                "sourceGroup": row.source_group,
+                "sourceComment": row.source_comment,
+                "enabled": row.enabled,
+                "customOrder": row.custom_order,
+            }
+        )
     source["mediaKind"] = row.media_kind
     return source
 
@@ -132,7 +137,9 @@ async def import_sources(
         except (TypeError, ValueError):
             custom_order = 0
         values = {
-            "source_name": str(item.get("sourceName") or item.get("bookSourceName") or ""),
+            "source_name": str(
+                item.get("sourceName") or item.get("bookSourceName") or ""
+            ),
             "source_group": str(item.get("sourceGroup") or ""),
             "source_comment": str(item.get("sourceComment") or ""),
             "custom_order": custom_order,
@@ -143,10 +150,13 @@ async def import_sources(
         pushed_undecided = False
         if not kind:
             needs_kind = True
-            undecided.append({
-                "sourceFormat": fmt, "sourceKey": key,
-                "sourceName": values["source_name"],
-            })
+            undecided.append(
+                {
+                    "sourceFormat": fmt,
+                    "sourceKey": key,
+                    "sourceName": values["source_name"],
+                }
+            )
             # 仍然落库（无损），管理页显式修正 media_kind
             values["media_kind"] = ""
             pushed_undecided = True
@@ -159,8 +169,12 @@ async def import_sources(
                 if (fmt, key) not in existing:
                     updated += 1
         else:
-            row = Row(source_format=fmt, source_key=key,
-                      enabled=bool(item.get("enabled", True)), **values)
+            row = Row(
+                source_format=fmt,
+                source_key=key,
+                enabled=bool(item.get("enabled", True)),
+                **values,
+            )
             db.add(row)
             existing[(fmt, key)] = row
             added += 1

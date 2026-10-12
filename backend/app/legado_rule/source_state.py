@@ -17,6 +17,7 @@ legado 用 androidId 前 16 字节做 AES 加密保存登录信息；viewer 的�
 async SQLAlchemy 会在工作线程里反复造事件循环；文件 KV 是两条路径
 的最小公共实现。
 """
+
 from __future__ import annotations
 
 import json
@@ -35,7 +36,9 @@ _LOCK = threading.RLock()
 # Use the bundled Public Suffix List, including tenant suffixes such as
 # github.io. Domain lookup must not contact the network or create cache files.
 _PUBLIC_SUFFIX = tldextract.TLDExtract(
-    suffix_list_urls=(), cache_dir=None, include_psl_private_domains=True,
+    suffix_list_urls=(),
+    cache_dir=None,
+    include_psl_private_domains=True,
 )
 
 _EMPTY: dict = {
@@ -125,13 +128,12 @@ def get_cookie(url: str) -> str:
         return str(_load()["cookies"].get(domain, ""))
 
 
-
-
 def set_cookie(url: str, cookie: str | None) -> None:
     """CookieStore.setCookie: replace only this registrable domain's value."""
     domain = subdomain(url)
     if not domain:
         return
+
     def _set(data: dict) -> None:
         data["cookies"][domain] = str(cookie or "")
 
@@ -151,8 +153,6 @@ def replace_cookie(url: str, cookie: str) -> None:
         old = str(data["cookies"].get(domain, ""))
         data["cookies"][domain] = map_to_cookie({**cookie_to_map(old), **cmap})
         _save(data)
-
-
 
 
 def remove_cookie(url: str) -> None:
@@ -396,7 +396,9 @@ def cache_get(key: str, *, bucket: str = "cache") -> str | None:
     return value
 
 
-def cache_put(key: str, value: str, save_time: int = 0, *, bucket: str = "cache") -> str:
+def cache_put(
+    key: str, value: str, save_time: int = 0, *, bucket: str = "cache"
+) -> str:
     """写入 cache；``save_time`` > 0 表示 TTL 秒数（CacheManager.put 语义）。"""
     value = "" if value is None else str(value)
     try:

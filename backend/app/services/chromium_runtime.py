@@ -1,4 +1,5 @@
 """Download and cache standalone open-source Chromium snapshots on first launch."""
+
 from __future__ import annotations
 
 import logging
@@ -31,10 +32,16 @@ def snapshot_platform() -> tuple[str, str, str]:
         return folder, "chrome-win.zip", "chrome-win/chrome.exe"
     if system == "Darwin" and machine in ("x86_64", "arm64", "aarch64"):
         folder = "Mac_Arm" if machine in ("arm64", "aarch64") else "Mac"
-        return folder, "chrome-mac.zip", "chrome-mac/Chromium.app/Contents/MacOS/Chromium"
+        return (
+            folder,
+            "chrome-mac.zip",
+            "chrome-mac/Chromium.app/Contents/MacOS/Chromium",
+        )
     if system == "Linux" and machine in ("x86_64", "amd64"):
         return "Linux_x64", "chrome-linux.zip", "chrome-linux/chrome"
-    raise ChromiumInstallError("此平台没有可自动下载的 Chromium 构建，请配置 VIEWER_BROWSER_EXECUTABLE_PATH")
+    raise ChromiumInstallError(
+        "此平台没有可自动下载的 Chromium 构建，请配置 VIEWER_BROWSER_EXECUTABLE_PATH"
+    )
 
 
 def _extract(archive: Path, destination: Path):
@@ -67,7 +74,9 @@ def chromium_path() -> str:
     if settings.browser_executable_path:
         path = Path(settings.browser_executable_path).expanduser()
         if not path.is_file():
-            raise ChromiumInstallError("VIEWER_BROWSER_EXECUTABLE_PATH 指向的浏览器不存在")
+            raise ChromiumInstallError(
+                "VIEWER_BROWSER_EXECUTABLE_PATH 指向的浏览器不存在"
+            )
         return str(path)
 
     folder, archive_name, executable = snapshot_platform()
@@ -75,9 +84,17 @@ def chromium_path() -> str:
     with _INSTALL_LOCK:
         cache.mkdir(parents=True, exist_ok=True)
         pinned = settings.browser_revision
-        installed = sorted((p for p in cache.iterdir() if p.is_dir() and p.name.isdecimal()
-                            and (not pinned or p.name == pinned)),
-                           key=lambda p: int(p.name), reverse=True)
+        installed = sorted(
+            (
+                p
+                for p in cache.iterdir()
+                if p.is_dir()
+                and p.name.isdecimal()
+                and (not pinned or p.name == pinned)
+            ),
+            key=lambda p: int(p.name),
+            reverse=True,
+        )
         for build in installed:
             if (build / ".complete").is_file() and (build / executable).is_file():
                 return str(build / executable)
@@ -86,7 +103,9 @@ def chromium_path() -> str:
         base = settings.browser_download_base_url.rstrip("/")
         log.info("首次启动：正在下载开源 Chromium（%s）", folder)
         try:
-            with httpx.Client(follow_redirects=True, timeout=httpx.Timeout(30, connect=15)) as client:
+            with httpx.Client(
+                follow_redirects=True, timeout=httpx.Timeout(30, connect=15)
+            ) as client:
                 revision = pinned
                 if not revision:
                     response = client.get(f"{base}/{folder}/LAST_CHANGE")
@@ -94,17 +113,23 @@ def chromium_path() -> str:
                     revision = response.text.strip()
                 if not re.fullmatch(r"[0-9]+", revision):
                     raise ChromiumInstallError("Chromium 下载源返回了无效构建编号")
-                with tempfile.TemporaryDirectory(prefix=".install-", dir=cache) as temporary:
+                with tempfile.TemporaryDirectory(
+                    prefix=".install-", dir=cache
+                ) as temporary:
                     staging = Path(temporary)
                     archive = staging / "chromium.zip"
-                    with client.stream("GET", f"{base}/{folder}/{revision}/{archive_name}") as download:
+                    with client.stream(
+                        "GET", f"{base}/{folder}/{revision}/{archive_name}"
+                    ) as download:
                         download.raise_for_status()
                         total = int(download.headers.get("content-length") or 0)
                         received, progress = 0, 0
                         with archive.open("wb") as output:
                             for chunk in download.iter_bytes(64 * 1024):
                                 if time.monotonic() > deadline:
-                                    raise ChromiumInstallError("Chromium 下载超时，请检查网络后重试")
+                                    raise ChromiumInstallError(
+                                        "Chromium 下载超时，请检查网络后重试"
+                                    )
                                 output.write(chunk)
                                 received += len(chunk)
                                 if total and received * 100 // total >= progress + 10:
@@ -120,29 +145,40 @@ def chromium_path() -> str:
                     (unpacked / ".complete").touch()
                     build = cache / revision
                     # Another backend process may have finished the same download.
-                    if not ((build / ".complete").is_file() and (build / executable).is_file()):
+                    if not (
+                        (build / ".complete").is_file()
+                        and (build / executable).is_file()
+                    ):
                         if build.exists():
-                            raise ChromiumInstallError(f"Chromium 缓存不完整，请移走 {build} 后重试")
+                            raise ChromiumInstallError(
+                                f"Chromium 缓存不完整，请移走 {build} 后重试"
+                            )
                         cache_root = cache.resolve()
-                        if not unpacked.resolve().is_relative_to(cache_root) or not build.resolve().is_relative_to(cache_root):
+                        if not unpacked.resolve().is_relative_to(
+                            cache_root
+                        ) or not build.resolve().is_relative_to(cache_root):
                             raise ChromiumInstallError("Chromium 缓存路径超出安装目录")
                         for attempt in range(6):
                             try:
                                 unpacked.rename(build)
                                 break
                             except OSError as exc:
-                                if (build / ".complete").is_file() and (build / executable).is_file():
+                                if (build / ".complete").is_file() and (
+                                    build / executable
+                                ).is_file():
                                     break
                                 # Antivirus/indexers may briefly deny directory moves.
                                 if not isinstance(exc, PermissionError) or attempt == 5:
                                     raise
-                                time.sleep(0.05 * 2 ** attempt)
+                                time.sleep(0.05 * 2**attempt)
                     log.info("Chromium 已缓存：%s", build)
                     return str(build / executable)
         except ChromiumInstallError:
             raise
         except (httpx.HTTPError, OSError, zipfile.BadZipFile) as exc:
-            raise ChromiumInstallError(f"开源 Chromium 下载失败，请检查网络或配置下载镜像后重试：{exc}") from exc
+            raise ChromiumInstallError(
+                f"开源 Chromium 下载失败，请检查网络或配置下载镜像后重试：{exc}"
+            ) from exc
 
 
 def normal_user_agent(value: str) -> str:

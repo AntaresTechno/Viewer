@@ -4,6 +4,7 @@ The desktop has one active owner at a time. Each login uses a new incognito
 context; sync/close/expiry closes it. Browser credentials never enter an API
 response. Configure the noVNC endpoint behind its own authentication.
 """
+
 from __future__ import annotations
 
 import asyncio
@@ -31,7 +32,12 @@ class BrowserError(ValueError):
 def http_url(value: str) -> str:
     try:
         parsed = urlsplit(value.strip())
-        if parsed.scheme not in ("http", "https") or not parsed.hostname or parsed.username or parsed.password:
+        if (
+            parsed.scheme not in ("http", "https")
+            or not parsed.hostname
+            or parsed.username
+            or parsed.password
+        ):
             raise ValueError()
     except ValueError as exc:
         raise BrowserError("浏览器地址必须是无账号信息的 HTTP(S) URL") from exc
@@ -42,8 +48,11 @@ def login_url(source: dict, target: str = "") -> str:
     if target.strip():
         return http_url(target)
     login = str(source.get("loginUrl") or "").strip()
-    return http_url(login if login.startswith(("http://", "https://")) else
-                    str(source.get("bookSourceUrl") or ""))
+    return http_url(
+        login
+        if login.startswith(("http://", "https://"))
+        else str(source.get("bookSourceUrl") or "")
+    )
 
 
 def seed_cookies(urls: list[str]) -> list[dict]:
@@ -51,10 +60,14 @@ def seed_cookies(urls: list[str]) -> list[dict]:
     seen = set()
     for url in urls:
         domain = source_state.subdomain(url)
-        for name, value in source_state.cookie_to_map(source_state.get_cookie(url)).items():
+        for name, value in source_state.cookie_to_map(
+            source_state.get_cookie(url)
+        ).items():
             if (domain, name) not in seen:
                 seen.add((domain, name))
-                cookies.append({"name": name, "value": value, "domain": domain, "path": "/"})
+                cookies.append(
+                    {"name": name, "value": value, "domain": domain, "path": "/"}
+                )
     return cookies
 
 
@@ -67,7 +80,9 @@ def save_cookies(cookies: list[dict]) -> int:
         if domain and cookie.get("name"):
             by_domain.setdefault(domain, {})[cookie["name"]] = cookie["value"]
     for domain, values in by_domain.items():
-        source_state.replace_cookie(f"https://{domain}", source_state.map_to_cookie(values))
+        source_state.replace_cookie(
+            f"https://{domain}", source_state.map_to_cookie(values)
+        )
     return len(by_domain)
 
 
@@ -98,6 +113,7 @@ class SourceBrowser:
 
     async def _close(self):
         from playwright.async_api import Error as PlaywrightError
+
         session, self.session = self.session, None
         if session:
             if session.timer and session.timer is not asyncio.current_task():
@@ -124,17 +140,26 @@ class SourceBrowser:
 
     async def start(self, owner: int, source: dict, target: str = "") -> dict:
         target = login_url(source, target)
-        novnc_url = http_url(settings.browser_novnc_url) if settings.browser_novnc_url else ""
+        novnc_url = (
+            http_url(settings.browser_novnc_url) if settings.browser_novnc_url else ""
+        )
         async with self.lock:
             if self.session and self.session.expires <= time.time():
                 await self._close()
             if self.session:
                 # A user can resume their own session; nobody may interrupt
                 # another user's login, including the same source.
-                if self.session.owner == owner and self.session.source == source and self.session.target == target:
+                if (
+                    self.session.owner == owner
+                    and self.session.source == source
+                    and self.session.target == target
+                ):
                     return self._result(novnc_url)
-                raise BrowserError("浏览器正在认证其他书源，请先完成或关闭当前会话", 409)
+                raise BrowserError(
+                    "浏览器正在认证其他书源，请先完成或关闭当前会话", 409
+                )
             from playwright.async_api import async_playwright
+
             playwright = await async_playwright().start()
             context = None
             browser = None
@@ -142,46 +167,84 @@ class SourceBrowser:
             navigation_error = ""
             try:
                 if settings.browser_cdp_url:
-                    browser = await playwright.chromium.connect_over_cdp(settings.browser_cdp_url, timeout=15000)
+                    browser = await playwright.chromium.connect_over_cdp(
+                        settings.browser_cdp_url, timeout=15000
+                    )
                 else:
                     executable = await asyncio.to_thread(chromium_path)
-                    browser = await playwright.chromium.launch(headless=settings.browser_login_headless,
-                        executable_path=executable)
+                    browser = await playwright.chromium.launch(
+                        headless=settings.browser_login_headless,
+                        executable_path=executable,
+                    )
                 probe = await browser.new_context()
                 try:
-                    user_agent = normal_user_agent(await (await probe.new_page()).evaluate("navigator.userAgent"))
+                    user_agent = normal_user_agent(
+                        await (await probe.new_page()).evaluate("navigator.userAgent")
+                    )
                 finally:
                     await probe.close()
-                context = await browser.new_context(viewport={"width": 1100, "height": 720},
-                                                    user_agent=user_agent)
+                context = await browser.new_context(
+                    viewport={"width": 1100, "height": 720}, user_agent=user_agent
+                )
                 await context.add_cookies(seed_cookies([target]))
                 page = await context.new_page()
                 try:
-                    await page.goto(target, wait_until="domcontentloaded", timeout=15000)
+                    await page.goto(
+                        target, wait_until="domcontentloaded", timeout=15000
+                    )
                 except Exception as exc:
                     # The browser must remain usable on slow/challenge/error pages.
-                    navigation_error = f"页面加载未完成，可在浏览器中继续操作：{type(exc).__name__}"
+                    navigation_error = (
+                        f"页面加载未完成，可在浏览器中继续操作：{type(exc).__name__}"
+                    )
             except Exception as exc:
                 if context:
                     await context.close()
                 if owns_browser and browser:
                     await browser.close()
                 await playwright.stop()
-                raise BrowserError(f"无法打开认证浏览器: {type(exc).__name__}: {exc}", 502) from exc
+                raise BrowserError(
+                    f"无法打开认证浏览器: {type(exc).__name__}: {exc}", 502
+                ) from exc
             delay = max(1, settings.browser_session_minutes) * 60
-            self.session = LoginSession(secrets.token_urlsafe(24), owner, source, target,
-                                        time.time() + delay, context, page, playwright, user_agent=user_agent,
-                                        browser=browser, owns_browser=owns_browser,
-                                        mode="novnc" if novnc_url else ("native" if owns_browser and not settings.browser_login_headless else "webview"),
-                                        navigation_error=navigation_error)
-            self.session.timer = asyncio.create_task(self._expire(self.session.id, delay))
+            self.session = LoginSession(
+                secrets.token_urlsafe(24),
+                owner,
+                source,
+                target,
+                time.time() + delay,
+                context,
+                page,
+                playwright,
+                user_agent=user_agent,
+                browser=browser,
+                owns_browser=owns_browser,
+                mode="novnc"
+                if novnc_url
+                else (
+                    "native"
+                    if owns_browser and not settings.browser_login_headless
+                    else "webview"
+                ),
+                navigation_error=navigation_error,
+            )
+            self.session.timer = asyncio.create_task(
+                self._expire(self.session.id, delay)
+            )
             return self._result(novnc_url)
 
     def _result(self, novnc_url: str) -> dict:
         session = self.session
-        return {"id": session.id, "novncUrl": novnc_url, "targetUrl": session.target,
-                "expiresAt": session.expires, "mode": session.mode, "warning": session.navigation_error,
-                "width": 1100, "height": 720}
+        return {
+            "id": session.id,
+            "novncUrl": novnc_url,
+            "targetUrl": session.target,
+            "expiresAt": session.expires,
+            "mode": session.mode,
+            "warning": session.navigation_error,
+            "width": 1100,
+            "height": 720,
+        }
 
     def _owned(self, owner: int, session_id: str) -> LoginSession:
         session = self.session
@@ -193,14 +256,19 @@ class SourceBrowser:
 
     async def sync(self, owner: int, session_id: str) -> dict:
         from playwright.async_api import Error as PlaywrightError
+
         async with self.lock:
             session = self._owned(owner, session_id)
             try:
                 cookies = await session.context.cookies()
-                user_agent = session.user_agent or await session.page.evaluate("navigator.userAgent")
+                user_agent = session.user_agent or await session.page.evaluate(
+                    "navigator.userAgent"
+                )
             except PlaywrightError as exc:
                 await self._close()
-                raise BrowserError("认证浏览器已关闭或断开，请重新打开认证会话", 410) from exc
+                raise BrowserError(
+                    "认证浏览器已关闭或断开，请重新打开认证会话", 410
+                ) from exc
             if not cookies:
                 raise BrowserError("浏览器尚未收到 Cookie，请完成登录/认证后再同步")
             domains = save_cookies(cookies)
@@ -208,9 +276,16 @@ class SourceBrowser:
             # requests with them. Preserve the source's other login headers.
             key = str(session.source.get("bookSourceUrl") or "")
             headers = source_state.get_login_header_map(key) or {}
-            headers = {k: v for k, v in headers.items() if k.lower() not in ("user-agent", "cookie")}
-            source_state.put_login_header(key, json.dumps({**headers, "User-Agent": user_agent}))
+            headers = {
+                k: v
+                for k, v in headers.items()
+                if k.lower() not in ("user-agent", "cookie")
+            }
+            source_state.put_login_header(
+                key, json.dumps({**headers, "User-Agent": user_agent})
+            )
             from ..legado_rule.web_book import invalidate_explore_kinds
+
             invalidate_explore_kinds(session.source)
             await self._close()
             return {"ok": True, "cookieDomains": domains}
@@ -236,20 +311,28 @@ class SourceBrowser:
                     if session.capture_page is not page:
                         if session.capture_client:
                             from playwright.async_api import Error as PlaywrightError
+
                             try:
                                 await session.capture_client.detach()
                             except PlaywrightError:
                                 pass  # The old popup may already be closed.
                         session.capture_client = None
                         session.capture_page = None
-                        session.capture_client = await session.context.new_cdp_session(page)
+                        session.capture_client = await session.context.new_cdp_session(
+                            page
+                        )
                         session.capture_page = page
                     # Capture the existing surface without Playwright's screenshot
                     # preparation (caret hiding, font waits, and viewport handling).
-                    result = await session.capture_client.send("Page.captureScreenshot", {
-                        "format": "jpeg", "quality": 75, "fromSurface": True,
-                        "captureBeyondViewport": False,
-                    })
+                    result = await session.capture_client.send(
+                        "Page.captureScreenshot",
+                        {
+                            "format": "jpeg",
+                            "quality": 75,
+                            "fromSurface": True,
+                            "captureBeyondViewport": False,
+                        },
+                    )
                     return base64.b64decode(result["data"])
             except BrowserError:
                 raise
@@ -274,8 +357,10 @@ class SourceBrowser:
                     elif kind == "up":
                         await page.mouse.up()
                 elif kind == "wheel":
-                    await page.mouse.wheel(max(-2000, min(2000, float(action.get("deltaX", 0)))),
-                                           max(-2000, min(2000, float(action.get("deltaY", 0)))))
+                    await page.mouse.wheel(
+                        max(-2000, min(2000, float(action.get("deltaX", 0)))),
+                        max(-2000, min(2000, float(action.get("deltaY", 0)))),
+                    )
                 elif kind == "text":
                     text = str(action.get("text", ""))
                     if len(text) > 10000:
@@ -283,12 +368,33 @@ class SourceBrowser:
                     await page.keyboard.insert_text(text)
                 elif kind == "key":
                     key = str(action.get("key", ""))
-                    allowed = {"Enter", "Tab", "Backspace", "Delete", "Escape", "ArrowLeft", "ArrowRight", "ArrowUp", "ArrowDown", "Home", "End", "PageUp", "PageDown", "Control+a", "Meta+a", "Shift+Tab"}
+                    allowed = {
+                        "Enter",
+                        "Tab",
+                        "Backspace",
+                        "Delete",
+                        "Escape",
+                        "ArrowLeft",
+                        "ArrowRight",
+                        "ArrowUp",
+                        "ArrowDown",
+                        "Home",
+                        "End",
+                        "PageUp",
+                        "PageDown",
+                        "Control+a",
+                        "Meta+a",
+                        "Shift+Tab",
+                    }
                     if key not in allowed:
                         raise BrowserError("不支持的按键")
                     await page.keyboard.press(key)
                 elif kind == "navigate":
-                    await page.goto(http_url(str(action.get("url", ""))), wait_until="domcontentloaded", timeout=15000)
+                    await page.goto(
+                        http_url(str(action.get("url", ""))),
+                        wait_until="domcontentloaded",
+                        timeout=15000,
+                    )
                 elif kind == "reload":
                     await page.reload(wait_until="domcontentloaded", timeout=15000)
                 elif kind == "back":
@@ -298,7 +404,9 @@ class SourceBrowser:
             except BrowserError:
                 raise
             except Exception as exc:
-                raise BrowserError(f"浏览器操作未完成：{type(exc).__name__}", 502) from exc
+                raise BrowserError(
+                    f"浏览器操作未完成：{type(exc).__name__}", 502
+                ) from exc
             return {"ok": True, "url": page.url}
 
     async def shutdown(self):
@@ -320,14 +428,29 @@ def _install_rule_bridge(page, bridge, result: str | None) -> None:
     from ..legado_rule.source_bridge import bridges_for
 
     namespaces = {"java": bridge, **bridges_for(bridge._owner_source())}
-    methods = {name: {method: getattr(obj, method) for method in dir(obj)
-                      if not method.startswith("_") and callable(getattr(obj, method, None))}
-               for name, obj in namespaces.items()}
+    methods = {
+        name: {
+            method: getattr(obj, method)
+            for method in dir(obj)
+            if not method.startswith("_") and callable(getattr(obj, method, None))
+        }
+        for name, obj in namespaces.items()
+    }
     memory = {"webview_result": result}
-    methods["cache"].update(getFromMemory=lambda key: memory.get(key),
-                             putMemory=lambda key, value: memory.__setitem__(key, value))
+    methods["cache"].update(
+        getFromMemory=lambda key: memory.get(key),
+        putMemory=lambda key, value: memory.__setitem__(key, value),
+    )
     parsed = urlsplit(page.url)
-    endpoint = urlunsplit((parsed.scheme, parsed.netloc, "/__viewer_rule_" + secrets.token_urlsafe(24), "", ""))
+    endpoint = urlunsplit(
+        (
+            parsed.scheme,
+            parsed.netloc,
+            "/__viewer_rule_" + secrets.token_urlsafe(24),
+            "",
+            "",
+        )
+    )
 
     def dispatch(route):
         try:
@@ -336,12 +459,16 @@ def _install_rule_bridge(page, bridge, result: str | None) -> None:
             response = {"ok": True, "value": _to_jsonable(value)}
         except Exception as exc:
             response = {"ok": False, "error": str(exc)}
-        route.fulfill(status=200, content_type="application/json",
-                      body=json.dumps(response, ensure_ascii=False))
+        route.fulfill(
+            status=200,
+            content_type="application/json",
+            body=json.dumps(response, ensure_ascii=False),
+        )
 
     page.route(endpoint, dispatch)
     schema = {name: list(members) for name, members in methods.items()}
-    page.evaluate("""({endpoint, schema, result}) => {
+    page.evaluate(
+        """({endpoint, schema, result}) => {
         function call(namespace, method, args) {
             const request = new XMLHttpRequest();
             request.open('POST', endpoint, false);
@@ -357,7 +484,9 @@ def _install_rule_bridge(page, bridge, result: str | None) -> None:
             window[namespace] = object;
         }
         window.result = result;
-    }""", {"endpoint": endpoint, "schema": schema, "result": result})
+    }""",
+        {"endpoint": endpoint, "schema": schema, "result": result},
+    )
     for name, obj in namespaces.items():
         for code in JsEvaluator._property_bindings(name, obj):
             page.evaluate(code)
@@ -387,13 +516,26 @@ def _evaluate_webview_script(page, code: str, deadline: float):
         client.detach()
 
 
-def render_webview(url: str, *, html: str = "", js: str = "", headers: dict | None = None,
-                   method: str = "GET", body: str | None = None, cookie_jar: bool = True,
-                   source_regex: str = "", override_url_regex: str = "", delay_time: int = 0,
-                   timeout: float | None = None, result: str | None = None, rule_bridge=None,
-                   cache_first: bool = False) -> StrResponse:
+def render_webview(
+    url: str,
+    *,
+    html: str = "",
+    js: str = "",
+    headers: dict | None = None,
+    method: str = "GET",
+    body: str | None = None,
+    cookie_jar: bool = True,
+    source_regex: str = "",
+    override_url_regex: str = "",
+    delay_time: int = 0,
+    timeout: float | None = None,
+    result: str | None = None,
+    rule_bridge=None,
+    cache_first: bool = False,
+) -> StrResponse:
     """Synchronous entry for rule workers; never uses the human login context."""
     from playwright.sync_api import sync_playwright
+
     # MD3 also permits standalone HTML without a base URL. Its initial page is
     # served by a route; the synthetic origin is never requested from the net.
     url = http_url(url or ("https://legado.invalid/" if html else ""))
@@ -401,37 +543,68 @@ def render_webview(url: str, *, html: str = "", js: str = "", headers: dict | No
     navigation_url = urlunsplit(parsed_url._replace(path=parsed_url.path or "/"))
     try:
         resource_pattern = re.compile(source_regex) if source_regex.strip() else None
-        navigation_pattern = re.compile(override_url_regex) if override_url_regex.strip() else None
+        navigation_pattern = (
+            re.compile(override_url_regex) if override_url_regex.strip() else None
+        )
     except re.error as exc:
         raise BrowserError(f"WebView URL 正则无效: {exc}") from exc
     sniffing = resource_pattern is not None or navigation_pattern is not None
-    budget = float(timeout) / 1000 if timeout is not None else settings.browser_render_timeout
+    budget = (
+        float(timeout) / 1000
+        if timeout is not None
+        else settings.browser_render_timeout
+    )
     with sync_playwright() as playwright:
         browser = None
         context = None
         try:
             if settings.browser_headless_cdp_url:
-                browser = playwright.chromium.connect_over_cdp(settings.browser_headless_cdp_url, timeout=15000)
+                browser = playwright.chromium.connect_over_cdp(
+                    settings.browser_headless_cdp_url, timeout=15000
+                )
             else:
-                browser = playwright.chromium.launch(headless=True,
-                    executable_path=chromium_path())
+                browser = playwright.chromium.launch(
+                    headless=True, executable_path=chromium_path()
+                )
             request_headers = dict(headers or {})
-            user_agent = next((str(v) for k, v in request_headers.items() if k.lower() == "user-agent"), "")
+            user_agent = next(
+                (
+                    str(v)
+                    for k, v in request_headers.items()
+                    if k.lower() == "user-agent"
+                ),
+                "",
+            )
             if not user_agent:
                 probe = browser.new_context()
                 try:
-                    user_agent = normal_user_agent(probe.new_page().evaluate("navigator.userAgent"))
+                    user_agent = normal_user_agent(
+                        probe.new_page().evaluate("navigator.userAgent")
+                    )
                 finally:
                     probe.close()
-            request_headers = {k: v for k, v in request_headers.items() if k.lower() not in ("cookie", "user-agent")}
-            context = browser.new_context(ignore_https_errors=True, user_agent=user_agent,
-                                          extra_http_headers=request_headers)
+            request_headers = {
+                k: v
+                for k, v in request_headers.items()
+                if k.lower() not in ("cookie", "user-agent")
+            }
+            context = browser.new_context(
+                ignore_https_errors=True,
+                user_agent=user_agent,
+                extra_http_headers=request_headers,
+            )
             if cookie_jar:
                 context.add_cookies(seed_cookies([url]))
-            explicit = next((v for k, v in (headers or {}).items() if k.lower() == "cookie"), "")
+            explicit = next(
+                (v for k, v in (headers or {}).items() if k.lower() == "cookie"), ""
+            )
             if explicit:
-                context.add_cookies([{"name": k, "value": v, "url": url}
-                                     for k, v in source_state.cookie_to_map(explicit).items()])
+                context.add_cookies(
+                    [
+                        {"name": k, "value": v, "url": url}
+                        for k, v in source_state.cookie_to_map(explicit).items()
+                    ]
+                )
             page = context.new_page()
             page.set_default_timeout(budget * 1000)
             deadline = time.monotonic() + budget
@@ -441,12 +614,20 @@ def render_webview(url: str, *, html: str = "", js: str = "", headers: dict | No
             def navigate(route):
                 nonlocal initial
                 request = route.request
-                first = initial and request.is_navigation_request() and request.url == navigation_url
+                first = (
+                    initial
+                    and request.is_navigation_request()
+                    and request.url == navigation_url
+                )
                 if first:
                     initial = False
                 # Kotlin String.matches uses a full match, not regex search.
-                override = (not first and request.is_navigation_request() and navigation_pattern
-                            and navigation_pattern.fullmatch(request.url))
+                override = (
+                    not first
+                    and request.is_navigation_request()
+                    and navigation_pattern
+                    and navigation_pattern.fullmatch(request.url)
+                )
                 resource = resource_pattern and resource_pattern.fullmatch(request.url)
                 if override or resource:
                     if not captured:
@@ -462,7 +643,10 @@ def render_webview(url: str, *, html: str = "", js: str = "", headers: dict | No
             if sniffing or html or method.upper() != "GET":
                 page.route("**/*", navigate)
             try:
-                response = page.goto(navigation_url, wait_until="domcontentloaded" if sniffing else "load")
+                response = page.goto(
+                    navigation_url,
+                    wait_until="domcontentloaded" if sniffing else "load",
+                )
             except Exception:
                 if not captured:
                     raise
@@ -475,7 +659,9 @@ def render_webview(url: str, *, html: str = "", js: str = "", headers: dict | No
             while not captured and time.monotonic() < wait_until:
                 if time.monotonic() >= deadline:
                     raise BrowserError("WebView 规则执行超时", 504)
-                page.wait_for_timeout(min(50, max(1, (deadline - time.monotonic()) * 1000)))
+                page.wait_for_timeout(
+                    min(50, max(1, (deadline - time.monotonic()) * 1000))
+                )
             value = None
             if sniffing:
                 if js and not captured:
@@ -497,12 +683,22 @@ def render_webview(url: str, *, html: str = "", js: str = "", headers: dict | No
                 value = page.evaluate("document.documentElement.outerHTML")
             if cookie_jar:
                 save_cookies(context.cookies())
-            text = json.dumps(value, ensure_ascii=False, separators=(",", ":")) if isinstance(value, (dict, list, bool)) else ("" if value is None else str(value))
-            return StrResponse(url if sniffing else page.url, text, response.status if response else 200)
+            text = (
+                json.dumps(value, ensure_ascii=False, separators=(",", ":"))
+                if isinstance(value, (dict, list, bool))
+                else ("" if value is None else str(value))
+            )
+            return StrResponse(
+                url if sniffing else page.url,
+                text,
+                response.status if response else 200,
+            )
         except BrowserError:
             raise
         except Exception as exc:
-            raise BrowserError(f"WebView 渲染失败: {type(exc).__name__}: {exc}", 502) from exc
+            raise BrowserError(
+                f"WebView 渲染失败: {type(exc).__name__}: {exc}", 502
+            ) from exc
         finally:
             if context:
                 context.close()

@@ -57,6 +57,6 @@ function onError(evt: Event): void {
       decoding="async"
       @load="onLoad"
       @error="onError"
-    >
+    />
   </span>
 </template>

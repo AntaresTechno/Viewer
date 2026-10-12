@@ -17,13 +17,10 @@ export interface GroupStat {
 }
 
 /** 统计书源列表出现的所有分组，按数量降序、同名按拼音序。 */
-export function collectGroups(
-  items: { sourceGroup?: string | null }[],
-): GroupStat[] {
+export function collectGroups(items: { sourceGroup?: string | null }[]): GroupStat[] {
   const counts = new Map<string, number>();
   for (const s of items)
-    for (const g of splitGroups(s.sourceGroup))
-      counts.set(g, (counts.get(g) ?? 0) + 1);
+    for (const g of splitGroups(s.sourceGroup)) counts.set(g, (counts.get(g) ?? 0) + 1);
   return [...counts.entries()]
     .sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0], "zh"))
     .map(([name, count]) => ({ name, count }));

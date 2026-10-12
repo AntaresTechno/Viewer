@@ -12,15 +12,18 @@ const router = useRouter();
 const route = useRoute();
 
 const ACTIVE: MediaKind[] = ["comic", "audio", "video"];
-const kind = computed<MediaKind>(() => ACTIVE.includes(props.kind as MediaKind) ? props.kind as MediaKind : "video");
+const kind = computed<MediaKind>(() =>
+  ACTIVE.includes(props.kind as MediaKind) ? (props.kind as MediaKind) : "video",
+);
 const request = useRequestGate();
 
 const items = ref<MediaLibraryItem[]>([]);
 const loading = ref(true);
 const error = ref("");
 const sort = computed<"added" | "updated" | "viewed">(() =>
-  route.query.sort === "viewed" || route.query.sort === "updated" ? route.query.sort : "added");
-const order = computed<"desc" | "asc">(() => route.query.order === "asc" ? "asc" : "desc");
+  route.query.sort === "viewed" || route.query.sort === "updated" ? route.query.sort : "added",
+);
+const order = computed<"desc" | "asc">(() => (route.query.order === "asc" ? "asc" : "desc"));
 
 const SORTS: { key: "added" | "updated" | "viewed"; label: string }[] = [
   { key: "added", label: "加入时间" },
@@ -45,7 +48,11 @@ async function load() {
   error.value = "";
   items.value = [];
   try {
-    const result = await api.mediaLibrary({ kind: kind.value, sort: sort.value, order: order.value });
+    const result = await api.mediaLibrary({
+      kind: kind.value,
+      sort: sort.value,
+      order: order.value,
+    });
     if (isCurrent()) items.value = result;
   } catch (e) {
     if (isCurrent()) error.value = errMsg(e);
@@ -92,7 +99,9 @@ function tagSwitch(k: string) {
         <h2 class="page-title">{{ KIND_LABEL[kind] }}</h2>
         <p v-if="items.length" class="page-sub">{{ items.length }} 部 · 点击封面继续</p>
       </div>
-      <MiuixButton @click="$router.push({ path: '/explore', query: { tab: 'media', kind } })">去发现添加</MiuixButton>
+      <MiuixButton @click="$router.push({ path: '/explore', query: { tab: 'media', kind } })"
+        >去发现添加</MiuixButton
+      >
     </div>
 
     <div class="sort-row">
@@ -106,7 +115,8 @@ function tagSwitch(k: string) {
           class="chip small sort-chip"
           :class="{ selected: kind === k }"
           @click="tagSwitch(k)"
-        >{{ KIND_LABEL[k] }}</button>
+          >{{ KIND_LABEL[k] }}</button
+        >
       </div>
       <div class="sort-keys right">
         <button
@@ -117,7 +127,8 @@ function tagSwitch(k: string) {
           :class="{ selected: sort === s.key }"
           :aria-pressed="sort === s.key"
           @click="setSort(s.key)"
-        >{{ s.label }}</button>
+          >{{ s.label }}</button
+        >
         <button type="button" class="chip small sort-chip dir-chip" @click="toggleOrder">
           {{ order === "asc" ? "正序" : "倒序" }}
         </button>
@@ -125,11 +136,18 @@ function tagSwitch(k: string) {
     </div>
 
     <div v-if="loading" class="center"><MiuixProgressIndicator /></div>
-    <div v-else-if="error" class="center err" role="alert"><p>{{ error }}</p><MiuixButton @click="load">重试</MiuixButton></div>
+    <div v-else-if="error" class="center err" role="alert"
+      ><p>{{ error }}</p
+      ><MiuixButton @click="load">重试</MiuixButton></div
+    >
     <div v-else-if="!items.length" class="empty-state">
       <span class="es-title">这里还没有{{ KIND_LABEL[kind] }}</span>
       <span>去「发现 → 媒体」浏览并收藏 {{ KIND_LABEL[kind] }}。</span>
-      <span class="es-act"><MiuixButton @click="$router.push({ path: '/explore', query: { tab: 'media', kind } })">去发现</MiuixButton></span>
+      <span class="es-act"
+        ><MiuixButton @click="$router.push({ path: '/explore', query: { tab: 'media', kind } })"
+          >去发现</MiuixButton
+        ></span
+      >
     </div>
     <div v-else class="cover-grid">
       <MediaCoverCard
@@ -140,28 +158,68 @@ function tagSwitch(k: string) {
         @open="open(it)"
         @read="open(it)"
         @detail="detail(it)"
-        @remove="(delTarget = it)"
+        @remove="delTarget = it"
       />
     </div>
 
-    <MiuixDialog :model-value="!!delTarget" title="移出媒体库？"
-      @update:model-value="(v:boolean)=>{ if(!v && !removing) delTarget=null }">
-      <div class="dlg"><p class="dlg-text">将把<b>《{{ delTarget?.title }}》</b>从媒体库移出，阅览进度不再保留。</p></div>
+    <MiuixDialog
+      :model-value="!!delTarget"
+      title="移出媒体库？"
+      @update:model-value="
+        (v: boolean) => {
+          if (!v && !removing) delTarget = null;
+        }
+      "
+    >
+      <div class="dlg"
+        ><p class="dlg-text"
+          >将把<b>《{{ delTarget?.title }}》</b>从媒体库移出，阅览进度不再保留。</p
+        ></div
+      >
       <div class="dlg-actions">
         <MiuixButton :disabled="removing" @click="delTarget = null">取消</MiuixButton>
-        <MiuixButton class="del-btn" :disabled="removing" @click="doRemove">{{ removing ? '移出中…' : '移出' }}</MiuixButton>
+        <MiuixButton class="del-btn" :disabled="removing" @click="doRemove">{{
+          removing ? "移出中…" : "移出"
+        }}</MiuixButton>
       </div>
     </MiuixDialog>
-    <MiuixDialog :model-value="!!notice" title="提示" @update:model-value="(v:boolean)=>{ if(!v) notice='' }">
-      <div class="dlg"><p class="dlg-text">{{ notice }}</p></div>
-      <div class="dlg-actions"><MiuixButton type="primary" @click="notice=''">我知道了</MiuixButton></div>
+    <MiuixDialog
+      :model-value="!!notice"
+      title="提示"
+      @update:model-value="
+        (v: boolean) => {
+          if (!v) notice = '';
+        }
+      "
+    >
+      <div class="dlg"
+        ><p class="dlg-text">{{ notice }}</p></div
+      >
+      <div class="dlg-actions"
+        ><MiuixButton type="primary" @click="notice = ''">我知道了</MiuixButton></div
+      >
     </MiuixDialog>
   </div>
 </template>
 
 <style scoped>
-.sort-row { display:flex; flex-wrap:wrap; align-items:center; gap:8px; margin:-6px 0 16px; }
-.sort-keys { display:flex; flex-wrap:wrap; gap:8px; }
-.sort-keys.right { margin-left:auto; }
-.sort-chip { padding:5px 13px; font-size:12px; }
+.sort-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  margin: -6px 0 16px;
+}
+.sort-keys {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.sort-keys.right {
+  margin-left: auto;
+}
+.sort-chip {
+  padding: 5px 13px;
+  font-size: 12px;
+}
 </style>

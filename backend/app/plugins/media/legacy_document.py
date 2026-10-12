@@ -14,12 +14,13 @@ navigation). We inject a controlled bootstrap *before* the source markup that:
 The parent page only accepts messages whose ``event.source`` matches the
 iframe's ``contentWindow`` and whose payload matches ``is_inbound_message``.
 """
+
 from __future__ import annotations
 
 import json
 
 # 旧式状态安全上限（plan §7.2）
-MAX_LEGACY_STATE_BYTES = 16 * 1024   # 16 KiB
+MAX_LEGACY_STATE_BYTES = 16 * 1024  # 16 KiB
 MAX_LEGACY_KEYS = 64
 MAX_LEGACY_VALUE_CHARS = 2048
 
@@ -167,7 +168,11 @@ def is_inbound_message(data, event_source, iframe_window) -> bool:
         return False
     if not isinstance(data.get("__dsh__"), str):
         return False
-    if event_source is not None and iframe_window is not None and event_source is not iframe_window:
+    if (
+        event_source is not None
+        and iframe_window is not None
+        and event_source is not iframe_window
+    ):
         return False
     kind = data.get("__dsh__")
     if kind == "media":
@@ -192,7 +197,11 @@ def sanitize_legacy_state(state: dict) -> dict:
         elif isinstance(v, (int, float, bool)) or v is None:
             v = v
         else:
-            v = v if isinstance(v, list) and len(v) <= 16 else json.dumps(v, ensure_ascii=False)[:MAX_LEGACY_VALUE_CHARS]
+            v = (
+                v
+                if isinstance(v, list) and len(v) <= 16
+                else json.dumps(v, ensure_ascii=False)[:MAX_LEGACY_VALUE_CHARS]
+            )
         out[k] = v
         if len(out) >= MAX_LEGACY_KEYS:
             break

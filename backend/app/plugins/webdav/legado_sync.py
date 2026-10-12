@@ -17,6 +17,7 @@ legado 的 WebDAV 布局（其 WebDavDir 之下）：
 
 凭据复用 ``WebDavConfig`` 的 url/username/password，仅另存 ``legado_directory``。
 """
+
 from __future__ import annotations
 
 import io
@@ -72,8 +73,11 @@ async def _dav(cfg, method: str, url: str, **kw):
     from .plugin import _dec_pwd, dav_request
 
     return await dav_request(
-        method, url,
-        username=cfg.username, password=_dec_pwd(cfg.password_enc), **kw,
+        method,
+        url,
+        username=cfg.username,
+        password=_dec_pwd(cfg.password_enc),
+        **kw,
     )
 
 
@@ -114,8 +118,7 @@ async def list_progress(cfg) -> list[dict]:
     from .plugin import _parse_propfind
 
     url = _progress_url(cfg)
-    status, body, _h = await _dav(cfg, "PROPFIND", url,
-                                  headers={"Depth": "1"})
+    status, body, _h = await _dav(cfg, "PROPFIND", url, headers={"Depth": "1"})
     if status in (404, 405):
         return []
     if status != 207:
@@ -123,11 +126,14 @@ async def list_progress(cfg) -> list[dict]:
 
         raise _http_error(status, body, "列取 legado 进度")
     return [
-        {"name": it["name"], "modified_ms": _mod_to_ms(it["modified"]),
-         "size": it["size"]}
+        {
+            "name": it["name"],
+            "modified_ms": _mod_to_ms(it["modified"]),
+            "size": it["size"],
+        }
         for it in _parse_propfind(body)
         if not it["isDir"] and it["name"].lower().endswith(".json")
-    ][: _MAX_FILES]
+    ][:_MAX_FILES]
 
 
 async def _fetch_cloud(cfg) -> dict[str, dict]:
@@ -164,18 +170,27 @@ def _parse_cloud(data: dict) -> dict:
     return {
         "name": str(data.get("name") or ""),
         "author": str(data.get("author") or ""),
-        "idx": idx, "pos": pos, "tms": tms,
+        "idx": idx,
+        "pos": pos,
+        "tms": tms,
         "title": str(data.get("durChapterTitle") or ""),
     }
 
 
-def _build_payload(*, name: str, author: str, idx: int, pos: int,
-                   tms: int, title: str) -> str:
-    return json.dumps({
-        "name": name or "", "author": author or "",
-        "durChapterIndex": int(idx), "durChapterPos": int(pos),
-        "durChapterTime": int(tms), "durChapterTitle": title or "",
-    }, ensure_ascii=False)
+def _build_payload(
+    *, name: str, author: str, idx: int, pos: int, tms: int, title: str
+) -> str:
+    return json.dumps(
+        {
+            "name": name or "",
+            "author": author or "",
+            "durChapterIndex": int(idx),
+            "durChapterPos": int(pos),
+            "durChapterTime": int(tms),
+            "durChapterTitle": title or "",
+        },
+        ensure_ascii=False,
+    )
 
 
 # ------------------------------------------------------------- 本地数据装配
@@ -183,12 +198,16 @@ async def _load_shelf_with_progress(db, user_id: int):
     """书架 + 阅读进度 → (shelf, progress_by_url, by_name, by_url)。"""
     from ...models import ReadProgress, ShelfItem
 
-    shelf = (await db.execute(
-        select(ShelfItem).where(ShelfItem.user_id == user_id)
-    )).scalars().all()
-    prog = (await db.execute(
-        select(ReadProgress).where(ReadProgress.user_id == user_id)
-    )).scalars().all()
+    shelf = (
+        (await db.execute(select(ShelfItem).where(ShelfItem.user_id == user_id)))
+        .scalars()
+        .all()
+    )
+    prog = (
+        (await db.execute(select(ReadProgress).where(ReadProgress.user_id == user_id)))
+        .scalars()
+        .all()
+    )
     by_url = {p.book_url: p for p in prog}
     by_name: dict[str, list] = {}
     shelf_by_url: dict[str, object] = {}
@@ -201,29 +220,41 @@ async def _load_shelf_with_progress(db, user_id: int):
 async def _select_progress(db, user_id: int, book_url: str):
     from ...models import ReadProgress
 
-    return (await db.execute(
-        select(ReadProgress).where(
-            ReadProgress.user_id == user_id, ReadProgress.book_url == book_url)
-    )).scalars().first()
+    return (
+        (
+            await db.execute(
+                select(ReadProgress).where(
+                    ReadProgress.user_id == user_id, ReadProgress.book_url == book_url
+                )
+            )
+        )
+        .scalars()
+        .first()
+    )
 
 
-async def _record_match(db, item, *, idx: int, pos: int, tms: int,
-                        title: str, counts: dict) -> None:
+async def _record_match(
+    db, item, *, idx: int, pos: int, tms: int, title: str, counts: dict
+) -> None:
     """把云端进度合并进某本书；仅当云端较新时写入。"""
     from ...models import ReadProgress
 
     cur = await _select_progress(db, item.user_id, item.book_url)
     if cur is None:
-        db.add(ReadProgress(
-            user_id=item.user_id, book_url=item.book_url,
-            chapter_index=idx, chapter_title=title, offset=pos,
-            updated_at=_ms_to_dt(tms or _now_ms()),
-        ))
+        db.add(
+            ReadProgress(
+                user_id=item.user_id,
+                book_url=item.book_url,
+                chapter_index=idx,
+                chapter_title=title,
+                offset=pos,
+                updated_at=_ms_to_dt(tms or _now_ms()),
+            )
+        )
         counts["progressUpdated"] += 1
         return
     cur_ms = _naive_ms(cur.updated_at)
-    if tms > cur_ms or (tms == cur_ms and (idx, pos) > (cur.chapter_index,
-                                                        cur.offset)):
+    if tms > cur_ms or (tms == cur_ms and (idx, pos) > (cur.chapter_index, cur.offset)):
         cur.chapter_index = idx
         cur.chapter_title = title
         cur.offset = pos
@@ -231,21 +262,29 @@ async def _record_match(db, item, *, idx: int, pos: int, tms: int,
         counts["progressUpdated"] += 1
 
 
-async def _apply_cloud(db, user_id: int, by_name: dict, cloud: dict,
-                       counts: dict) -> None:
+async def _apply_cloud(
+    db, user_id: int, by_name: dict, cloud: dict, counts: dict
+) -> None:
     """按 书名+作者 把云端进度并入书架中匹配的书籍；无匹配则投递后台自动入库。"""
     name = cloud["name"]
     pool = by_name.get(_norm(name))
     if pool:
         if cloud["author"]:
-            candidates = [s for s in pool
-                          if _norm(s.author) == _norm(cloud["author"])] or pool
+            candidates = [
+                s for s in pool if _norm(s.author) == _norm(cloud["author"])
+            ] or pool
         else:
             candidates = pool
         for s in candidates:
-            await _record_match(db, s, idx=cloud["idx"], pos=cloud["pos"],
-                                tms=cloud["tms"], title=cloud["title"],
-                                counts=counts)
+            await _record_match(
+                db,
+                s,
+                idx=cloud["idx"],
+                pos=cloud["pos"],
+                tms=cloud["tms"],
+                title=cloud["title"],
+                counts=counts,
+            )
         return
     # 书架没有这本书：后台按书名搜索书源入库（与内建 /dav 一致）
     if cloud["name"]:
@@ -253,8 +292,12 @@ async def _apply_cloud(db, user_id: int, by_name: dict, cloud: dict,
             from .sync_ingest import spawn_ingest
 
             spawn_ingest(
-                user_id, name=cloud["name"], author=cloud["author"],
-                idx=cloud["idx"], pos=cloud["pos"], tms=cloud["tms"],
+                user_id,
+                name=cloud["name"],
+                author=cloud["author"],
+                idx=cloud["idx"],
+                pos=cloud["pos"],
+                tms=cloud["tms"],
                 title=cloud["title"],
             )
             counts["pendingMatch"] += 1
@@ -272,15 +315,13 @@ async def sync_progress(user_id: int, cfg, direction: str = "both") -> dict:
     if not (cfg.legado_directory or "").strip():
         raise HTTPException(400, "未填写 legado 同步目录")
 
-    counts = {"pulled": 0, "pushed": 0, "progressUpdated": 0,
-              "pendingMatch": 0}
+    counts = {"pulled": 0, "pushed": 0, "progressUpdated": 0, "pendingMatch": 0}
     factory = get_session_factory()
     cloud = await _fetch_cloud(cfg)
 
     if direction in ("both", "pull"):
         async with factory() as db:
-            _shelf, _by_url, by_name, _ = await _load_shelf_with_progress(
-                db, user_id)
+            _shelf, _by_url, by_name, _ = await _load_shelf_with_progress(db, user_id)
             for fname, data in cloud.items():
                 c = _parse_cloud(data)
                 if not c["name"]:
@@ -294,8 +335,9 @@ async def sync_progress(user_id: int, cfg, direction: str = "both") -> dict:
 
     if direction in ("both", "push"):
         cloud_by_file = {
-            _canonical(name=_parse_cloud(d)["name"],
-                       author=_parse_cloud(d)["author"]): _parse_cloud(d)
+            _canonical(
+                name=_parse_cloud(d)["name"], author=_parse_cloud(d)["author"]
+            ): _parse_cloud(d)
             for d in cloud.values()
         }
         await _ensure_dir(cfg, _progress_url(cfg))
@@ -312,15 +354,24 @@ async def sync_progress(user_id: int, cfg, direction: str = "both") -> dict:
                 if cc is not None and cc["tms"] >= local_ms:
                     continue  # 云端不更旧，避免覆盖更新的 legado 进度/乒乓
                 payload = _build_payload(
-                    name=s.name, author=s.author,
-                    idx=int(p.chapter_index or 0), pos=int(p.offset or 0),
-                    tms=local_ms, title=p.chapter_title or "")
+                    name=s.name,
+                    author=s.author,
+                    idx=int(p.chapter_index or 0),
+                    pos=int(p.offset or 0),
+                    tms=local_ms,
+                    title=p.chapter_title or "",
+                )
                 url = _progress_url(cfg) + "/" + fname
                 status, body, _h = await _dav(
-                    cfg, "PUT", url, data=payload.encode("utf-8"),
-                    headers={"Content-Type": "application/json; charset=utf-8"})
+                    cfg,
+                    "PUT",
+                    url,
+                    data=payload.encode("utf-8"),
+                    headers={"Content-Type": "application/json; charset=utf-8"},
+                )
                 if status not in (200, 201, 204):
                     from .plugin import _http_error
+
                     raise _http_error(status, body, "上传进度")
                 pushed += 1
             counts["pushed"] = pushed
@@ -345,8 +396,7 @@ async def import_shelf(user_id: int, cfg) -> dict:
         raise HTTPException(400, "尚未配置本插件的 WebDAV 服务器")
 
     base = _base_url(cfg)
-    status, body, _h = await _dav(cfg, "PROPFIND", base,
-                                  headers={"Depth": "1"})
+    status, body, _h = await _dav(cfg, "PROPFIND", base, headers={"Depth": "1"})
     if status != 207:
         from .plugin import _http_error
 
@@ -354,13 +404,14 @@ async def import_shelf(user_id: int, cfg) -> dict:
     from .plugin import _parse_propfind
 
     zips = [
-        it for it in _parse_propfind(body)
-        if not it["isDir"] and it["name"].lower().startswith("backup")
+        it
+        for it in _parse_propfind(body)
+        if not it["isDir"]
+        and it["name"].lower().startswith("backup")
         and it["name"].lower().endswith(".zip")
     ]
     if not zips:
-        return {"addedShelf": 0, "updatedShelf": 0, "progressUpdated": 0,
-                "backup": ""}
+        return {"addedShelf": 0, "updatedShelf": 0, "progressUpdated": 0, "backup": ""}
     zips.sort(key=lambda it: _mod_to_ms(it["modified"]), reverse=True)
     latest = zips[0]
 
@@ -381,12 +432,15 @@ async def import_shelf(user_id: int, cfg) -> dict:
     if not isinstance(books, list):
         books = []
 
-    counts = {"addedShelf": 0, "updatedShelf": 0, "progressUpdated": 0,
-              "backup": latest["name"]}
+    counts = {
+        "addedShelf": 0,
+        "updatedShelf": 0,
+        "progressUpdated": 0,
+        "backup": latest["name"],
+    }
     factory = get_session_factory()
     async with factory() as db:
-        _shelf, prog_by_url, by_name, _ = await _load_shelf_with_progress(
-            db, user_id)
+        _shelf, prog_by_url, by_name, _ = await _load_shelf_with_progress(db, user_id)
         for bk in books:
             if not isinstance(bk, dict):
                 continue
@@ -401,8 +455,9 @@ async def import_shelf(user_id: int, cfg) -> dict:
 
             pool = by_name.get(_norm(name)) or []
             if author:
-                item = next((s for s in pool if _norm(s.author) == _norm(author)),
-                            None) or (pool[0] if pool else None)
+                item = next(
+                    (s for s in pool if _norm(s.author) == _norm(author)), None
+                ) or (pool[0] if pool else None)
             else:
                 item = pool[0] if pool else None
 
@@ -410,8 +465,9 @@ async def import_shelf(user_id: int, cfg) -> dict:
                 counts["updatedShelf"] += 1
                 cur = prog_by_url.get(item.book_url)
                 if cur is None or _naive_ms(cur.updated_at) < tms:
-                    await _record_match(db, item, idx=idx, pos=pos, tms=tms,
-                                        title=title, counts=counts)
+                    await _record_match(
+                        db, item, idx=idx, pos=pos, tms=tms, title=title, counts=counts
+                    )
                 continue
 
             # 新的书：直接用 legado 元数据建立
@@ -419,9 +475,11 @@ async def import_shelf(user_id: int, cfg) -> dict:
             if not book_url:
                 continue
             item = ShelfItem(
-                user_id=user_id, book_url=book_url,
+                user_id=user_id,
+                book_url=book_url,
                 toc_url=str(bk.get("tocUrl") or ""),
-                name=name, author=author,
+                name=name,
+                author=author,
                 cover_url=str(bk.get("coverUrl") or ""),
                 intro=str(bk.get("intro") or ""),
                 last_chapter=title,
@@ -431,11 +489,16 @@ async def import_shelf(user_id: int, cfg) -> dict:
             await db.flush()
             by_name.setdefault(_norm(name), []).append(item)
             counts["addedShelf"] += 1
-            db.add(ReadProgress(
-                user_id=user_id, book_url=book_url,
-                chapter_index=idx, chapter_title=title, offset=pos,
-                updated_at=_ms_to_dt(tms),
-            ))
+            db.add(
+                ReadProgress(
+                    user_id=user_id,
+                    book_url=book_url,
+                    chapter_index=idx,
+                    chapter_title=title,
+                    offset=pos,
+                    updated_at=_ms_to_dt(tms),
+                )
+            )
             counts["progressUpdated"] += 1
         await db.commit()
         return counts

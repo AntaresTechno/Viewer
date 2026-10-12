@@ -3,6 +3,7 @@
 All steps of a case run inside ONE asyncio loop: aiosqlite + StaticPool bind
 the pooled connection to the creating loop and must not cross loops.
 """
+
 from __future__ import annotations
 
 import asyncio
@@ -36,8 +37,11 @@ class FakeEngine:
             raise RuntimeError("toc page blocked")
         assert toc_url == "http://s.example/toc"
         return [
-            {"title": f"第{i}章", "url": f"http://s.example/c{i}",
-             "baseUrl": "http://s.example/toc"}
+            {
+                "title": f"第{i}章",
+                "url": f"http://s.example/c{i}",
+                "baseUrl": "http://s.example/toc",
+            }
             for i in range(3)
         ]
 
@@ -63,21 +67,34 @@ def db_env(monkeypatch):
 
     async def seed() -> int:
         async with factory() as s:
-            s.add(BookSourceRow(
-                source_url="http://s.example", source_name="测",
-                source_group="",
-                raw_json=json.dumps({"bookSourceUrl": "http://s.example"}),
-                enabled=True, engine="legado",
-            ))
+            s.add(
+                BookSourceRow(
+                    source_url="http://s.example",
+                    source_name="测",
+                    source_group="",
+                    raw_json=json.dumps({"bookSourceUrl": "http://s.example"}),
+                    enabled=True,
+                    engine="legado",
+                )
+            )
             shelf = ShelfItem(
-                user_id=1, book_url="http://s.example/b1", name="测试书",
-                author="作者", cover_url="", source_url="http://s.example",
+                user_id=1,
+                book_url="http://s.example/b1",
+                name="测试书",
+                author="作者",
+                cover_url="",
+                source_url="http://s.example",
             )
             s.add(shelf)
-            s.add(BookRef(
-                source_url="http://s.example", book_url="http://s.example/b1",
-                name="测试书", author="作者", cover_url="",
-            ))
+            s.add(
+                BookRef(
+                    source_url="http://s.example",
+                    book_url="http://s.example/b1",
+                    name="测试书",
+                    author="作者",
+                    cover_url="",
+                )
+            )
             await s.commit()
             return shelf.id
 
@@ -96,20 +113,29 @@ def test_process_job_success(db_env, monkeypatch):
         shelf_id = await db_env["seed"]()
 
         async with factory() as s:
-            job = await tq.TocQueue.create_job(s, "http://s.example",
-                                               "http://s.example/b1")
+            job = await tq.TocQueue.create_job(
+                s, "http://s.example", "http://s.example/b1"
+            )
             assert job is not None
             jid = job.id
         await tq.process_job(jid)
         async with factory() as s:
             j = await s.get(TocJob, jid)
-            rows = (await s.execute(
-                select(BookChapter).order_by(BookChapter.idx)
-            )).scalars().all()
+            rows = (
+                (await s.execute(select(BookChapter).order_by(BookChapter.idx)))
+                .scalars()
+                .all()
+            )
             shelf = await s.get(ShelfItem, shelf_id)
-            ref = (await s.execute(
-                select(BookRef).where(BookRef.book_url == "http://s.example/b1")
-            )).scalars().first()
+            ref = (
+                (
+                    await s.execute(
+                        select(BookRef).where(BookRef.book_url == "http://s.example/b1")
+                    )
+                )
+                .scalars()
+                .first()
+            )
             return j, rows, shelf, ref
 
     j, rows, shelf, ref = asyncio.run(scenario())
@@ -136,8 +162,9 @@ def test_process_job_error_recorded(db_env, monkeypatch):
         await db_env["seed"]()
 
         async with factory() as s:
-            job = await tq.TocQueue.create_job(s, "http://s.example",
-                                               "http://s.example/b1")
+            job = await tq.TocQueue.create_job(
+                s, "http://s.example", "http://s.example/b1"
+            )
             jid = job.id
         await tq.process_job(jid)
         async with factory() as s:

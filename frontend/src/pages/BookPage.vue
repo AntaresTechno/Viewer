@@ -1,15 +1,8 @@
 <script setup lang="ts">
 import { computed, onBeforeUnmount, onMounted, ref } from "vue";
 import { useRoute, useRouter } from "vue-router";
-import {
-  MiuixButton,
-  MiuixCard,
-  MiuixText,
-} from "miuix-vue";
-import {
-  api,
-  errMsg,
-} from "@/api/client";
+import { MiuixButton, MiuixCard, MiuixText } from "miuix-vue";
+import { api, errMsg } from "@/api/client";
 import type { Chapter, ShelfEntry, SourceInfo } from "@/api/client";
 import BookDetailHero from "@/components/BookDetailHero.vue";
 import { openReader } from "@/utils/reader";
@@ -33,7 +26,7 @@ const qCover = (route.query.cover as string) ?? "";
 const loadingInfo = ref(true);
 const loadingToc = ref(false);
 const loadError = ref("");
-const info = ref<(BookResultShaped) | null>(null);
+const info = ref<BookResultShaped | null>(null);
 interface BookResultShaped {
   name: string;
   author?: string;
@@ -86,9 +79,7 @@ async function loadProgress() {
     /* 无进度 */
   }
 }
-const activeProgress = computed(
-  () => inShelf.value?.progress ?? progressInfo.value ?? null,
-);
+const activeProgress = computed(() => inShelf.value?.progress ?? progressInfo.value ?? null);
 
 function stringify(v: unknown): string {
   try {
@@ -107,7 +98,13 @@ async function loadInfo() {
   try {
     void loadSourceInfo();
     const known = info.value;
-    const r = await api.bookInfo(origin, bookUrl, known?.name || qName, known?.author || qAuthor, known?.coverUrl || qCover);
+    const r = await api.bookInfo(
+      origin,
+      bookUrl,
+      known?.name || qName,
+      known?.author || qAuthor,
+      known?.coverUrl || qCover,
+    );
     if (disposed) return;
     // 后端已做合并：规则取不到的字段保留搜索阶段已知值
     info.value = {
@@ -192,8 +189,7 @@ async function loadShelf() {
   try {
     const shelf = await api.shelf();
     if (disposed) return;
-    inShelf.value =
-      shelf.items.find((x) => x.bookUrl === bookUrl) ?? null;
+    inShelf.value = shelf.items.find((x) => x.bookUrl === bookUrl) ?? null;
   } catch {
     /* shelf permission may be missing */
   }
@@ -206,7 +202,8 @@ onBeforeUnmount(() => {
 
 function refreshToc() {
   if (!inShelf.value) return;
-  api.shelfRefreshToc(inShelf.value.id)
+  api
+    .shelfRefreshToc(inShelf.value.id)
     .then(() => startPolling())
     .catch((e) => void showAlert(errMsg(e)));
 }
@@ -241,7 +238,10 @@ function stopPolling() {
 async function loadToc(force = false, fetchSource = true) {
   if (!info.value || loadingToc.value) return;
   if (chapters.value.length && !force) return;
-  if (fetchSource && !liveInfoReady) { await loadInfo(); return; }
+  if (fetchSource && !liveInfoReady) {
+    await loadInfo();
+    return;
+  }
   loadingToc.value = true;
   tocError.value = "";
   try {
@@ -277,9 +277,7 @@ function latestChapterNo(title?: string): number | null {
 
 function tocLagsSource(): boolean {
   const latest = latestChapterNo(info.value?.lastChapter);
-  return latest != null
-    && chapters.value.length > 0
-    && chapters.value.length < latest;
+  return latest != null && chapters.value.length > 0 && chapters.value.length < latest;
 }
 
 async function autoRefreshToc() {
@@ -344,9 +342,7 @@ function readFrom(index: number | null) {
 }
 
 const resumeIndex = computed(() => activeProgress.value?.chapterIndex ?? -1);
-const hasProgress = computed(
-  () => activeProgress.value != null && resumeIndex.value >= 0,
-);
+const hasProgress = computed(() => activeProgress.value != null && resumeIndex.value >= 0);
 
 /* ------------------------------------------------------------ shelf ops */
 async function addToShelf() {
@@ -363,8 +359,7 @@ async function addToShelf() {
       sourceUrl: origin,
     });
     const shelf = await api.shelf();
-    inShelf.value =
-      shelf.items.find((x) => x.bookUrl === bookUrl) ?? null;
+    inShelf.value = shelf.items.find((x) => x.bookUrl === bookUrl) ?? null;
   } catch (e) {
     await showAlert(errMsg(e));
   }
@@ -406,9 +401,16 @@ async function downloadToLibrary() {
 <template>
   <div>
     <button class="back" @click="router.back()">
-      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"
-           stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-        <path d="m14.5 5.5-6.5 6.5 6.5 6.5"/>
+      <svg
+        viewBox="0 0 24 24"
+        fill="none"
+        stroke="currentColor"
+        stroke-width="2"
+        stroke-linecap="round"
+        stroke-linejoin="round"
+        aria-hidden="true"
+      >
+        <path d="m14.5 5.5-6.5 6.5 6.5 6.5" />
       </svg>
       返回
     </button>
@@ -485,7 +487,9 @@ async function downloadToLibrary() {
       <MiuixCard class="panel" :show-indication="false">
         <div v-if="tocError" role="alert">
           <SourceFailures :errors="[{ originName: '目录加载', message: tocError }]" />
-          <MiuixButton :disabled="loadingToc || loadingInfo" @click="loadToc(true)">重试目录</MiuixButton>
+          <MiuixButton :disabled="loadingToc || loadingInfo" @click="loadToc(true)"
+            >重试目录</MiuixButton
+          >
         </div>
         <div class="toc-bar">
           <span class="toc-meta">
@@ -495,8 +499,9 @@ async function downloadToLibrary() {
               ·
               <span v-if="tocStatus.status === 'queued'" class="st-wait">排队抓取中…</span>
               <span v-else-if="tocStatus.status === 'running'" class="st-wait">抓取中…</span>
-              <span v-else-if="tocStatus.status === 'error'" class="st-err"
-                    :title="tocStatus.error">抓取失败</span>
+              <span v-else-if="tocStatus.status === 'error'" class="st-err" :title="tocStatus.error"
+                >抓取失败</span
+              >
             </template>
           </span>
           <MiuixButton
@@ -504,7 +509,8 @@ async function downloadToLibrary() {
             size="small"
             :disabled="tocStatus?.status === 'queued' || tocStatus?.status === 'running'"
             @click="refreshToc"
-          >刷新目录</MiuixButton>
+            >刷新目录</MiuixButton
+          >
         </div>
         <div v-if="loadingToc" class="skel-rows" aria-hidden="true">
           <div class="skel-row"></div>
@@ -523,13 +529,14 @@ async function downloadToLibrary() {
             </li>
           </template>
         </ol>
-        <div v-if="!loadingToc && !loadingInfo && !tocError && !chapters.length" class="center empty">
+        <div
+          v-if="!loadingToc && !loadingInfo && !tocError && !chapters.length"
+          class="center empty"
+        >
           <template v-if="tocStatus?.status === 'queued' || tocStatus?.status === 'running'">
             目录正在后台抓取，稍等片刻会自动出现…
           </template>
-          <template v-else>
-            没有解析到章节（目录页可能需要登录或规则不匹配）。
-          </template>
+          <template v-else> 没有解析到章节（目录页可能需要登录或规则不匹配）。 </template>
         </div>
       </MiuixCard>
 
@@ -698,7 +705,9 @@ async function downloadToLibrary() {
   }
 }
 @keyframes skel-sweep {
-  to { transform: translateX(100%); }
+  to {
+    transform: translateX(100%);
+  }
 }
 @media (prefers-reduced-motion: reduce) {
   .skel-hero::after,

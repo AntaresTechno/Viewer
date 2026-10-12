@@ -5,6 +5,7 @@ them in the DB or embedding long-lived JWTs into resource URLs. ``/resource/``
 endpoint validates the ticket (no Authorization header needed for <video>/<img>),
 then re-checks user & item ownership.
 """
+
 from __future__ import annotations
 
 import base64
@@ -23,9 +24,15 @@ def _sign(message: str) -> str:
     ).hexdigest()
 
 
-def make_ticket(*, user_id: int, library_item_id: int, unit_key: str,
-                resource_index: int, ttl_seconds: int = 300,
-                resource_url: str = "") -> str:
+def make_ticket(
+    *,
+    user_id: int,
+    library_item_id: int,
+    unit_key: str,
+    resource_index: int,
+    ttl_seconds: int = 300,
+    resource_url: str = "",
+) -> str:
     payload = {
         "v": 1,
         "u": user_id,

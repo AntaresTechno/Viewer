@@ -1,4 +1,5 @@
 """Media plugin — media library for 漫画/音频/视频 backed by Legado sources."""
+
 from __future__ import annotations
 
 import json
@@ -31,7 +32,9 @@ PLUGIN = {
 
 
 class ImportBody(BaseModel):
-    data: str | None = Field(default=None, description="Legado RssSource / BookSource JSON")
+    data: str | None = Field(
+        default=None, description="Legado RssSource / BookSource JSON"
+    )
     url: str | None = None
     mediaKind: str | None = None
 
@@ -115,7 +118,9 @@ def create_router(ctx: "PluginContext") -> APIRouter:
         if body.url:
             response = await fetch(body.url)
             if response.error or not response.ok:
-                raise HTTPException(400, f"拉取失败: {response.error or response.status}")
+                raise HTTPException(
+                    400, f"拉取失败: {response.error or response.status}"
+                )
             text = response.body
         if not text or not text.strip():
             raise HTTPException(400, "内容为空")
@@ -136,8 +141,9 @@ def create_router(ctx: "PluginContext") -> APIRouter:
         from sqlalchemy import delete
 
         # 级联清理分享的单位与条目（media_units 由 DB FK 级联处理）
-        await db.execute(delete(MediaLibraryItem).where(
-            MediaLibraryItem.source_id.in_(body.ids)))
+        await db.execute(
+            delete(MediaLibraryItem).where(MediaLibraryItem.source_id.in_(body.ids))
+        )
         await db.execute(delete(MediaSourceRow).where(MediaSourceRow.id.in_(body.ids)))
         await db.commit()
         return {"deleted": len(body.ids)}
@@ -164,10 +170,14 @@ def create_router(ctx: "PluginContext") -> APIRouter:
         from sqlalchemy import select
 
         rows = (
-            await db.execute(
-                select(MediaSourceRow).where(MediaSourceRow.id.in_(body.ids))
+            (
+                await db.execute(
+                    select(MediaSourceRow).where(MediaSourceRow.id.in_(body.ids))
+                )
             )
-        ).scalars().all()
+            .scalars()
+            .all()
+        )
         for row in rows:
             row.enabled = body.enabled
         await db.commit()
@@ -197,7 +207,9 @@ def create_router(ctx: "PluginContext") -> APIRouter:
     ):
         from sqlalchemy import select
 
-        stmt = select(MediaSourceRow).order_by(MediaSourceRow.custom_order, MediaSourceRow.id)
+        stmt = select(MediaSourceRow).order_by(
+            MediaSourceRow.custom_order, MediaSourceRow.id
+        )
         if ids:
             stmt = stmt.where(MediaSourceRow.id.in_(ids))
         rows = (await db.execute(stmt)).scalars().all()
@@ -280,7 +292,9 @@ def create_router(ctx: "PluginContext") -> APIRouter:
         db=Depends(get_db),
     ):
         user, _ = current
-        row, existed = await svc.add_to_library(db, user.id, body.sourceId, body.item, body.mediaKind)
+        row, existed = await svc.add_to_library(
+            db, user.id, body.sourceId, body.item, body.mediaKind
+        )
         await db.commit()
         await db.refresh(row)
         return {"id": row.id, "existed": existed}
@@ -325,10 +339,18 @@ def create_router(ctx: "PluginContext") -> APIRouter:
     ):
         user, _ = current
         units = await svc.load_library_units(db, user.id, library_id)
-        return {"items": [{
-            "unitKey": u.unit_key, "index": u.unit_index, "title": u.title,
-            "durationMs": u.duration_ms, "locked": u.locked,
-        } for u in units]}
+        return {
+            "items": [
+                {
+                    "unitKey": u.unit_key,
+                    "index": u.unit_index,
+                    "title": u.title,
+                    "durationMs": u.duration_ms,
+                    "locked": u.locked,
+                }
+                for u in units
+            ]
+        }
 
     # ========================================================= 解析 / 进度 / legacy
     @router.post("/library/{library_id}/units/{unit_key}/resolve")
@@ -341,7 +363,9 @@ def create_router(ctx: "PluginContext") -> APIRouter:
         user, _ = current
         row = await svc.library_item(db, user.id, library_id)
         try:
-            resolved, row, source = await svc.resolve_unit(db, user.id, library_id, unit_key, refresh=True)
+            resolved, row, source = await svc.resolve_unit(
+                db, user.id, library_id, unit_key, refresh=True
+            )
         except HTTPException as exc:
             if exc.status_code == 409:
                 # 无结构化内容 → 前台应调 legacy-document
@@ -355,19 +379,31 @@ def create_router(ctx: "PluginContext") -> APIRouter:
 
         out = {"mode": "native", "kind": resolved.kind}
         if resolved.kind == "comic":
-            out["images"] = [{
-                **img, "url": ticket_for(img.get("url") or "", index),
-            } for index, img in enumerate(resolved.images)]
+            out["images"] = [
+                {
+                    **img,
+                    "url": ticket_for(img.get("url") or "", index),
+                }
+                for index, img in enumerate(resolved.images)
+            ]
             out["readingDirection"] = resolved.reading_direction
             out["nextUnitKey"] = resolved.next_unit_key
             out["warning"] = resolved.warning
             return out
-        out["streams"] = [{
-            **s, "url": ticket_for(s.get("url") or "", index),
-        } for index, s in enumerate(resolved.streams)]
-        out["subtitles"] = [{
-            **s, "url": ticket_for(s.get("url") or ""),
-        } for s in resolved.subtitles]
+        out["streams"] = [
+            {
+                **s,
+                "url": ticket_for(s.get("url") or "", index),
+            }
+            for index, s in enumerate(resolved.streams)
+        ]
+        out["subtitles"] = [
+            {
+                **s,
+                "url": ticket_for(s.get("url") or ""),
+            }
+            for s in resolved.subtitles
+        ]
         out["posterUrl"] = ticket_for(resolved.poster_url)
         out["lyrics"] = resolved.lyrics
         out["warning"] = resolved.warning
@@ -394,7 +430,9 @@ def create_router(ctx: "PluginContext") -> APIRouter:
         db=Depends(get_db),
     ):
         user, _ = current
-        p = await svc.upsert_progress(db, user.id, library_id, body.model_dump(exclude_none=True))
+        p = await svc.upsert_progress(
+            db, user.id, library_id, body.model_dump(exclude_none=True)
+        )
         row = await db.get(MediaLibraryItem, library_id)
         return {"progress": svc._progress_json(p, row.media_kind if row else "video")}
 
@@ -472,12 +510,16 @@ def create_router(ctx: "PluginContext") -> APIRouter:
             range_header = None
         try:
             resp, client = await proxy.open_upstream(
-                url=url, headers=st.get("headers"), range_header=range_header,
+                url=url,
+                headers=st.get("headers"),
+                range_header=range_header,
             )
         except proxy.UnsafeMediaTarget as exc:
             raise HTTPException(400, f"不允许的媒体地址: {exc}") from None
         except httpx.ConnectError:
-            raise HTTPException(502, "图片或媒体 CDN 无法连接，请检查当前代理线路或更换来源") from None
+            raise HTTPException(
+                502, "图片或媒体 CDN 无法连接，请检查当前代理线路或更换来源"
+            ) from None
         except httpx.TimeoutException:
             raise HTTPException(504, "图片或媒体服务器响应超时，请稍后重试") from None
         except httpx.HTTPError:
@@ -492,22 +534,38 @@ def create_router(ctx: "PluginContext") -> APIRouter:
             raise HTTPException(502, "上游拒绝访问（可能需要重新解析）")
 
         upstream_url = resp.extensions.get("media_upstream_url", url)
-        if resolved.kind != "comic" and status == 200 and is_playlist(upstream_url, content_type or ""):
+        if (
+            resolved.kind != "comic"
+            and status == 200
+            and is_playlist(upstream_url, content_type or "")
+        ):
+
             def child_ticket(child_url):
                 return "/api/media/resource/" + make_ticket(
-                    user_id=row.user_id, library_item_id=row.id, unit_key=unit_key,
-                    resource_index=idx, resource_url=child_url,
-                    ttl_seconds=max(1, int(payload["exp"] - time.time())))
+                    user_id=row.user_id,
+                    library_item_id=row.id,
+                    unit_key=unit_key,
+                    resource_index=idx,
+                    resource_url=child_url,
+                    ttl_seconds=max(1, int(payload["exp"] - time.time())),
+                )
+
             try:
-                manifest = rewrite_playlist(await read_playlist(resp), upstream_url, child_ticket)
+                manifest = rewrite_playlist(
+                    await read_playlist(resp), upstream_url, child_ticket
+                )
             except (ValueError, UnicodeError, httpx.HTTPError):
                 raise HTTPException(502, "无法读取 HLS 播放列表，请重新解析") from None
             finally:
                 await resp.aclose()
                 await client.aclose()
             from fastapi.responses import Response
-            return Response(manifest, media_type="application/vnd.apple.mpegurl",
-                            headers={"Cache-Control": "private, no-store"})
+
+            return Response(
+                manifest,
+                media_type="application/vnd.apple.mpegurl",
+                headers={"Cache-Control": "private, no-store"},
+            )
 
         async def gen():
             try:
@@ -517,7 +575,8 @@ def create_router(ctx: "PluginContext") -> APIRouter:
                 await resp.aclose()
                 await client.aclose()
 
-        return StreamingResponse(gen(), status_code=status, headers=resp_headers,
-                                 media_type=content_type)
+        return StreamingResponse(
+            gen(), status_code=status, headers=resp_headers, media_type=content_type
+        )
 
     return router

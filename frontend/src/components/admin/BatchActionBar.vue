@@ -1,15 +1,18 @@
 <script setup lang="ts">
 import { MiuixButton } from "miuix-vue";
 
-withDefaults(defineProps<{
-  selectedCount: number;
-  totalCount: number;
-  allSelected: boolean;
-  busy?: boolean;
-  showEnable?: boolean;
-  showDisable?: boolean;
-  showDelete?: boolean;
-}>(), { busy: false, showEnable: true, showDisable: true, showDelete: true });
+withDefaults(
+  defineProps<{
+    selectedCount: number;
+    totalCount: number;
+    allSelected: boolean;
+    busy?: boolean;
+    showEnable?: boolean;
+    showDisable?: boolean;
+    showDelete?: boolean;
+  }>(),
+  { busy: false, showEnable: true, showDisable: true, showDelete: true },
+);
 
 defineEmits<{
   toggleAll: [];
@@ -29,28 +32,29 @@ defineEmits<{
       <MiuixButton :disabled="busy || totalCount === 0" @click="$emit('toggleAll')">
         {{ allSelected ? "取消全选" : "全选当前" }}
       </MiuixButton>
-      <MiuixButton
-        v-if="selectedCount"
-        :disabled="busy"
-        @click="$emit('clear')"
-      >清除选择</MiuixButton>
+      <MiuixButton v-if="selectedCount" :disabled="busy" @click="$emit('clear')"
+        >清除选择</MiuixButton
+      >
       <span v-if="selectedCount" class="divider" aria-hidden="true"></span>
       <MiuixButton
         v-if="selectedCount && showEnable !== false"
         :disabled="busy"
         @click="$emit('enable')"
-      >批量启用</MiuixButton>
+        >批量启用</MiuixButton
+      >
       <MiuixButton
         v-if="selectedCount && showDisable !== false"
         :disabled="busy"
         @click="$emit('disable')"
-      >批量停用</MiuixButton>
+        >批量停用</MiuixButton
+      >
       <MiuixButton
         v-if="selectedCount && showDelete !== false"
         class="danger"
         :disabled="busy"
         @click="$emit('delete')"
-      >批量删除</MiuixButton>
+        >批量删除</MiuixButton
+      >
     </div>
   </div>
 </template>

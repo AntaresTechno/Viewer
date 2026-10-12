@@ -7,6 +7,7 @@ Proxies upstream video/audio/images for entries already authorized by a ticket.
 - It is a responsible memory-steam proxy for the plugin by hooking an
   ``httpx`` ASGI stream into a ``StreamingResponse`` (no full-buffer vids).
 """
+
 from __future__ import annotations
 
 import asyncio
@@ -32,16 +33,30 @@ _dns_pending: dict[tuple[int, str], asyncio.Task] = {}
 class UnsafeMediaTarget(ValueError):
     """Initial or redirected upstream target failed the address policy."""
 
+
 # 逐跳或用不到的上游请求头：不允许源配置覆盖
 _BLOCKED_HEADERS = {
-    "host", "connection", "content-length", "content-type", "accept-encoding",
-    "transfer-encoding", "authorization", "cookie",
+    "host",
+    "connection",
+    "content-length",
+    "content-type",
+    "accept-encoding",
+    "transfer-encoding",
+    "authorization",
+    "cookie",
 }
 
 # 默认只透传这些上游响应头
 _PASS_RESPONSE_HEADERS = {
-    "content-type", "content-length", "content-range", "accept-ranges", "etag",
-    "last-modified", "cache-control", "expires", "content-encoding",
+    "content-type",
+    "content-length",
+    "content-range",
+    "accept-ranges",
+    "etag",
+    "last-modified",
+    "cache-control",
+    "expires",
+    "content-encoding",
 }
 
 
@@ -100,7 +115,9 @@ def _check_ip(ip: str) -> str | None:
     if addr.is_private and not _is_explicitly_allowed_private(addr):
         return "不允许访问私网地址"
     # 云元数据地址²⁵⁴ 防护
-    if addr.version == 4 and str(addr).startswith(("169.254.169.254", "100.100.100.200")):
+    if addr.version == 4 and str(addr).startswith(
+        ("169.254.169.254", "100.100.100.200")
+    ):
         return "不允许访问云元数据地址"
     if addr.is_reserved or addr.is_unspecified:
         return "不允许访问保留/未指定地址"
@@ -183,18 +200,26 @@ async def _query_public_dns(host: str) -> list[str]:
     # Used only when a hostname resolves entirely into a TUN proxy's FakeIP
     # range. Fixed HTTPS resolvers, verified certificates, no redirects/proxy
     # environment, and only the hostname (never the media path or headers).
-    async with httpx.AsyncClient(trust_env=False, follow_redirects=False,
-                                 verify=True, timeout=8.0) as client:
+    async with httpx.AsyncClient(
+        trust_env=False, follow_redirects=False, verify=True, timeout=8.0
+    ) as client:
         for endpoint in _DNS_ENDPOINTS:
             try:
                 for record_type in (1, 28):
-                    response = await client.get(endpoint, params={"name": host, "type": record_type},
-                                                headers={"Accept": "application/dns-json"})
+                    response = await client.get(
+                        endpoint,
+                        params={"name": host, "type": record_type},
+                        headers={"Accept": "application/dns-json"},
+                    )
                     response.raise_for_status()
                     result = response.json()
                     if result.get("Status") != 0 or result.get("TC"):
                         raise ValueError("DNS lookup failed")
-                    answers = [a for a in result.get("Answer", []) if a.get("type") == record_type]
+                    answers = [
+                        a
+                        for a in result.get("Answer", [])
+                        if a.get("type") == record_type
+                    ]
                     if not answers:
                         continue
                     ips = _public_addresses([a["data"] for a in answers])
@@ -219,11 +244,13 @@ async def _public_dns(host: str) -> list[str]:
     if task is None:
         task = asyncio.create_task(_query_public_dns(host))
         _dns_pending[key] = task
+
         def finished(done):
             if _dns_pending.get(key) is done:
                 _dns_pending.pop(key, None)
             if not done.cancelled():
                 done.exception()  # also consume failure if all waiting requests left
+
         task.add_done_callback(finished)
     return await asyncio.shield(task)
 
@@ -248,8 +275,9 @@ async def _connection_ip(url: str) -> str | None:
     raise UnsafeMediaTarget(reason)
 
 
-async def open_upstream(*, url: str, headers: dict | None,
-                        range_header: str | None) -> tuple[httpx.Response, httpx.AsyncClient]:
+async def open_upstream(
+    *, url: str, headers: dict | None, range_header: str | None
+) -> tuple[httpx.Response, httpx.AsyncClient]:
     """Open a streaming upstream response (caller must ``aclose`` both).
 
     Returns ``(resp, client)``; wrap ``resp.aiter_raw()`` in a
@@ -266,7 +294,9 @@ async def open_upstream(*, url: str, headers: dict | None,
         # is checked before sending, including relative Location redirects.
         pinned_ip = await _connection_ip(url)
         client = httpx.AsyncClient(
-            follow_redirects=False, verify=_verify_tls(url), timeout=30.0,
+            follow_redirects=False,
+            verify=_verify_tls(url),
+            timeout=30.0,
             trust_env=False,
         )
         resp = None

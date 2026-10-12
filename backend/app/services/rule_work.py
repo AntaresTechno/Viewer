@@ -1,4 +1,5 @@
 """Track blocking engine work after its awaiting HTTP operation is cancelled."""
+
 from __future__ import annotations
 
 import asyncio
@@ -27,7 +28,9 @@ class Operation:
 
     async def drain(self) -> None:
         while self.threads:
-            self.threads.difference_update(task for task in tuple(self.threads) if task.done())
+            self.threads.difference_update(
+                task for task in tuple(self.threads) if task.done()
+            )
             if not self.threads:
                 break
             group = asyncio.gather(*tuple(self.threads), return_exceptions=True)
@@ -57,11 +60,13 @@ async def to_thread(function, /, *args, **kwargs):
     owned.add(task)
     if current is not None:
         current.threads.add(task)
+
     def finished(done):
         owned.discard(done)
         if current is not None:
             current.threads.discard(done)
         if not done.cancelled():
             done.exception()
+
     task.add_done_callback(finished)
     return await asyncio.shield(task)

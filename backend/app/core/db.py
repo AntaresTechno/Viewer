@@ -1,4 +1,5 @@
 """Async SQLAlchemy engine/session + startup seeding."""
+
 from __future__ import annotations
 
 from collections.abc import AsyncGenerator
@@ -48,32 +49,46 @@ async def _migrate_sqlite(conn) -> None:
     res = await conn.execute(text("PRAGMA table_info(users)"))
     user_cols = {row[1] for row in res.fetchall()}
     if user_cols and "token_version" not in user_cols:
-        await conn.execute(text(
-            "ALTER TABLE users ADD COLUMN token_version INTEGER NOT NULL DEFAULT 0"))
+        await conn.execute(
+            text(
+                "ALTER TABLE users ADD COLUMN token_version INTEGER NOT NULL DEFAULT 0"
+            )
+        )
 
     # Media BookSources also carry book/chapter variables and separate toc URLs.
     for table in ("media_library_items", "media_units"):
         res = await conn.execute(text(f"PRAGMA table_info({table})"))
         media_cols = {row[1] for row in res.fetchall()}
         if media_cols and "rule_data_json" not in media_cols:
-            await conn.execute(text(
-                f"ALTER TABLE {table} ADD COLUMN rule_data_json JSON NOT NULL DEFAULT '{{}}'"))
+            await conn.execute(
+                text(
+                    f"ALTER TABLE {table} ADD COLUMN rule_data_json JSON NOT NULL DEFAULT '{{}}'"
+                )
+            )
 
     # Preserve the chapter location across scroll/paged layouts and devices.
     res = await conn.execute(text("PRAGMA table_info(read_progress)"))
     progress_cols = {row[1] for row in res.fetchall()}
     if progress_cols:
         if "read_mode" not in progress_cols:
-            await conn.execute(text("ALTER TABLE read_progress ADD COLUMN read_mode VARCHAR(16) NOT NULL DEFAULT ''"))
+            await conn.execute(
+                text(
+                    "ALTER TABLE read_progress ADD COLUMN read_mode VARCHAR(16) NOT NULL DEFAULT ''"
+                )
+            )
         if "read_ratio" not in progress_cols:
-            await conn.execute(text("ALTER TABLE read_progress ADD COLUMN read_ratio FLOAT"))
+            await conn.execute(
+                text("ALTER TABLE read_progress ADD COLUMN read_ratio FLOAT")
+            )
 
     res = await conn.execute(text("PRAGMA table_info(book_sources)"))
     cols = {row[1] for row in res.fetchall()}
     if "engine" not in cols:
         await conn.execute(
-            text("ALTER TABLE book_sources ADD COLUMN engine VARCHAR(32) "
-                 "NOT NULL DEFAULT 'legado'")
+            text(
+                "ALTER TABLE book_sources ADD COLUMN engine VARCHAR(32) "
+                "NOT NULL DEFAULT 'legado'"
+            )
         )
 
     # book_refs：阅读器短链缓存的最基本信息（简介/分类/最新章节/目录页）
@@ -87,17 +102,17 @@ async def _migrate_sqlite(conn) -> None:
     }
     for col, ddl in additive.items():
         if col not in cols:
-            await conn.execute(
-                text(f"ALTER TABLE book_refs ADD COLUMN {col} {ddl}")
-            )
+            await conn.execute(text(f"ALTER TABLE book_refs ADD COLUMN {col} {ddl}"))
 
     # book_chapter_contents：本地书库按“书”分组的书 URL 列（预下载/本地库统计用）
     res = await conn.execute(text("PRAGMA table_info(book_chapter_contents)"))
     cols = {row[1] for row in res.fetchall()}
     if "book_url" not in cols:
         await conn.execute(
-            text("ALTER TABLE book_chapter_contents ADD COLUMN "
-                 "book_url VARCHAR(1024) NOT NULL DEFAULT ''")
+            text(
+                "ALTER TABLE book_chapter_contents ADD COLUMN "
+                "book_url VARCHAR(1024) NOT NULL DEFAULT ''"
+            )
         )
 
     # purify_rules：legado 新版导出格式的作用域字段（正文净化插件）
@@ -106,9 +121,11 @@ async def _migrate_sqlite(conn) -> None:
     for col in ("scope_content", "scope_title"):
         if col not in cols:
             await conn.execute(
-                text(f"ALTER TABLE purify_rules ADD COLUMN {col} "
-                     "BOOLEAN NOT NULL DEFAULT "
-                     f"{'1' if col == 'scope_content' else '0'}")
+                text(
+                    f"ALTER TABLE purify_rules ADD COLUMN {col} "
+                    "BOOLEAN NOT NULL DEFAULT "
+                    f"{'1' if col == 'scope_content' else '0'}"
+                )
             )
 
     # shelf_items：书源侧更新时间与「有更新」徽标（首页/书架排序）
@@ -120,19 +137,25 @@ async def _migrate_sqlite(conn) -> None:
         )
         # 老数据以加入书架的时间作为初始更新时间
         await conn.execute(
-            text("UPDATE shelf_items SET updated_at = created_at "
-                 "WHERE updated_at IS NULL")
+            text(
+                "UPDATE shelf_items SET updated_at = created_at "
+                "WHERE updated_at IS NULL"
+            )
         )
     if "has_update" not in cols:
         await conn.execute(
-            text("ALTER TABLE shelf_items ADD COLUMN has_update "
-                 "BOOLEAN NOT NULL DEFAULT 0")
+            text(
+                "ALTER TABLE shelf_items ADD COLUMN has_update "
+                "BOOLEAN NOT NULL DEFAULT 0"
+            )
         )
     # shelf_items：书籍级书源变量（legado Book.variableMap，JSON 字符串）
     if "variable_map" not in cols:
         await conn.execute(
-            text("ALTER TABLE shelf_items ADD COLUMN variable_map "
-                 "TEXT NOT NULL DEFAULT ''")
+            text(
+                "ALTER TABLE shelf_items ADD COLUMN variable_map "
+                "TEXT NOT NULL DEFAULT ''"
+            )
         )
 
     # book_chapters：章节级书源变量 + updateTime/isPay（目录规则可选输出）
@@ -186,25 +209,39 @@ async def init_db() -> None:
         # default roles
         roles = {
             "admin": ("管理员", ["*"]),
-            "user": ("普通用户", [
-                "auth.basic",
-                "books.shelf.read", "books.shelf.write",
-                "books.sources.read", "books.search", "books.explore",
-                "books.toc", "books.content", "books.progress.write",
-                # 首页插件（最近阅读 / 阅读统计）
-                "home.read", "home.stats.write",
-                # 订阅插件（管理源仍只授予管理员）
-                "rss.read", "rss.favorite",
-                # 媒体库插件（源管理仍只授予管理员）
-                "media.read", "media.library.write", "media.sources.read",
-            ]),
+            "user": (
+                "普通用户",
+                [
+                    "auth.basic",
+                    "books.shelf.read",
+                    "books.shelf.write",
+                    "books.sources.read",
+                    "books.search",
+                    "books.explore",
+                    "books.toc",
+                    "books.content",
+                    "books.progress.write",
+                    # 首页插件（最近阅读 / 阅读统计）
+                    "home.read",
+                    "home.stats.write",
+                    # 订阅插件（管理源仍只授予管理员）
+                    "rss.read",
+                    "rss.favorite",
+                    # 媒体库插件（源管理仍只授予管理员）
+                    "media.read",
+                    "media.library.write",
+                    "media.sources.read",
+                ],
+            ),
             "guest": ("访客", ["auth.basic"]),
         }
         existing = (await session.execute(select(Role))).scalars().all()
         by_name = {r.name: r for r in existing}
         for name, (desc, perms) in roles.items():
             if name not in by_name:
-                session.add(Role(name=name, description=desc, permissions=perms, is_system=True))
+                session.add(
+                    Role(name=name, description=desc, permissions=perms, is_system=True)
+                )
             else:
                 by_name[name].is_system = True
 
@@ -220,26 +257,33 @@ async def init_db() -> None:
             user_role = by_name.get("user")
             if user_role is not None:
                 have = set(user_role.permissions or [])
-                user_role.permissions = sorted(have | {
-                    "home.read", "home.stats.write",
-                    "rss.read", "rss.favorite",
-                    "media.read", "media.library.write", "media.sources.read",
-                })
+                user_role.permissions = sorted(
+                    have
+                    | {
+                        "home.read",
+                        "home.stats.write",
+                        "rss.read",
+                        "rss.favorite",
+                        "media.read",
+                        "media.library.write",
+                        "media.sources.read",
+                    }
+                )
 
         # default admin account
-        has_user = (
-            await session.execute(select(User).limit(1))
-        ).scalars().first()
+        has_user = (await session.execute(select(User).limit(1))).scalars().first()
         if has_user is None:
             admin_role = await session.scalar(select(Role).where(Role.name == "admin"))
-            session.add(User(
-                username=settings.first_admin_username,
-                password_hash=hash_password(settings.first_admin_password),
-                display_name="Administrator",
-                email="",
-                is_superuser=True,
-                role_ids=[admin_role.id] if admin_role else [],
-            ))
+            session.add(
+                User(
+                    username=settings.first_admin_username,
+                    password_hash=hash_password(settings.first_admin_password),
+                    display_name="Administrator",
+                    email="",
+                    is_superuser=True,
+                    role_ids=[admin_role.id] if admin_role else [],
+                )
+            )
         await session.commit()
 
 
@@ -247,7 +291,4 @@ async def permission_catalog() -> list[dict]:
     """Aggregate permission declarations from all plugins."""
     from ..plugins.registry import all_permission_keys
 
-    return [
-        {"key": k, "title": t}
-        for k, t in all_permission_keys()
-    ]
+    return [{"key": k, "title": t} for k, t in all_permission_keys()]

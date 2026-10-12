@@ -13,11 +13,16 @@ before(async () => {
   });
   ({ useMediaPlayback } = await server.ssrLoadModule("/src/composables/useMediaPlayback.ts"));
 });
-after(async () => { await server?.close(); });
+after(async () => {
+  await server?.close();
+});
 
 function deferred() {
   let resolve, reject;
-  const promise = new Promise((yes, no) => { resolve = yes; reject = no; });
+  const promise = new Promise((yes, no) => {
+    resolve = yes;
+    reject = no;
+  });
   return { promise, resolve, reject };
 }
 function native(key) {
@@ -29,9 +34,15 @@ function harness(progress = null) {
   h.api = {
     mediaLibraryGet: async (id) => ({ id, mediaKind: "video", progress }),
     mediaLibraryUnits: async () => units,
-    mediaResolve: async (_id, key) => { h.resolutions.push(key); return native(key); },
+    mediaResolve: async (_id, key) => {
+      h.resolutions.push(key);
+      return native(key);
+    },
     mediaLegacyDoc: async () => ({ html: "legacy", restore: {}, iframeKey: "legacy" }),
-    mediaProgressPut: async (id, body) => { h.saves.push({ id, ...body }); return body; },
+    mediaProgressPut: async (id, body) => {
+      h.saves.push({ id, ...body });
+      return body;
+    },
   };
   h.player = useMediaPlayback({
     api: h.api,
@@ -68,7 +79,8 @@ test("load and repeated selection resolve an episode exactly once", async () => 
 test("rapid episode selection ignores late responses and late errors", async () => {
   const h = harness();
   await h.player.load();
-  const second = deferred(), third = deferred();
+  const second = deferred(),
+    third = deferred();
   h.api.mediaResolve = async (_id, key) => {
     h.resolutions.push(key);
     return key === "ep2" ? second.promise : third.promise;
@@ -96,8 +108,12 @@ test("late legacy document cannot replace the selected native episode", async ()
   await h.player.load();
   const doc = deferred();
   const started = deferred();
-  h.api.mediaResolve = async (_id, key) => key === "ep2" ? { mode: "legacy", kind: "video" } : native(key);
-  h.api.mediaLegacyDoc = () => { started.resolve(); return doc.promise; };
+  h.api.mediaResolve = async (_id, key) =>
+    key === "ep2" ? { mode: "legacy", kind: "video" } : native(key);
+  h.api.mediaLegacyDoc = () => {
+    started.resolve();
+    return doc.promise;
+  };
   const older = h.player.openUnit("ep2");
   await started.promise;
   await h.player.openUnit("ep3");
@@ -133,7 +149,9 @@ test("pending metadata does not overwrite a restored position with zero", async 
   const h = harness({ unitKey: "ep1", positionMs: 50_000, durationMs: 100_000, completed: false });
   // Simulate metadata arriving after the element has been rendered and bound.
   const player = useMediaPlayback({
-    api: h.api, libraryId: () => 1, errorMessage: String,
+    api: h.api,
+    libraryId: () => 1,
+    errorMessage: String,
     onComic: () => assert.fail("Unexpected comic navigation"),
     mediaElement: () => (h.el = { currentTime: 0, duration: NaN, readyState: 0, pause() {} }),
   });
@@ -154,7 +172,10 @@ test("progress snapshots retain episode identity and writes stay in order", asyn
   let calls = 0;
   h.api.mediaProgressPut = async (id, body) => {
     h.saves.push({ id, ...body });
-    if (calls++ === 0) { started.resolve(); await firstWrite.promise; }
+    if (calls++ === 0) {
+      started.resolve();
+      await firstWrite.promise;
+    }
     return body;
   };
   h.el.currentTime = 12;
@@ -202,7 +223,8 @@ test("dispose invalidates an outstanding episode request", async () => {
 test("an older library load cannot overwrite a new route", async () => {
   const h = harness();
   const response = deferred();
-  h.api.mediaLibraryGet = async (id) => id === 1 ? response.promise : { id, mediaKind: "video", progress: null };
+  h.api.mediaLibraryGet = async (id) =>
+    id === 1 ? response.promise : { id, mediaKind: "video", progress: null };
   const older = h.player.load();
   h.id = 2;
   await h.player.load();

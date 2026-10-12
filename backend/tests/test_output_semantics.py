@@ -10,6 +10,7 @@
 - coverDecodeJs/imageDecode：原始字节阶段 JS 解码，产物字节级格式识别，
   缓存键含来源与解码规则版本。
 """
+
 import json
 import threading
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
@@ -113,7 +114,8 @@ def test_pre_update_js_variable_reaches_toc_request(server_url):
     )
     book = {"bookUrl": f"{server_url}/book"}
     chapters = get_toc_sync(
-        src, book, f"{server_url}/toc?t={{{{source.getVariable()}}}}")
+        src, book, f"{server_url}/toc?t={{{{source.getVariable()}}}}"
+    )
     assert chapters, "目录为空"
     # preUpdateJs 写入的源变量被本次目录请求的 URL 模板消费
     # （章节 baseUrl 即带变量的目录请求最终 URL）
@@ -139,8 +141,7 @@ def test_pre_update_js_failure_fails_toc(server_url):
     import asyncio
 
     with pytest.raises(Exception, match="preUpdateJs"):
-        asyncio.run(get_toc(src, {"bookUrl": f"{server_url}/b"},
-                            f"{server_url}/toc"))
+        asyncio.run(get_toc(src, {"bookUrl": f"{server_url}/b"}, f"{server_url}/toc"))
 
 
 # ------------------------------------------------------------------ formatJs
@@ -154,8 +155,7 @@ def test_format_js_rewrites_titles_after_merge(server_url):
             "formatJs": "index + ':' + title + ':' + gInt",
         },
     )
-    chapters = get_toc_sync(src, {"bookUrl": f"{server_url}/b"},
-                            f"{server_url}/toc")
+    chapters = get_toc_sync(src, {"bookUrl": f"{server_url}/b"}, f"{server_url}/toc")
     titles = [c["title"] for c in chapters]
     assert titles == ["1:第一章:0", "2:第二章:0"]
 
@@ -168,9 +168,13 @@ def test_sub_content_appends_once_for_text_book(server_url):
     )
     import asyncio
 
-    text = asyncio.run(get_content(
-        src, {"type": 8, "bookUrl": f"{server_url}/b"},
-        {"url": f"{server_url}/c1", "title": "第一章"}))
+    text = asyncio.run(
+        get_content(
+            src,
+            {"type": 8, "bookUrl": f"{server_url}/b"},
+            {"url": f"{server_url}/c1", "title": "第一章"},
+        )
+    )
     # 正文一次 + 副文一次，中间以换行连接
     assert "正文一" in text and "副文片段" in text
     assert text.index("正文一") < text.index("副文片段")
@@ -186,9 +190,13 @@ def test_sub_content_url_rule_is_fetched(server_url):
     )
     import asyncio
 
-    text = asyncio.run(get_content(
-        src, {"type": 8, "bookUrl": f"{server_url}/b"},
-        {"url": f"{server_url}/c2", "title": "第二章"}))
+    text = asyncio.run(
+        get_content(
+            src,
+            {"type": 8, "bookUrl": f"{server_url}/b"},
+            {"url": f"{server_url}/c2", "title": "第二章"},
+        )
+    )
     assert "URL副文" in text
 
 
@@ -200,8 +208,7 @@ def test_sub_content_lyric_into_chapter_variable(server_url):
     import asyncio
 
     chapter = {"url": f"{server_url}/c2", "title": "第二章"}
-    asyncio.run(get_content(
-        src, {"type": 16, "bookUrl": f"{server_url}/b"}, chapter))
+    asyncio.run(get_content(src, {"type": 16, "bookUrl": f"{server_url}/b"}, chapter))
     vmap = json.loads(chapter.get("variableMap") or "{}")
     assert vmap.get("lyric") == "LRC 歌词行"
 
@@ -215,8 +222,7 @@ def test_content_title_rule_rewrites_chapter(server_url):
     import asyncio
 
     chapter = {"url": f"{server_url}/c1", "title": "旧标题"}
-    asyncio.run(get_content(
-        src, {"type": 8, "bookUrl": f"{server_url}/b"}, chapter))
+    asyncio.run(get_content(src, {"type": 8, "bookUrl": f"{server_url}/b"}, chapter))
     assert chapter["title"] == "真标题一"
 
 
@@ -257,28 +263,40 @@ def test_get_image_decode_and_cache_key_version(tmp_path, monkeypatch):
 
     import asyncio
 
-    content, mtype = asyncio.run(image_cache.get_image(
-        "https://img.example/a.bin", decode_js=js,
-        source={"bookSourceUrl": "https://src.example"},
-        _fetcher=fake_fetcher))
-    assert content == payload            # 解码后的真实字节
-    assert mtype == "image/png"          # 解码产物字节级识别
+    content, mtype = asyncio.run(
+        image_cache.get_image(
+            "https://img.example/a.bin",
+            decode_js=js,
+            source={"bookSourceUrl": "https://src.example"},
+            _fetcher=fake_fetcher,
+        )
+    )
+    assert content == payload  # 解码后的真实字节
+    assert mtype == "image/png"  # 解码产物字节级识别
     assert calls["n"] == 1
 
     # 同键命中缓存：不回源
-    content2, _ = asyncio.run(image_cache.get_image(
-        "https://img.example/a.bin", decode_js=js,
-        source={"bookSourceUrl": "https://src.example"},
-        _fetcher=fake_fetcher))
+    content2, _ = asyncio.run(
+        image_cache.get_image(
+            "https://img.example/a.bin",
+            decode_js=js,
+            source={"bookSourceUrl": "https://src.example"},
+            _fetcher=fake_fetcher,
+        )
+    )
     assert content2 == payload and calls["n"] == 1
 
     # 解码规则变化 → 新缓存键 → 回源重新解码
     js2 = "result.bytes().map(function(b){return b;})"
-    content3, _ = asyncio.run(image_cache.get_image(
-        "https://img.example/a.bin", decode_js=js2,
-        source={"bookSourceUrl": "https://src.example"},
-        _fetcher=fake_fetcher))
-    assert content3 == encoded           # 规则改为恒等，拿到原始字节
+    content3, _ = asyncio.run(
+        image_cache.get_image(
+            "https://img.example/a.bin",
+            decode_js=js2,
+            source={"bookSourceUrl": "https://src.example"},
+            _fetcher=fake_fetcher,
+        )
+    )
+    assert content3 == encoded  # 规则改为恒等，拿到原始字节
     assert calls["n"] == 2
 
 
@@ -293,11 +311,15 @@ def test_get_image_decode_failure_falls_back(tmp_path, monkeypatch):
     monkeypatch.setattr(image_cache, "CACHE_DIR", tmp_path / "img")
     import asyncio
 
-    content, mtype = asyncio.run(image_cache.get_image(
-        "https://img.example/b.jpg", decode_js="throw new Error('x')",
-        source={"bookSourceUrl": "https://src.example"},
-        _fetcher=fake_fetcher))
-    assert content == payload            # 解码失败回退原始字节
+    content, mtype = asyncio.run(
+        image_cache.get_image(
+            "https://img.example/b.jpg",
+            decode_js="throw new Error('x')",
+            source={"bookSourceUrl": "https://src.example"},
+            _fetcher=fake_fetcher,
+        )
+    )
+    assert content == payload  # 解码失败回退原始字节
     assert mtype == "image/jpeg"
 
 
@@ -306,18 +328,26 @@ def test_download_urls_parsed_from_book_info(server_url):
         _url=server_url,
         ruleBookInfo={"downloadUrls": "a@href"},
         bookSourceType=3,
-        ruleToc={"chapterList": "#list li", "chapterName": "a@text",
-                 "chapterUrl": "a@href"},
+        ruleToc={
+            "chapterList": "#list li",
+            "chapterName": "a@text",
+            "chapterUrl": "a@href",
+        },
     )
-    body = ("<a href='http://f.example/book.epub'>epub</a>"
-            "<a href='http://f.example/book.mobi'>mobi</a>"
-            "<div id='name'>某文件书</div>")
+    body = (
+        "<a href='http://f.example/book.epub'>epub</a>"
+        "<a href='http://f.example/book.mobi'>mobi</a>"
+        "<div id='name'>某文件书</div>"
+    )
     info = web_book._apply_book_info_rules(
-        src, {"bookUrl": f"{server_url}/b"}, body, f"{server_url}/toc")
+        src, {"bookUrl": f"{server_url}/b"}, body, f"{server_url}/toc"
+    )
     assert info.get("downloadUrls") == [
-        "http://f.example/book.epub", "http://f.example/book.mobi"]
+        "http://f.example/book.epub",
+        "http://f.example/book.mobi",
+    ]
     # 未配置时不落字段
     info2 = web_book._apply_book_info_rules(
-        _src(_url=server_url), {"bookUrl": f"{server_url}/b"}, body,
-        f"{server_url}/toc")
+        _src(_url=server_url), {"bookUrl": f"{server_url}/b"}, body, f"{server_url}/toc"
+    )
     assert "downloadUrls" not in info2

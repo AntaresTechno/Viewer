@@ -11,6 +11,7 @@
 4. **调用**      再次请求时指纹一致直接返回缓存；规则变化时用原文本地
    重新净化（不回源）；抓取失败时兜底返回旧净化结果/本地书库正文。
 """
+
 from __future__ import annotations
 
 import asyncio
@@ -104,8 +105,9 @@ def _is_js_replacement(replacement: str) -> re.Match | None:
     return _JS_REPLACEMENT.match(replacement.strip())
 
 
-def _run_js_replacement(matched: str, js_body: str, *, book_name: str,
-                        chapter_title: str, source_url: str) -> str:
+def _run_js_replacement(
+    matched: str, js_body: str, *, book_name: str, chapter_title: str, source_url: str
+) -> str:
     """legado 语义：绑定 result=命中文本，脚本返回值替换命中部分。
 
     同步函数（在线程池里跑），JS 出错抛异常由调用方按坏规则跳过。
@@ -134,13 +136,24 @@ async def active_rules(db: AsyncSession) -> list[PurifyRule]:
 def rules_fingerprint(rules: list[PurifyRule]) -> str:
     """规则集指纹：任一规则的内容/顺序变化都会改变缓存键。"""
     payload = [
-        [r.pack_id, r.id, r.name, r.order, r.pattern, r.replacement,
-         r.scope, bool(r.regex), bool(r.case_sensitive),
-         bool(r.scope_content), bool(r.scope_title)]
+        [
+            r.pack_id,
+            r.id,
+            r.name,
+            r.order,
+            r.pattern,
+            r.replacement,
+            r.scope,
+            bool(r.regex),
+            bool(r.case_sensitive),
+            bool(r.scope_content),
+            bool(r.scope_title),
+        ]
         for r in rules
     ]
-    blob = json.dumps([BUILTIN_STAGE_TAG] + payload,
-                      ensure_ascii=False, separators=(",", ":"))
+    blob = json.dumps(
+        [BUILTIN_STAGE_TAG] + payload, ensure_ascii=False, separators=(",", ":")
+    )
     return hashlib.sha256(blob.encode("utf-8")).hexdigest()[:32]
 
 
@@ -167,7 +180,9 @@ async def purify_text(
         if r.scope_content is False:
             continue  # 仅作用于标题的规则不进正文管线
         if not scope_allows(
-            r.scope, book_name=book_name, source_url=source_url,
+            r.scope,
+            book_name=book_name,
+            source_url=source_url,
             source_name=source_name,
         ):
             continue
@@ -179,12 +194,15 @@ async def purify_text(
             if r.regex:
                 flags = 0 if r.case_sensitive else re.IGNORECASE
 
-                def _sub(m: re.Match, js_match=js_match, replacement=replacement) -> str:
+                def _sub(
+                    m: re.Match, js_match=js_match, replacement=replacement
+                ) -> str:
                     if js_match:
                         return _run_js_replacement(
                             m.group(0),
                             js_match.group(1) or js_match.group(2) or "",
-                            book_name=book_name, chapter_title=chapter_title,
+                            book_name=book_name,
+                            chapter_title=chapter_title,
                             source_url=source_url,
                         )
                     return m.expand(replacement)
@@ -197,9 +215,11 @@ async def purify_text(
                 # 非正则 + JS 替换：把整段文本交给 JS 处理一次
                 text = await asyncio.wait_for(
                     asyncio.to_thread(
-                        _run_js_replacement, text,
+                        _run_js_replacement,
+                        text,
                         js_match.group(1) or js_match.group(2) or "",
-                        book_name=book_name, chapter_title=chapter_title,
+                        book_name=book_name,
+                        chapter_title=chapter_title,
                         source_url=source_url,
                     ),
                     timeout=settings.replace_regex_timeout,
@@ -249,8 +269,11 @@ async def process_chapter(
     # ---- 规则已变化但存有原文：本地重新净化，不回源 ----
     if row is not None and row.fingerprint != fp and row.raw:
         text, applied = await purify_text(
-            row.raw, rules, book_name=book_name,
-            source_url=source_url, source_name=source_name,
+            row.raw,
+            rules,
+            book_name=book_name,
+            source_url=source_url,
+            source_name=source_name,
             chapter_title=title,
         )
         row.content = text
@@ -275,16 +298,26 @@ async def process_chapter(
 
     # ---- 净化 + 存入数据库缓存 ----
     text, applied = await purify_text(
-        raw, rules, book_name=book_name,
-        source_url=source_url, source_name=source_name,
+        raw,
+        rules,
+        book_name=book_name,
+        source_url=source_url,
+        source_name=source_name,
         chapter_title=title,
     )
     if row is None:
-        db.add(PurifiedContent(
-            source_url=source_url, book_url=book_url or "", url=url,
-            title=title or "", raw=raw, content=text,
-            fingerprint=fp, applied=applied,
-        ))
+        db.add(
+            PurifiedContent(
+                source_url=source_url,
+                book_url=book_url or "",
+                url=url,
+                title=title or "",
+                raw=raw,
+                content=text,
+                fingerprint=fp,
+                applied=applied,
+            )
+        )
     else:
         row.book_url = book_url or row.book_url
         row.title = title or row.title
@@ -333,20 +366,24 @@ def parse_rule_payload(obj: object) -> list[dict]:
         pattern = str(it.get("pattern") or "").strip()
         if not pattern:
             continue
-        out.append({
-            "name": str(it.get("name") or "")[:128],
-            "order": _as_int(it.get("order")),
-            "is_active": _as_bool(it.get("isEnabled"), True)
-            if "isEnabled" in it else _as_bool(it.get("isActive"), True),
-            "pattern": pattern,
-            "replacement": str(it.get("replacement") or ""),
-            "scope": str(it.get("scope") or "")[:512],
-            "regex": _as_bool(it.get("isRegex"), True)
-            if "isRegex" in it else _as_bool(it.get("regex"), True),
-            "case_sensitive": _as_bool(it.get("caseSensitive"), True),
-            "scope_content": _as_bool(it.get("scopeContent"), True),
-            "scope_title": _as_bool(it.get("scopeTitle"), False),
-        })
+        out.append(
+            {
+                "name": str(it.get("name") or "")[:128],
+                "order": _as_int(it.get("order")),
+                "is_active": _as_bool(it.get("isEnabled"), True)
+                if "isEnabled" in it
+                else _as_bool(it.get("isActive"), True),
+                "pattern": pattern,
+                "replacement": str(it.get("replacement") or ""),
+                "scope": str(it.get("scope") or "")[:512],
+                "regex": _as_bool(it.get("isRegex"), True)
+                if "isRegex" in it
+                else _as_bool(it.get("regex"), True),
+                "case_sensitive": _as_bool(it.get("caseSensitive"), True),
+                "scope_content": _as_bool(it.get("scopeContent"), True),
+                "scope_title": _as_bool(it.get("scopeTitle"), False),
+            }
+        )
     return out
 
 

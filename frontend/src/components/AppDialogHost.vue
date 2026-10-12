@@ -16,15 +16,15 @@ function onOpenChange(open: boolean) {
   >
     <p class="message">{{ activeAppDialog.message }}</p>
     <div class="actions">
-      <MiuixButton
-        v-if="activeAppDialog.kind === 'confirm'"
-        @click="settleAppDialog(false)"
-      >{{ activeAppDialog.cancelText }}</MiuixButton>
+      <MiuixButton v-if="activeAppDialog.kind === 'confirm'" @click="settleAppDialog(false)">{{
+        activeAppDialog.cancelText
+      }}</MiuixButton>
       <MiuixButton
         type="primary"
         :class="{ danger: activeAppDialog.danger }"
         @click="settleAppDialog(true)"
-      >{{ activeAppDialog.confirmText }}</MiuixButton>
+        >{{ activeAppDialog.confirmText }}</MiuixButton
+      >
     </div>
   </MiuixDialog>
 </template>

@@ -1,4 +1,5 @@
 """QuickJS 状态核心模块。"""
+
 from typing import TYPE_CHECKING
 
 from fastapi import APIRouter, Depends

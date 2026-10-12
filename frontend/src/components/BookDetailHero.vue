@@ -39,7 +39,11 @@ function syncBgLoaded(): void {
   if (bgRef.value?.complete && bgRef.value.naturalWidth > 0) bgLoaded.value = true;
 }
 const kindChips = computed(() =>
-  displayKind.value.split(/[,,、]/).map((s) => s.trim()).filter(Boolean).slice(0, 4),
+  displayKind.value
+    .split(/[,,、]/)
+    .map((s) => s.trim())
+    .filter(Boolean)
+    .slice(0, 4),
 );
 
 /* ---- 简介缺失时按需从书源补一次详情，并写回本地缓存档案 ---- */
@@ -49,7 +53,11 @@ async function fetchIntro() {
   introLoading.value = true;
   try {
     const info = await api.bookInfo(
-      props.origin, props.bookUrl, props.name, props.author ?? "", props.coverUrl ?? "",
+      props.origin,
+      props.bookUrl,
+      props.name,
+      props.author ?? "",
+      props.coverUrl ?? "",
     );
     const intro = (info.intro ?? "").trim();
     fetched.value = {
@@ -110,7 +118,7 @@ onBeforeUnmount(() => window.removeEventListener("resize", measureClamp));
       aria-hidden="true"
       @load="bgLoaded = true"
       @error="onCoverError($event, coverUrl)"
-    >
+    />
     <div class="bd-scrim" aria-hidden="true"></div>
 
     <!-- 封面浮起带投影；大标题始终完整可读，不压入封面底下 -->
@@ -129,7 +137,9 @@ onBeforeUnmount(() => window.removeEventListener("resize", measureClamp));
         </div>
         <div class="bd-stats">
           <span v-if="displayLast" class="bd-last">最新 {{ displayLast }}</span>
-          <span v-if="chapterCount != null && chapterCount > 0">共 {{ chapterCount }} 章{{ chapterCountNote ? `（${chapterCountNote}）` : "" }}</span>
+          <span v-if="chapterCount != null && chapterCount > 0"
+            >共 {{ chapterCount }} 章{{ chapterCountNote ? `（${chapterCountNote}）` : "" }}</span
+          >
         </div>
       </div>
     </div>
@@ -145,13 +155,11 @@ onBeforeUnmount(() => window.removeEventListener("resize", measureClamp));
         class="bd-mini-btn"
         :disabled="introLoading"
         @click="fetchIntro"
-      >{{ introLoading ? "获取中…" : "从书源获取简介" }}</button>
-      <button
-        v-else
-        type="button"
-        class="bd-mini-btn"
-        @click="introExpanded = !introExpanded"
-      >{{ introExpanded ? "收起" : "展开全文" }}</button>
+        >{{ introLoading ? "获取中…" : "从书源获取简介" }}</button
+      >
+      <button v-else type="button" class="bd-mini-btn" @click="introExpanded = !introExpanded">{{
+        introExpanded ? "收起" : "展开全文"
+      }}</button>
     </div>
   </section>
 </template>

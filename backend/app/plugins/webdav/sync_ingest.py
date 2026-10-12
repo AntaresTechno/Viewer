@@ -12,6 +12,7 @@ legado 的 BookProgress JSON 只有 书名/作者/章节位置，没有书源信
 
 匹配结果记入 AppKV（davmatch:<user>:<file>），避免每次上传都触发全源搜索。
 """
+
 from __future__ import annotations
 
 import asyncio
@@ -49,12 +50,17 @@ _INGEST_TASKS: set[asyncio.Task] = set()
 
 
 def spawn_ingest(
-    user_id: int, *, name: str, author: str, idx: int, pos: int,
-    tms: int, title: str,
+    user_id: int,
+    *,
+    name: str,
+    author: str,
+    idx: int,
+    pos: int,
+    tms: int,
+    title: str,
 ) -> None:
     """后台执行自动入库（不阻塞 PUT 响应；异常只记日志）。"""
-    lock = _ingest_locks.setdefault(f"{user_id}:{name}:{author}",
-                                    asyncio.Lock())
+    lock = _ingest_locks.setdefault(f"{user_id}:{name}:{author}", asyncio.Lock())
     if lock.locked():
         return
 
@@ -62,13 +68,19 @@ def spawn_ingest(
         async with lock:
             try:
                 await auto_match_and_ingest(
-                    user_id, name=name, author=author, idx=idx, pos=pos,
-                    tms=tms, title=title,
+                    user_id,
+                    name=name,
+                    author=author,
+                    idx=idx,
+                    pos=pos,
+                    tms=tms,
+                    title=title,
                 )
             except Exception:  # noqa: BLE001 - 后台任务绝不影响主流程
                 try:
-                    print("[webdav] legado 进度自动入库失败:\n"
-                          + traceback.format_exc())
+                    print(
+                        "[webdav] legado 进度自动入库失败:\n" + traceback.format_exc()
+                    )
                 except UnicodeEncodeError:
                     print("[webdav] legado ingest failed (unicode)")
             finally:
@@ -80,8 +92,14 @@ def spawn_ingest(
 
 
 async def auto_match_and_ingest(
-    user_id: int, *, name: str, author: str, idx: int, pos: int,
-    tms: int, title: str,
+    user_id: int,
+    *,
+    name: str,
+    author: str,
+    idx: int,
+    pos: int,
+    tms: int,
+    title: str,
 ) -> str:
     """尝试把一本"只在 legado 存在"的书带入本站。返回动作结果。"""
     from ...core.db import get_session_factory
@@ -97,33 +115,44 @@ async def auto_match_and_ingest(
 
     async def _merge_progress(session, item: ShelfItem) -> bool:
         """把上传进度写进该书（仅当云端更新时）。返回是否写入。"""
-        cur = (await session.execute(
-            select(ReadProgress).where(
-                ReadProgress.user_id == user_id,
-                ReadProgress.book_url == item.book_url,
+        cur = (
+            (
+                await session.execute(
+                    select(ReadProgress).where(
+                        ReadProgress.user_id == user_id,
+                        ReadProgress.book_url == item.book_url,
+                    )
+                )
             )
-        )).scalars().first()
-        incoming_ms = tms if tms > 0 else int(
-            datetime.now(timezone.utc).timestamp() * 1000)
+            .scalars()
+            .first()
+        )
+        incoming_ms = (
+            tms if tms > 0 else int(datetime.now(timezone.utc).timestamp() * 1000)
+        )
         if cur is not None:
             cur_ms = _naive_ms(cur.updated_at)
-            newer = (incoming_ms > cur_ms
-                     or (incoming_ms == cur_ms
-                         and (idx, pos) > (cur.chapter_index, cur.offset)))
+            newer = incoming_ms > cur_ms or (
+                incoming_ms == cur_ms and (idx, pos) > (cur.chapter_index, cur.offset)
+            )
             if not newer:
                 return False
         if cur is None:
-            session.add(ReadProgress(
-                user_id=user_id, book_url=item.book_url,
-                chapter_index=idx, chapter_title=title, offset=pos,
-                updated_at=_ms_to_dt(incoming_ms),
-            ))
+            session.add(
+                ReadProgress(
+                    user_id=user_id,
+                    book_url=item.book_url,
+                    chapter_index=idx,
+                    chapter_title=title,
+                    offset=pos,
+                    updated_at=_ms_to_dt(incoming_ms),
+                )
+            )
         else:
             cur.chapter_index = idx
             cur.chapter_title = title
             cur.offset = pos
-            cur.updated_at = _ms_to_dt(max(incoming_ms,
-                                           _naive_ms(cur.updated_at)))
+            cur.updated_at = _ms_to_dt(max(incoming_ms, _naive_ms(cur.updated_at)))
         return True
 
     # ------------------------------------------------------ 标记与竞态预检
@@ -134,8 +163,11 @@ async def auto_match_and_ingest(
             ts = _parse_iso(data.get("ts"))
             if data.get("status") == "matched":
                 return "already"
-            if data.get("status") == "none" and ts is not None \
-                    and datetime.now(timezone.utc) - ts < _RETRY_NONE_AFTER:
+            if (
+                data.get("status") == "none"
+                and ts is not None
+                and datetime.now(timezone.utc) - ts < _RETRY_NONE_AFTER
+            ):
                 return "recent-none"
 
         # 搜索期间书架可能已被手动添加 / 并发上传处理过 —— 先查一次
@@ -148,11 +180,18 @@ async def auto_match_and_ingest(
 
     # ------------------------------------------------------------ 多源搜索
     async with factory() as s:
-        rows = (await s.execute(
-            select(SourceRow).where(SourceRow.enabled)
-            .order_by(SourceRow.custom_order, SourceRow.id)
-            .limit(_MAX_SOURCES)
-        )).scalars().all()
+        rows = (
+            (
+                await s.execute(
+                    select(SourceRow)
+                    .where(SourceRow.enabled)
+                    .order_by(SourceRow.custom_order, SourceRow.id)
+                    .limit(_MAX_SOURCES)
+                )
+            )
+            .scalars()
+            .all()
+        )
 
     candidates = await _search_sources(rows, name)
 
@@ -186,7 +225,8 @@ async def auto_match_and_ingest(
         await s.flush()
         await _merge_progress(s, item)
         job = await _tq.create_job(
-            s, str(best.get("origin") or ""), str(best["bookUrl"]))
+            s, str(best.get("origin") or ""), str(best["bookUrl"])
+        )
         await _write_marker(s, user_id, fname, "matched")
         await s.commit()
         if job is not None:
@@ -216,28 +256,27 @@ def _parse_iso(v) -> datetime | None:
     return dt if dt.tzinfo else dt.astimezone()
 
 
-async def _write_marker(session, user_id: int, fname: str,
-                        status: str) -> None:
+async def _write_marker(session, user_id: int, fname: str, status: str) -> None:
     from ...models import AppKV
 
     key = _marker_key(user_id, fname)
     row = await session.get(AppKV, key)
-    value = json.dumps({"status": status,
-                        "ts": datetime.now(timezone.utc).isoformat()})
+    value = json.dumps({"status": status, "ts": datetime.now(timezone.utc).isoformat()})
     if row is None:
         session.add(AppKV(key=key, value=value))
     else:
         row.value = value
 
 
-async def _find_shelf_match(session, user_id: int, name: str,
-                            author: str):
+async def _find_shelf_match(session, user_id: int, name: str, author: str):
     """书名归一化相同即视为同一本书；作者一致者优先。"""
     from ...models import ShelfItem
 
-    shelf = (await session.execute(
-        select(ShelfItem).where(ShelfItem.user_id == user_id)
-    )).scalars().all()
+    shelf = (
+        (await session.execute(select(ShelfItem).where(ShelfItem.user_id == user_id)))
+        .scalars()
+        .all()
+    )
     exact = [it for it in shelf if _norm(it.name) == _norm(name)]
     if not exact:
         return None
@@ -261,8 +300,7 @@ async def _search_sources(rows, key: str) -> list[dict]:
             return []
         async with sem:
             try:
-                return await asyncio.wait_for(
-                    eng.search_book(src, key, 1), timeout=20)
+                return await asyncio.wait_for(eng.search_book(src, key, 1), timeout=20)
             except Exception:  # noqa: BLE001 - 单源失败不影响整体
                 return []
 

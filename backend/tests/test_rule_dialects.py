@@ -11,6 +11,7 @@
   :contains/:containsOwn（大小写不敏感）。
 - wordCount：StringUtils.wordCountFormat。
 """
+
 import pytest
 
 from app.legado_rule.analyze_rule import AnalyzeRule
@@ -32,19 +33,16 @@ def test_replace_regex_java_group_order():
 
 
 def test_replace_regex_global_and_literal_tail():
-    assert _ar("abc123xyz").get_string(
-        "##([a-z]+)(\\d+)##$2$1") == "123abcxyz"
+    assert _ar("abc123xyz").get_string("##([a-z]+)(\\d+)##$2$1") == "123abcxyz"
 
 
 def test_replace_regex_greedy_group_number():
     # $10 → 组 10（存在时两位贪婪），而非 $1 + 字面 "0"（那会得到 "a0"）
-    assert _ar("a123456789").get_string(
-        "##(a)(1)(2)(3)(4)(5)(6)(7)(8)(9)##$10") == "9"
+    assert _ar("a123456789").get_string("##(a)(1)(2)(3)(4)(5)(6)(7)(8)(9)##$10") == "9"
 
 
 def test_replace_regex_unparticipated_group_is_empty():
-    assert _ar("ab").get_string(
-        "##(a)(x)?b##[$2]") == "[]"
+    assert _ar("ab").get_string("##(a)(x)?b##[$2]") == "[]"
 
 
 def test_replace_regex_illegal_group_reference_raises():
@@ -54,8 +52,7 @@ def test_replace_regex_illegal_group_reference_raises():
 
 def test_replace_regex_named_group():
     # 全局替换：未匹配尾部（123）保留
-    assert _ar("abc123").get_string(
-        "##(?P<letters>[a-z]+)##${letters}!") == "abc!123"
+    assert _ar("abc123").get_string("##(?P<letters>[a-z]+)##${letters}!") == "abc!123"
 
 
 def test_replace_first_no_match_returns_empty():
@@ -69,9 +66,12 @@ def test_replace_first_returns_only_replaced_match():
 def test_replace_first_extracts_chapter_id_before_js_url_expansion():
     ar = AnalyzeRule(book={"bookUrl": "https://example.com/book/index.html"})
     ar.set_content('<a onclick="wbo(6583372);">第一章</a>')
-    assert ar.get_string(
-        'a@onclick##(\\d+)##$1###\n@js:book.bookUrl.replace("index",result)'
-    ) == "https://example.com/book/6583372.html"
+    assert (
+        ar.get_string(
+            'a@onclick##(\\d+)##$1###\n@js:book.bookUrl.replace("index",result)'
+        )
+        == "https://example.com/book/6583372.html"
+    )
 
 
 def test_replace_first_invalid_pattern_returns_replacement():
@@ -130,8 +130,7 @@ def test_jsonpath_length_on_object_and_string():
 def test_jsonpath_failed_dialect_does_not_poison_engine():
     import json
 
-    ar = _ar(json.dumps({"data": {"list": [1, 2, 3],
-                                  "items": [{"v": 1}, {"v": 2}]}}))
+    ar = _ar(json.dumps({"data": {"list": [1, 2, 3], "items": [{"v": 1}, {"v": 2}]}}))
     with pytest.raises(Exception):
         ar.get_string("$.data.list[0:1].bogusFn()")
     # 先前失败的指令不得让后续可用的过滤表达式失效
@@ -170,8 +169,10 @@ def test_css_contains_pseudo_case_insensitive():
 
 
 def test_css_chained_dialect():
-    ar = _ar('<div class="row"><span>1</span><span>2</span><em>x</em></div>'
-             '<div class="row"><span>3</span></div>')
+    ar = _ar(
+        '<div class="row"><span>1</span><span>2</span><em>x</em></div>'
+        '<div class="row"><span>3</span></div>'
+    )
     # 链式：先类选择器命中多个 div，再取每个内部的 span:gt(0)
     assert ar.get_string("@css:div:gt(0)@text") == "3"
     assert ar.get_string("@css:span:lt(1)@text") == "1\n3"
@@ -191,9 +192,9 @@ def test_is_true_reference_semantics():
     assert _is_true("not") is False
     assert _is_true("0") is False
     assert _is_true("0.0") is False
-    assert _is_true("") is False          # nullIsTrue=False
+    assert _is_true("") is False  # nullIsTrue=False
     assert _is_true("null") is False
-    assert _is_true("no way") is True     # 非精确匹配一律真
+    assert _is_true("no way") is True  # 非精确匹配一律真
     assert _is_true("00") is True
     assert _is_true("false", null_is_true=True) is False
     assert _is_true("", null_is_true=True) is True
@@ -203,11 +204,11 @@ def test_is_true_reference_semantics():
 
 def test_word_count_format():
     assert _word_count_format("9999") == "9999字"
-    assert _word_count_format("10000") == "10000字"   # Java: words > 10000 才转
+    assert _word_count_format("10000") == "10000字"  # Java: words > 10000 才转
     assert _word_count_format("15000") == "1.5万字"
     assert _word_count_format("12345") == "1.2万字"
     assert _word_count_format("10001") == "1万字"
     assert _word_count_format("0") == ""
     assert _word_count_format("-5") == ""
-    assert _word_count_format("123万字") == "123万字"   # 非数字原样
+    assert _word_count_format("123万字") == "123万字"  # 非数字原样
     assert _word_count_format("") == ""

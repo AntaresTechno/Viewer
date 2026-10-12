@@ -10,6 +10,7 @@ isolated legacy-document handler instead.
 Refactoring must not change the RSS API output; ``app.plugins.rss.parser``
 re-exports these symbols so existing imports and tests are unaffected.
 """
+
 from __future__ import annotations
 
 import asyncio
@@ -38,7 +39,11 @@ def parse_sorts(source: dict) -> list[dict[str, str]]:
         return [{"name": str(k), "url": str(v)} for k, v in raw.items() if v]
     text = str(raw or "").strip()
     if text.lower().startswith("@js:") or text.lower().startswith("<js>"):
-        code = text[4:] if text.lower().startswith("@js:") else text[4:text.lower().rfind("</js>")]
+        code = (
+            text[4:]
+            if text.lower().startswith("@js:")
+            else text[4 : text.lower().rfind("</js>")]
+        )
         # AnalyzeRule owns the reusable JS runtime and loads the source's
         # jsLib/bridges, matching RssSource.evalJS in Legado.
         value = AnalyzeRule(source=runtime_source(source)).eval_js(code)
@@ -60,10 +65,14 @@ def parse_sorts(source: dict) -> list[dict[str, str]]:
         else:
             name, url = "", part
         if url.strip():
-            result.append({
-                "name": name.strip(),
-                "url": get_absolute_url(str(source.get("sourceUrl") or ""), url.strip()),
-            })
+            result.append(
+                {
+                    "name": name.strip(),
+                    "url": get_absolute_url(
+                        str(source.get("sourceUrl") or ""), url.strip()
+                    ),
+                }
+            )
     if not result:
         result.append({"name": "", "url": str(source.get("sourceUrl") or "")})
     return result
@@ -94,12 +103,16 @@ def parse_item_extra(source: dict, item: dict) -> dict:
 
 
 async def fetch_articles(
-    source: dict, sort_name: str, sort_url: str, page: int = 1,
+    source: dict,
+    sort_name: str,
+    sort_url: str,
+    page: int = 1,
     search_key: str | None = None,
 ) -> tuple[list[dict[str, Any]], str | None]:
     src = runtime_source(source)
     variables = {"searchKey": search_key or "", "key": search_key or ""}
-    analyze_url = await asyncio.to_thread(AnalyzeUrl,
+    analyze_url = await asyncio.to_thread(
+        AnalyzeUrl,
         sort_url,
         key=search_key,
         page=max(1, page),
@@ -118,11 +131,16 @@ async def fetch_articles(
             )
         return [], None
     if str(source.get("ruleArticles") or "").strip():
+
         def parse_page():
-            return _parse_by_rule(source, sort_name, sort_url, response.url, body), _next_page(
-                source, body, response.url, sort_url)
+            return _parse_by_rule(
+                source, sort_name, sort_url, response.url, body
+            ), _next_page(source, body, response.url, sort_url)
+
         return await asyncio.to_thread(parse_page)
-    return parse_default_feed(sort_name, body, str(source.get("sourceUrl") or ""), response.url), None
+    return parse_default_feed(
+        sort_name, body, str(source.get("sourceUrl") or ""), response.url
+    ), None
 
 
 def _parse_by_rule(
@@ -151,15 +169,27 @@ def _parse_by_rule(
             if not title:
                 continue
             raw_link = ar.get_string(str(source.get("ruleLink") or "")).strip()
-            link = get_absolute_url(final_url or requested_url, raw_link) if raw_link else final_url
-            article.update({
-                "title": title,
-                "link": link,
-                "pubDate": ar.get_string(str(source.get("rulePubDate") or "")).strip(),
-                "description": ar.get_string(str(source.get("ruleDescription") or "")).strip(),
-                "content": "",
-                "image": ar.get_string(str(source.get("ruleImage") or ""), is_url=True).strip(),
-            })
+            link = (
+                get_absolute_url(final_url or requested_url, raw_link)
+                if raw_link
+                else final_url
+            )
+            article.update(
+                {
+                    "title": title,
+                    "link": link,
+                    "pubDate": ar.get_string(
+                        str(source.get("rulePubDate") or "")
+                    ).strip(),
+                    "description": ar.get_string(
+                        str(source.get("ruleDescription") or "")
+                    ).strip(),
+                    "content": "",
+                    "image": ar.get_string(
+                        str(source.get("ruleImage") or ""), is_url=True
+                    ).strip(),
+                }
+            )
             result.append(article)
         except Exception:  # noqa: BLE001 - one malformed item must not discard the page
             continue
@@ -168,7 +198,9 @@ def _parse_by_rule(
     return result
 
 
-def _next_page(source: dict, body: str, final_url: str, requested_url: str) -> str | None:
+def _next_page(
+    source: dict, body: str, final_url: str, requested_url: str
+) -> str | None:
     rule = str(source.get("ruleNextPage") or "").strip()
     if not rule:
         return None
@@ -196,7 +228,8 @@ async def fetch_content_raw(source: dict, item: dict) -> str:
         return ""
     if not link:
         return ""
-    request = await asyncio.to_thread(AnalyzeUrl,
+    request = await asyncio.to_thread(
+        AnalyzeUrl,
         link,
         base_url=str(source.get("sourceUrl") or ""),
         source=runtime_source(source),
@@ -205,10 +238,14 @@ async def fetch_content_raw(source: dict, item: dict) -> str:
     response = await fetch_str(request)
     if response.error or not response.ok:
         raise FetchError(response.error or f"HTTP {response.status}", response.status)
+
     def parse_content():
-        ar = AnalyzeRule(rule_data=item, source=runtime_source(source), base_url=response.url)
+        ar = AnalyzeRule(
+            rule_data=item, source=runtime_source(source), base_url=response.url
+        )
         ar.set_content(response.body, base_url=response.url)
         return ar.get_string(rule, unescape=False)
+
     return await asyncio.to_thread(parse_content)
 
 
@@ -278,27 +315,33 @@ def parse_default_feed(
         content_node = _child(item, "encoded", "content")
         description = _inner(description_node)
         content = _inner(content_node)
-        pub_date = _text(_child(item, "pubdate", "published", "updated", "date", "time"))
+        pub_date = _text(
+            _child(item, "pubdate", "published", "updated", "date", "time")
+        )
         image = ""
         for c in list(item):
             lname = _local(c.tag)
             if lname == "thumbnail" and c.attrib.get("url"):
                 image = str(c.attrib["url"])
                 break
-            if lname == "enclosure" and str(c.attrib.get("type", "")).startswith("image/"):
+            if lname == "enclosure" and str(c.attrib.get("type", "")).startswith(
+                "image/"
+            ):
                 image = str(c.attrib.get("url") or "")
                 break
         image = image or _first_image(content, description)
         if not title and not link:
             continue
-        articles.append({
-            "origin": source_url,
-            "sort": sort_name,
-            "title": title or link,
-            "link": urljoin(base, link),
-            "pubDate": pub_date,
-            "description": description,
-            "content": content,
-            "image": urljoin(base, image) if image else "",
-        })
+        articles.append(
+            {
+                "origin": source_url,
+                "sort": sort_name,
+                "title": title or link,
+                "link": urljoin(base, link),
+                "pubDate": pub_date,
+                "description": description,
+                "content": content,
+                "image": urljoin(base, image) if image else "",
+            }
+        )
     return articles

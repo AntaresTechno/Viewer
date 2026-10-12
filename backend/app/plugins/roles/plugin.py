@@ -38,7 +38,9 @@ def create_router(ctx: "PluginContext") -> APIRouter:
     router = APIRouter(tags=["roles"])
 
     class RoleBody(BaseModel):
-        name: Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=64)]
+        name: Annotated[
+            str, StringConstraints(strip_whitespace=True, min_length=1, max_length=64)
+        ]
         description: str = Field(default="", max_length=256)
         permissions: list[str] = Field(default_factory=list, max_length=500)
 
@@ -98,8 +100,10 @@ def create_router(ctx: "PluginContext") -> APIRouter:
         if await db.scalar(select(Role).where(Role.name == body.name)):
             raise HTTPException(400, "权限组名称已存在")
         r = Role(
-            name=body.name, description=body.description,
-            permissions=permissions, is_system=False,
+            name=body.name,
+            description=body.description,
+            permissions=permissions,
+            is_system=False,
         )
         db.add(r)
         try:
@@ -166,9 +170,7 @@ def create_router(ctx: "PluginContext") -> APIRouter:
         db: AsyncSession = Depends(get_db),
     ):
         ids = set(body.ids)
-        rows = (
-            await db.execute(select(Role).where(Role.id.in_(ids)))
-        ).scalars().all()
+        rows = (await db.execute(select(Role).where(Role.id.in_(ids)))).scalars().all()
         if any(role.is_system for role in rows):
             raise HTTPException(400, "系统内置权限组不可批量删除")
         for role in rows:

@@ -1,4 +1,5 @@
 """Classify mixed Legado source payloads and import each destination atomically."""
+
 from __future__ import annotations
 
 import json
@@ -41,7 +42,9 @@ def classify_sources(items: list) -> dict:
     for entry in preview["items"]:
         if not entry["selectable"]:
             continue
-        bucket = entry["kind"] if entry["kind"] in ("books", "subscriptions") else "media"
+        bucket = (
+            entry["kind"] if entry["kind"] in ("books", "subscriptions") else "media"
+        )
         buckets[bucket].append(entry["source"])
 
     return {
@@ -100,9 +103,8 @@ async def import_classified_sources(
     return {
         "added": sum(value["added"] for value in results.values()),
         "updated": sum(value["updated"] for value in results.values()),
-        "skipped": plan["skipped"] + sum(
-            value["skipped"] for value in results.values()
-        ),
+        "skipped": plan["skipped"]
+        + sum(value["skipped"] for value in results.values()),
         "classified": plan["classified"],
         "categories": results,
         "warnings": (plan["warnings"] + media.get("warnings", []))[:20],

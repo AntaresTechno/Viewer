@@ -1,4 +1,5 @@
 """Media source adapter protocol and per-format factory."""
+
 from __future__ import annotations
 
 from dataclasses import dataclass, field
@@ -19,6 +20,7 @@ class ResolvedMedia:
 
     video/audio：``streams`` 列表；comic：``images`` 列表。
     """
+
     kind: str
     streams: list[dict] = field(default_factory=list)
     subtitles: list[dict] = field(default_factory=list)
@@ -33,6 +35,7 @@ class ResolvedMedia:
 @dataclass
 class LegacyDocument:
     """旧式 HTML 播放器兼容层返回给前端的隔离文档。"""
+
     html: str = ""
     iframe_key: str = ""
     warning: str = ""
@@ -52,22 +55,32 @@ class MediaSourceAdapter:
     def list_sorts(self) -> list[schemas.MediaSort]:  # pragma: no cover - abstract
         raise NotImplementedError
 
-    async def list_items(self, sort: dict, page: int) -> MediaCatalogPage:  # pragma: no cover
+    async def list_items(
+        self, sort: dict, page: int
+    ) -> MediaCatalogPage:  # pragma: no cover
         raise NotImplementedError
 
-    async def search_items(self, keyword: str, page: int) -> MediaCatalogPage:  # pragma: no cover
+    async def search_items(
+        self, keyword: str, page: int
+    ) -> MediaCatalogPage:  # pragma: no cover
         raise NotImplementedError
 
     def get_detail(self, item: dict) -> schemas.MediaCatalogItem:  # pragma: no cover
         raise NotImplementedError
 
-    async def get_units(self, item: dict, refresh: bool = True) -> list[schemas.MediaUnitDto]:  # pragma: no cover
+    async def get_units(
+        self, item: dict, refresh: bool = True
+    ) -> list[schemas.MediaUnitDto]:  # pragma: no cover
         raise NotImplementedError
 
-    async def resolve_unit(self, item: dict, unit: dict) -> ResolvedMedia:  # pragma: no cover
+    async def resolve_unit(
+        self, item: dict, unit: dict
+    ) -> ResolvedMedia:  # pragma: no cover
         raise NotImplementedError
 
-    async def render_legacy_document(self, item: dict) -> LegacyDocument | None:  # pragma: no cover
+    async def render_legacy_document(
+        self, item: dict
+    ) -> LegacyDocument | None:  # pragma: no cover
         return None
 
 

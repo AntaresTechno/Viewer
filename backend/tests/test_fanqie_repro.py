@@ -5,6 +5,7 @@ Network-dependent cases are skipped when the host cannot reach the endpoints.
 
 Run:  backend\\.venv\\Scripts\\python.exe -m pytest backend/tests -q
 """
+
 from __future__ import annotations
 
 import json
@@ -24,6 +25,7 @@ from app.legado_rule.source_bridge import InfoMapBridge, bridges_for  # noqa: E4
 ENGINES = ["quickjs"]
 all_engines = pytest.mark.parametrize("engine", ENGINES, ids=ENGINES)
 
+
 @pytest.fixture(autouse=True)
 def _restore_engine():
     """Restore the process-global QuickJS availability cache."""
@@ -34,7 +36,10 @@ def _restore_engine():
 
 SOURCE_FIXTURE = ROOT / "fq0826_e50d60ac.json"
 if not SOURCE_FIXTURE.is_file():
-    pytest.skip("番茄实源回归需要本地 fq0826_e50d60ac.json；通用引擎测试不依赖此文件", allow_module_level=True)
+    pytest.skip(
+        "番茄实源回归需要本地 fq0826_e50d60ac.json；通用引擎测试不依赖此文件",
+        allow_module_level=True,
+    )
 RAW = json.loads(SOURCE_FIXTURE.read_text(encoding="utf-8"))
 SOURCE = RAW[0] if isinstance(RAW, list) else RAW
 
@@ -44,8 +49,9 @@ BASE_URL = SOURCE["bookSourceUrl"]
 def _net_ok() -> bool:
     """Whether the 番茄 API host is reachable (explore cases need it)."""
     try:
-        socket.create_connection(("api-sinfonlinec.fanqiesdk.com", 443),
-                                 timeout=3).close()
+        socket.create_connection(
+            ("api-sinfonlinec.fanqiesdk.com", 443), timeout=3
+        ).close()
     except OSError:
         return False
     return True
@@ -63,10 +69,16 @@ def _signer_ok() -> bool:
 
         r = httpx.post(
             "https://sg.91loli.cc/api/sign",
-            json={"user": "fq0826",
-                  "auth": "cd0ca0a47a9b453b5b2c8229609eddf0bc1f4b02",
-                  "url": "https://reading.snssdk.com/x", "params": {},
-                  "device": {}, "body": None, "cookie": "", "header": None},
+            json={
+                "user": "fq0826",
+                "auth": "cd0ca0a47a9b453b5b2c8229609eddf0bc1f4b02",
+                "url": "https://reading.snssdk.com/x",
+                "params": {},
+                "device": {},
+                "body": None,
+                "cookie": "",
+                "header": None,
+            },
             timeout=20,
         )
         return r.status_code == 200
@@ -77,19 +89,21 @@ def _signer_ok() -> bool:
 LIVE_SOURCES = os.getenv("VIEWER_TEST_LIVE_SOURCES") == "1"
 NET_OK = LIVE_SOURCES and _net_ok()
 SIGNER_OK = NET_OK and _signer_ok()
-requires_net = pytest.mark.skipif(
-    not NET_OK, reason="番茄 API 不可达（离线环境跳过）"
-)
+requires_net = pytest.mark.skipif(not NET_OK, reason="番茄 API 不可达（离线环境跳过）")
 
 
 def evaluator(engine: str = "quickjs", **extra):
     js_bridge._engine_name = engine
     bindings = {
         "__bridge__": js_bridge.JavaBridge(owner=None, base_url=BASE_URL),
-        "cookie": {}, "cache": {},
+        "cookie": {},
+        "cache": {},
         "source": SOURCE,
-        "book": {"bookUrl": "https://reading.snssdk.com/x?book_id=1",
-                 "name": "T", "group": 0},
+        "book": {
+            "bookUrl": "https://reading.snssdk.com/x?book_id=1",
+            "name": "T",
+            "group": 0,
+        },
         "result": None,
         "baseUrl": BASE_URL,
         "__ns__": bridges_for(SOURCE),
@@ -111,8 +125,7 @@ def test_jslib_symbols_are_functions(engine):
     """Rhino's `with(javaImport(...)){}` leaks top-level const/let to script
     scope; ES engines drop them, so jsLib helpers vanish."""
     ev = evaluator(engine)
-    for sym in ("gzip", "ungz", "b64En", "b64De", "md5", "rStr", "Hex",
-                "rHex"):
+    for sym in ("gzip", "ungz", "b64En", "b64De", "md5", "rStr", "Hex", "rHex"):
         assert typeof(ev, sym) == "function", f"{sym} is {typeof(ev, sym)}"
 
 
@@ -146,9 +159,14 @@ def test_eval_loginurl_leaks_ck(engine):
 def test_eval_loginurl_defines_helpers(engine):
     ev = evaluator(engine)
     ev.eval("eval(String(source.loginUrl));")
-    for sym, want in (("test", "function"), ("login", "function"),
-                      ("look", "function"), ("original", "object"),
-                      ("Page1", "number"), ("Tagnum", "string")):
+    for sym, want in (
+        ("test", "function"),
+        ("login", "function"),
+        ("look", "function"),
+        ("original", "object"),
+        ("Page1", "number"),
+        ("Tagnum", "string"),
+    ):
         assert typeof(ev, sym) == want, f"{sym} is {typeof(ev, sym)}"
 
 
@@ -176,9 +194,7 @@ def test_rule_declaring_its_own_ck_does_not_break(engine):
     eval'd declaration must not collide with the outer lexical binding."""
     ev = evaluator(engine)
     out = ev.eval(
-        "eval(String(source.loginUrl));\n"
-        'let ck = "sessionid=" + Map(\'token：\');\n'
-        "ck;"
+        "eval(String(source.loginUrl));\nlet ck = \"sessionid=\" + Map('token：');\nck;"
     )
     assert "sessionid=" in str(out)
 
@@ -190,14 +206,16 @@ def test_get_login_info_map_is_a_map(engine):
     ev.eval("source.getLoginInfoMap();")
     assert typeof(ev, "source.getLoginInfoMap().get") == "function"
     assert ev.eval("typeof source.getLoginInfoMap().get('x');") in (
-        "string", "object", "undefined")
+        "string",
+        "object",
+        "undefined",
+    )
 
 
 @all_engines
 def test_login_info_map_put_set(engine):
     ev = evaluator(engine)
-    ev.eval("var infoMap = source.getLoginInfoMap();"
-            "infoMap.set({'k': 'v'});")
+    ev.eval("var infoMap = source.getLoginInfoMap();infoMap.set({'k': 'v'});")
     assert str(ev.eval("infoMap.get('k');")) == "v"
 
 
@@ -206,16 +224,16 @@ def test_login_info_map_put_set(engine):
 def test_connect_returns_strresponse(engine):
     ev = evaluator(engine)
     assert typeof(ev, "java.connect('http://127.0.0.1:1/x').body") == "function"
-    assert typeof(ev,
-                  "java.connect('http://127.0.0.1:1/x').raw().request().url"
-                  ) == "function"
+    assert (
+        typeof(ev, "java.connect('http://127.0.0.1:1/x').raw().request().url")
+        == "function"
+    )
 
 
 @all_engines
 def test_connect_exposes_resolved_url(engine):
     ev = evaluator(engine)
-    url = ev.eval("java.connect('http://127.0.0.1:1/x')"
-                  ".raw().request().url();")
+    url = ev.eval("java.connect('http://127.0.0.1:1/x').raw().request().url();")
     assert str(url).startswith("http")
 
 
@@ -224,9 +242,10 @@ def test_ajax_all_returns_response_objects(engine):
     """legado's `StrResponse` exposes `body()`/`code()` as methods."""
     ev = evaluator(engine)
     for prop in ("body", "url", "code"):
-        assert typeof(
-            ev, f"java.ajaxAll(['http://127.0.0.1:1/x'])[0].{prop}"
-        ) == "function"
+        assert (
+            typeof(ev, f"java.ajaxAll(['http://127.0.0.1:1/x'])[0].{prop}")
+            == "function"
+        )
 
 
 @all_engines
@@ -295,6 +314,7 @@ def test_cache_expired_entry_is_dropped():
     ev.eval("cache.put('t_exp', 'v', 1);")
     ev.eval("cache.deleteMemory('t_exp');")
     import time as _t
+
     _t.sleep(1.1)
     assert ev.eval("cache.get('t_exp', true);") is None
 
@@ -332,9 +352,14 @@ def test_book_write_propagates_to_python(engine):
 @all_engines
 def test_missing_java_apis_are_stubbed(engine):
     ev = evaluator(engine)
-    for call in ("java.toast('x')", "java.longToast('x')",
-                 "java.refreshExplore()", "java.getThemeMode()",
-                 "java.removeCookie('a', 'b')", "java.getCookie('a', 'b')"):
+    for call in (
+        "java.toast('x')",
+        "java.longToast('x')",
+        "java.refreshExplore()",
+        "java.getThemeMode()",
+        "java.removeCookie('a', 'b')",
+        "java.getCookie('a', 'b')",
+    ):
         ev.eval(call + ";")  # must not raise AttributeError
 
 
@@ -425,7 +450,8 @@ def test_rule_book_info_init_is_executed():
     wb.AnalyzeRule = SpyRule
     try:
         wb._apply_book_info_rules(
-            src2, {"name": "x"}, "{}", "https://example.invalid/x")
+            src2, {"name": "x"}, "{}", "https://example.invalid/x"
+        )
     finally:
         wb.AnalyzeRule = orig
     assert hits, "init rule was never evaluated"
@@ -437,9 +463,10 @@ def test_rule_book_info_init_can_replace_content():
 
     src2 = dict(SOURCE)
     rbi = dict(SOURCE.get("ruleBookInfo") or {})
-    rbi["init"] = "@js:'{\"name\": \"REPLACED\"}'"
+    rbi["init"] = '@js:\'{"name": "REPLACED"}\''
     rbi["name"] = "$.name"
     src2["ruleBookInfo"] = rbi
     out = wb._apply_book_info_rules(
-        src2, {"name": ""}, "{}", "https://example.invalid/x")
+        src2, {"name": ""}, "{}", "https://example.invalid/x"
+    )
     assert out.get("name") == "REPLACED"

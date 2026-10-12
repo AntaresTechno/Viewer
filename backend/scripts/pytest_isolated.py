@@ -1,4 +1,5 @@
 """Run backend tests without using the production book-source session file."""
+
 import sys
 from pathlib import Path
 from tempfile import TemporaryDirectory
@@ -18,7 +19,9 @@ def main() -> int:
     with TemporaryDirectory(prefix="viewer-pytest-", dir=temporary_root) as temporary:
         source_state._STATE_PATH = Path(temporary) / "guest-state.json"
         try:
-            return pytest.main(["--basetemp", str(Path(temporary) / "pytest"), *sys.argv[1:]])
+            return pytest.main(
+                ["--basetemp", str(Path(temporary) / "pytest"), *sys.argv[1:]]
+            )
         finally:
             source_state._STATE_PATH = original
 

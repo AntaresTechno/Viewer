@@ -73,17 +73,14 @@ function relTime(iso: string | null | undefined): string {
   const startOfDay = new Date();
   startOfDay.setHours(0, 0, 0, 0);
   const days = Math.floor((startOfDay.getTime() - t) / 86_400_000);
-  if (days <= 0)
-    return `今天 ${new Date(t).toTimeString().slice(0, 5)}`;
+  if (days <= 0) return `今天 ${new Date(t).toTimeString().slice(0, 5)}`;
   if (days === 1) return "昨天";
   if (days < 30) return `${days} 天前`;
   return `${iso.slice(0, 10)}`;
 }
 
 /* ---- 近 14 天迷你柱状图 ---- */
-const maxDaily = computed(() =>
-  Math.max(60, ...daily.value.map((d) => d.seconds)),
-);
+const maxDaily = computed(() => Math.max(60, ...daily.value.map((d) => d.seconds)));
 
 interface StatCard {
   label: string;
@@ -97,7 +94,11 @@ const statCards = computed<StatCard[]>(() => {
   return [
     { label: "今日阅读", value: fmtDuration(s.todaySeconds), sub: `连续 ${s.streakDays} 天` },
     { label: "累计时长", value: fmtDuration(s.totalSeconds), sub: `已读 ${s.totalDays} 天` },
-    { label: "累计阅读", value: `${s.totalBooks} 本`, sub: `书架 ${summary.value?.updates.length ?? 0} 本有更新` },
+    {
+      label: "累计阅读",
+      value: `${s.totalBooks} 本`,
+      sub: `书架 ${summary.value?.updates.length ?? 0} 本有更新`,
+    },
   ];
 });
 
@@ -151,7 +152,9 @@ function continueReading(b: {
       <div v-if="daily.some((d) => d.seconds > 0)" class="chart-card">
         <div class="chart-head">
           <span class="stat-label">近 14 天</span>
-          <span class="chart-total">共 {{ fmtDuration(daily.reduce((a, b) => a + b.seconds, 0)) }}</span>
+          <span class="chart-total"
+            >共 {{ fmtDuration(daily.reduce((a, b) => a + b.seconds, 0)) }}</span
+          >
         </div>
         <div class="bars">
           <div
@@ -188,7 +191,9 @@ function continueReading(b: {
           <span class="es-title">还没有阅读记录</span>
           <span>从书架挑一本开始，或去搜索找本新书。</span>
           <span class="es-act">
-            <button type="button" class="chip selected" @click="$router.push('/search')">去搜索</button>
+            <button type="button" class="chip selected" @click="$router.push('/search')"
+              >去搜索</button
+            >
           </span>
         </div>
 
@@ -279,8 +284,12 @@ function continueReading(b: {
   .stat-card {
     animation: rise-in 0.5s var(--app-ease-spring, cubic-bezier(0.3, 1.12, 0.4, 1)) both;
   }
-  .stat-card:nth-child(2) { animation-delay: 0.05s; }
-  .stat-card:nth-child(3) { animation-delay: 0.1s; }
+  .stat-card:nth-child(2) {
+    animation-delay: 0.05s;
+  }
+  .stat-card:nth-child(3) {
+    animation-delay: 0.1s;
+  }
 }
 .stat-label {
   font-size: 12px;

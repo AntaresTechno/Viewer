@@ -5,9 +5,11 @@
   display: grid;
   place-items: center;
   background:
-    radial-gradient(1200px 500px at 20% -10%,
+    radial-gradient(
+      1200px 500px at 20% -10%,
       color-mix(in srgb, var(--m-color-primary) 14%, transparent),
-      transparent),
+      transparent
+    ),
     var(--m-color-background);
   padding: 24px;
 }

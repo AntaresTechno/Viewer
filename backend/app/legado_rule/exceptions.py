@@ -1,4 +1,5 @@
 """Shared rule-engine exceptions."""
+
 from __future__ import annotations
 
 

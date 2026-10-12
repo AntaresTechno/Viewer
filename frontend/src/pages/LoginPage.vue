@@ -1,12 +1,7 @@
 <script setup lang="ts">
 import { ref } from "vue";
 import { useRoute, useRouter } from "vue-router";
-import {
-  MiuixButton,
-  MiuixCard,
-  MiuixInput,
-  MiuixText,
-} from "miuix-vue";
+import { MiuixButton, MiuixCard, MiuixInput, MiuixText } from "miuix-vue";
 import PasswordField from "@/components/PasswordField.vue";
 import { useAuth } from "@/stores/auth";
 import { errMsg } from "@/api/client";
@@ -21,7 +16,8 @@ const busy = ref(false);
 const error = ref("");
 
 function onEnter(event: KeyboardEvent) {
-  if (event.isComposing || event.keyCode === 229 || !(event.target instanceof HTMLInputElement)) return;
+  if (event.isComposing || event.keyCode === 229 || !(event.target instanceof HTMLInputElement))
+    return;
   event.preventDefault();
   void submit();
 }
@@ -37,7 +33,9 @@ async function submit() {
   try {
     await auth.login(username.value.trim(), password.value);
     const next = route.query.next;
-    await router.replace(typeof next === "string" && next.startsWith("/") && !next.startsWith("//") ? next : "/");
+    await router.replace(
+      typeof next === "string" && next.startsWith("/") && !next.startsWith("//") ? next : "/",
+    );
   } catch (e) {
     error.value = errMsg(e);
   } finally {

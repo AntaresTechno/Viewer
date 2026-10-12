@@ -1,4 +1,5 @@
 """Tests for the discover/explore crawling pipeline (explore_kinds + explore_book)."""
+
 from __future__ import annotations
 
 import asyncio
@@ -38,10 +39,13 @@ class TestExploreKinds:
     def test_json_array_format(self):
         src = {
             "bookSourceUrl": "http://x",
-            "exploreUrl": json.dumps([
-                {"title": "热门", "url": "/hot", "type": "url"},
-                {"title": "输入", "type": "text", "chars": ["a", "b"]},
-            ], ensure_ascii=False),
+            "exploreUrl": json.dumps(
+                [
+                    {"title": "热门", "url": "/hot", "type": "url"},
+                    {"title": "输入", "type": "text", "chars": ["a", "b"]},
+                ],
+                ensure_ascii=False,
+            ),
         }
         kinds = web_book.explore_kinds(src)
         assert kinds[0] == {"title": "热门", "url": "/hot", "type": "url"}
@@ -74,10 +78,15 @@ EXPLORE_HTML = """
 """
 
 
-def _patch_fetch(monkeypatch, body: str, status: int = 200,
-                 url: str = "http://s.example.com/explore.html"):
+def _patch_fetch(
+    monkeypatch,
+    body: str,
+    status: int = 200,
+    url: str = "http://s.example.com/explore.html",
+):
     async def fake_fetch(_aurl):
         return StrResponse(url, body, status)
+
     monkeypatch.setattr(web_book, "fetch_str", fake_fetch)
     return url
 
@@ -148,7 +157,9 @@ class TestRuleFailureIsolation:
         assert source_state.get_cookie(url) == "SessionID=other; x=1"
         assert source_state.remove_cookie_key(url, "sessionid") is False
 
-    def test_explore_js_crash_does_not_erase_login_or_replay_by_domain(self, monkeypatch):
+    def test_explore_js_crash_does_not_erase_login_or_replay_by_domain(
+        self, monkeypatch
+    ):
         import json as _json
 
         from app.legado_rule import source_state, web_book
@@ -168,7 +179,8 @@ class TestRuleFailureIsolation:
         }
         monkeypatch.setattr("app.legado_rule.js_bridge.eval_js", fake_run)
         monkeypatch.setattr(
-            source_state, "remove_cookie_key",
+            source_state,
+            "remove_cookie_key",
             lambda url, key: (
                 calls["dropped"].append(url),
                 calls["dropped"].append(key),

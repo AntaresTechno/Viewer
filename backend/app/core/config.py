@@ -1,4 +1,5 @@
 """Application settings."""
+
 from __future__ import annotations
 
 import secrets
@@ -33,7 +34,9 @@ class Settings(BaseSettings):
     browser_novnc_url: str = ""
     browser_headless_cdp_url: str = ""
     browser_executable_path: str = ""
-    browser_download_base_url: str = "https://storage.googleapis.com/chromium-browser-snapshots"
+    browser_download_base_url: str = (
+        "https://storage.googleapis.com/chromium-browser-snapshots"
+    )
     browser_download_timeout: float = 600.0
     browser_revision: str = Field(default="", pattern=r"^([0-9]+)?$")
     browser_login_headless: bool = False
@@ -48,24 +51,24 @@ class Settings(BaseSettings):
         "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 "
         "(KHTML, like Gecko) Chrome/124.0 Safari/537.36"
     )
-    toc_page_limit: int = 40          # nextTocUrl 最大翻页次数
-    content_page_limit: int = 30      # nextContentUrl 最大翻页次数
+    toc_page_limit: int = 40  # nextTocUrl 最大翻页次数
+    content_page_limit: int = 30  # nextContentUrl 最大翻页次数
     search_per_source_limit: int = 20
-    image_cache_mb: int = 300         # 图片磁盘缓存上限（LRU 逐出）
+    image_cache_mb: int = 300  # 图片磁盘缓存上限（LRU 逐出）
     media_allow_private: list[str] = []  # 媒体代理允许的私网 CIDR，默认禁止
     media_tls_insecure_hosts: list[str] = []  # 仅这些媒体主机跳过 TLS 证书校验
     replace_regex_timeout: float = 5.0  # 单条净化规则正则执行超时
 
     # ---- 并发控制（"可调线程"） ----
-    parser_concurrency: int = 4        # 解析器目录/正文多页并行的最大并发请求数
+    parser_concurrency: int = 4  # 解析器目录/正文多页并行的最大并发请求数
     search_concurrency: int = Field(default=6, ge=1)
     search_global_concurrency: int = Field(default=12, ge=1)
-    prefetch_concurrency: int = 3      # 阅读器内容预取的最大并发请求数
+    prefetch_concurrency: int = 3  # 阅读器内容预取的最大并发请求数
     library_download_concurrency: int = 4  # 整本预下载的最大并发章节数
 
     # ---- 每日自动更新（拉取书架全部书籍的最新目录） ----
     daily_refresh_enabled: bool = True
-    daily_refresh_hour: int = 4        # 每天几点运行（服务器本地时间）
+    daily_refresh_hour: int = 4  # 每天几点运行（服务器本地时间）
     # 重启后若当天还没跑过，则补跑一次（默认开）
     daily_refresh_catch_up: bool = True
 

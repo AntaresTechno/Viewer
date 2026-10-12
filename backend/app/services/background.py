@@ -1,4 +1,5 @@
 """Application-owned tasks independent of HTTP request lifetimes."""
+
 from __future__ import annotations
 
 import asyncio
@@ -18,7 +19,9 @@ def accepting() -> bool:
     return not _stopping.get(asyncio.get_running_loop(), False)
 
 
-def spawn(coro: Coroutine[Any, Any, Any], *, background: bool = False, context=None) -> asyncio.Task:
+def spawn(
+    coro: Coroutine[Any, Any, Any], *, background: bool = False, context=None
+) -> asyncio.Task:
     loop = asyncio.get_running_loop()
     if _stopping.get(loop, False):
         coro.close()

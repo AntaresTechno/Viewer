@@ -4,7 +4,8 @@ export async function readSSE(response: Response, receive: (event: string, data:
     throw new Error("搜索流响应无效，请重试");
   const reader = response.body.getReader();
   const decoder = new TextDecoder();
-  let buffer = "", completed = false;
+  let buffer = "",
+    completed = false;
   function dispatch() {
     let match: RegExpExecArray | null;
     while ((match = /\r?\n\r?\n/.exec(buffer))) {

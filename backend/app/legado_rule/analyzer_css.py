@@ -6,6 +6,7 @@ Python 对象、soupsieve 用纯 Python 求值选择器，两者曾占页面解�
 内求值（带 LRU 编译缓存），典型解析提速数倍。对外的类名、方法签名与
 legado 规则语义保持完全一致。
 """
+
 from __future__ import annotations
 
 import copy
@@ -42,8 +43,9 @@ def parse_doc(doc: Any):
         # XML 文档（RSS 等）：用 XML 解析器的容错模式包一层容器，
         # 保持「容器元素」语义与旧实现一致。
         try:
-            root = etree.fromstring(stripped.encode("utf-8"),
-                                    etree.XMLParser(recover=True))
+            root = etree.fromstring(
+                stripped.encode("utf-8"), etree.XMLParser(recover=True)
+            )
             wrap = etree.Element("div")
             if isinstance(root, _ELEMENT):
                 wrap.append(root)
@@ -64,7 +66,7 @@ def _compile_css(selector: str):
     # Jsoup accepts unquoted attribute values such as og:description and
     # https://. CSSSelector requires these values to be quoted.
     selector = re.sub(
-        r'(\[[\w:-]+\s*[~|^$*]?=\s*)([\w:./#-]+)(\s*\])',
+        r"(\[[\w:-]+\s*[~|^$*]?=\s*)([\w:./#-]+)(\s*\])",
         lambda match: f'{match[1]}"{match[2]}"{match[3]}',
         selector,
     )
@@ -191,7 +193,7 @@ class AnalyzeByJSoup:
                 if last_at == -1:
                     sel, attr = seg, "text"
                 else:
-                    sel, attr = seg[:last_at], seg[last_at + 1:]
+                    sel, attr = seg[:last_at], seg[last_at + 1 :]
                 temp = self._result_last(self._select_css(sel), attr)
             else:
                 temp = self._result_list(seg)
@@ -243,8 +245,7 @@ class AnalyzeByJSoup:
 
     @staticmethod
     def _own_text(el) -> str:
-        return " ".join(
-            str(t).strip() for t in el.xpath("./text()") if str(t).strip())
+        return " ".join(str(t).strip() for t in el.xpath("./text()") if str(t).strip())
 
     # jsoup 方言：结构伪类（eq/lt/gt，元素兄弟序号）与文本伪类
     # （matches/matchesOwn 全文正则、contains/containsOwn 大小写不敏感包含）。
@@ -258,7 +259,7 @@ class AnalyzeByJSoup:
         if not m:
             return []
         base = selector[: m.start()].strip()
-        rest = selector[m.end():].strip()
+        rest = selector[m.end() :].strip()
         try:
             elements = _css_select(self.element, base) if base else [self.element]
         except Exception:  # noqa: BLE001
@@ -281,9 +282,13 @@ class AnalyzeByJSoup:
                 targets = [elements[idx]]
             else:
                 targets = [
-                    el for el in elements
-                    if (self._sibling_index(el) < arg if kind == "lt"
-                        else self._sibling_index(el) > arg)
+                    el
+                    for el in elements
+                    if (
+                        self._sibling_index(el) < arg
+                        if kind == "lt"
+                        else self._sibling_index(el) > arg
+                    )
                 ]
         else:
             kind, arg = m.group(3), m.group(4)
@@ -293,19 +298,23 @@ class AnalyzeByJSoup:
                 except re.error:
                     return []
                 if kind == "matches":
-                    targets = [el for el in elements
-                               if rx.fullmatch(self._full_text(el))]
+                    targets = [
+                        el for el in elements if rx.fullmatch(self._full_text(el))
+                    ]
                 else:
-                    targets = [el for el in elements
-                               if rx.fullmatch(self._own_text(el))]
+                    targets = [
+                        el for el in elements if rx.fullmatch(self._own_text(el))
+                    ]
             else:
                 needle = arg.lower()
                 if kind == "contains":
-                    targets = [el for el in elements
-                               if needle in self._full_text(el).lower()]
+                    targets = [
+                        el for el in elements if needle in self._full_text(el).lower()
+                    ]
                 else:
-                    targets = [el for el in elements
-                               if needle in self._own_text(el).lower()]
+                    targets = [
+                        el for el in elements if needle in self._own_text(el).lower()
+                    ]
         if not targets:
             return []
         if not rest:
@@ -458,7 +467,8 @@ class ElementsSingle:
                         found = _class_xpath(arg)(temp)
                     except Exception:  # noqa: BLE001 - arg 含特殊字符时退回逐点过滤
                         found = [
-                            e for e in temp.iter()
+                            e
+                            for e in temp.iter()
                             if _is_el(e) and arg in (e.get("class") or "").split()
                         ]
                     elements += [e for e in found if e is not temp]
@@ -471,8 +481,11 @@ class ElementsSingle:
                     elements += [e for e in temp.iter(arg) if e is not temp]
             elif head == "id":
                 elements = [temp] if temp.get("id") == arg else []
-                elements += [e for e in temp.iter() if e is not temp
-                             and _is_el(e) and e.get("id") == arg]
+                elements += [
+                    e
+                    for e in temp.iter()
+                    if e is not temp and _is_el(e) and e.get("id") == arg
+                ]
             elif head == "text":
                 elements = _containing_own_text(temp, arg)
             else:
@@ -612,7 +625,11 @@ class ElementsSingle:
                     self.indexes.append(cur_int)
                 else:
                     end_v = cur_list[-1]
-                    step_v = cur_list[0] if len(cur_list) == 2 and cur_list[0] is not None else 1
+                    step_v = (
+                        cur_list[0]
+                        if len(cur_list) == 2 and cur_list[0] is not None
+                        else 1
+                    )
                     self.indexes.append((cur_int, end_v, int(step_v)))
                     cur_list.clear()
                 if rl == "!":

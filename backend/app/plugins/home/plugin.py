@@ -51,8 +51,9 @@ def create_router(ctx: "PluginContext") -> APIRouter:
         cover = (shelf.cover_url if shelf else "") or (ref.cover_url if ref else "")
         intro = (shelf.intro if shelf else "") or (ref.intro if ref else "")
         src = (shelf.source_url if shelf else "") or (ref.source_url if ref else "")
-        last_chapter = (shelf.last_chapter if shelf else "") \
-            or (ref.last_chapter if ref else "")
+        last_chapter = (shelf.last_chapter if shelf else "") or (
+            ref.last_chapter if ref else ""
+        )
         return {
             "bookUrl": p.book_url,
             "sourceUrl": src,
@@ -75,32 +76,51 @@ def create_router(ctx: "PluginContext") -> APIRouter:
         user, _ = current
         today = datetime.now().astimezone().strftime("%Y-%m-%d")
 
-        recent_rows = (await db.execute(
-            select(ReadProgress).where(ReadProgress.user_id == user.id)
-            .order_by(ReadProgress.updated_at.desc()).limit(12)
-        )).scalars().all()
+        recent_rows = (
+            (
+                await db.execute(
+                    select(ReadProgress)
+                    .where(ReadProgress.user_id == user.id)
+                    .order_by(ReadProgress.updated_at.desc())
+                    .limit(12)
+                )
+            )
+            .scalars()
+            .all()
+        )
 
         # ---- 阅读时长聚合（reading_stats）----
         total_seconds = await db.scalar(
             select(func.coalesce(func.sum(ReadingStat.seconds), 0)).where(
-                ReadingStat.user_id == user.id)
+                ReadingStat.user_id == user.id
+            )
         )
         today_seconds = await db.scalar(
             select(func.coalesce(func.sum(ReadingStat.seconds), 0)).where(
-                ReadingStat.user_id == user.id, ReadingStat.day == today)
+                ReadingStat.user_id == user.id, ReadingStat.day == today
+            )
         )
         total_days = await db.scalar(
             select(func.count(func.distinct(ReadingStat.day))).where(
-                ReadingStat.user_id == user.id)
+                ReadingStat.user_id == user.id
+            )
         )
         total_books = await db.scalar(
             select(func.count(func.distinct(ReadingStat.book_url))).where(
-                ReadingStat.user_id == user.id)
+                ReadingStat.user_id == user.id
+            )
         )
-        day_rows = (await db.execute(
-            select(ReadingStat.day).where(ReadingStat.user_id == user.id)
-            .group_by(ReadingStat.day)
-        )).scalars().all()
+        day_rows = (
+            (
+                await db.execute(
+                    select(ReadingStat.day)
+                    .where(ReadingStat.user_id == user.id)
+                    .group_by(ReadingStat.day)
+                )
+            )
+            .scalars()
+            .all()
+        )
 
         # 连续阅读天数：从今天（或昨天）往前数连续有记录的天数
         days = {d for d in day_rows}
@@ -113,41 +133,64 @@ def create_router(ctx: "PluginContext") -> APIRouter:
             cursor -= timedelta(days=1)
 
         # ---- 书架有更新 ----
-        shelf_items = (await db.execute(
-            select(ShelfItem).where(
-                ShelfItem.user_id == user.id, ShelfItem.has_update.is_(True))
-            .order_by(ShelfItem.updated_at.desc()).limit(10)
-        )).scalars().all()
-        prog_by_book = {p.book_url: p for p in (
-            await db.execute(
-                select(ReadProgress).where(ReadProgress.user_id == user.id)
-            )).scalars().all()}
+        shelf_items = (
+            (
+                await db.execute(
+                    select(ShelfItem)
+                    .where(ShelfItem.user_id == user.id, ShelfItem.has_update.is_(True))
+                    .order_by(ShelfItem.updated_at.desc())
+                    .limit(10)
+                )
+            )
+            .scalars()
+            .all()
+        )
+        prog_by_book = {
+            p.book_url: p
+            for p in (
+                await db.execute(
+                    select(ReadProgress).where(ReadProgress.user_id == user.id)
+                )
+            )
+            .scalars()
+            .all()
+        }
         updates = []
         for it in shelf_items:
             p = prog_by_book.get(it.book_url)
-            updates.append({
-                "id": it.id,
-                "bookUrl": it.book_url,
-                "sourceUrl": it.source_url,
-                "name": it.name,
-                "author": it.author,
-                "coverUrl": it.cover_url,
-                "lastChapter": it.last_chapter,
-                "updatedAt": _iso(it.updated_at),
-                "readAt": _iso(p.updated_at) if p else None,
-            })
+            updates.append(
+                {
+                    "id": it.id,
+                    "bookUrl": it.book_url,
+                    "sourceUrl": it.source_url,
+                    "name": it.name,
+                    "author": it.author,
+                    "coverUrl": it.cover_url,
+                    "lastChapter": it.last_chapter,
+                    "updatedAt": _iso(it.updated_at),
+                    "readAt": _iso(p.updated_at) if p else None,
+                }
+            )
 
         # ---- 最近阅读明细 ----
-        shelf_rows = (await db.execute(
-            select(ShelfItem).where(ShelfItem.user_id == user.id)
-        )).scalars().all()
+        shelf_rows = (
+            (await db.execute(select(ShelfItem).where(ShelfItem.user_id == user.id)))
+            .scalars()
+            .all()
+        )
         shelf_by = {r.book_url: r for r in shelf_rows}
         need_refs = [p.book_url for p in recent_rows if p.book_url not in shelf_by]
         ref_by: dict[str, BookRef] = {}
         if need_refs:
-            refs = (await db.execute(
-                select(BookRef).where(BookRef.book_url.in_(need_refs))
-            )).scalars().all()
+            refs = (
+                (
+                    await db.execute(
+                        select(BookRef).where(BookRef.book_url.in_(need_refs))
+                    )
+                )
+                .scalars()
+                .all()
+            )
             for r in refs:
                 ref_by.setdefault(r.book_url, r)
         recents = [
@@ -189,8 +232,10 @@ def create_router(ctx: "PluginContext") -> APIRouter:
         )
         if row is None:
             row = ReadingStat(
-                user_id=user.id, day=day,
-                book_url=body.bookUrl, source_url=body.sourceUrl,
+                user_id=user.id,
+                day=day,
+                book_url=body.bookUrl,
+                source_url=body.sourceUrl,
             )
             db.add(row)
         row.seconds = int(row.seconds or 0) + body.seconds
@@ -207,11 +252,13 @@ def create_router(ctx: "PluginContext") -> APIRouter:
         user, _ = current
         days = max(1, min(days, 60))
         since = (date.today() - timedelta(days=days - 1)).strftime("%Y-%m-%d")
-        rows = (await db.execute(
-            select(ReadingStat.day, func.sum(ReadingStat.seconds))
-            .where(ReadingStat.user_id == user.id, ReadingStat.day >= since)
-            .group_by(ReadingStat.day)
-        )).all()
+        rows = (
+            await db.execute(
+                select(ReadingStat.day, func.sum(ReadingStat.seconds))
+                .where(ReadingStat.user_id == user.id, ReadingStat.day >= since)
+                .group_by(ReadingStat.day)
+            )
+        ).all()
         by_day = {d: int(s or 0) for d, s in rows}
         out = []
         for i in range(days):

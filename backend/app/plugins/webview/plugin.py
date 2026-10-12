@@ -1,4 +1,5 @@
 """Optional WebView API and runtime setup page."""
+
 from typing import TYPE_CHECKING, Literal
 
 from fastapi import APIRouter
@@ -6,14 +7,20 @@ from fastapi import APIRouter
 
 async def shutdown():
     from .service import service
+
     await service.shutdown()
+
 
 if TYPE_CHECKING:
     from ..registry import PluginContext
 
 PLUGIN = {
-    "kind": "plugin", "name": "webview", "mount": "webview",
-    "title": "WebView", "version": "1.0.0", "order": 6,
+    "kind": "plugin",
+    "name": "webview",
+    "mount": "webview",
+    "title": "WebView",
+    "version": "1.0.0",
+    "order": 6,
     "description": "Chromium 网页登录、人机验证和无头书源渲染",
     "requires": ["engine_legado"],
     "permissions": [("webview.use", "使用 WebView 登录与人机验证")],
@@ -50,10 +57,14 @@ def create_router(ctx: "PluginContext") -> APIRouter:
         finally:
             await service.shutdown()
 
-    router = APIRouter(tags=["webview"], dependencies=[Depends(active)], lifespan=lifespan)
+    router = APIRouter(
+        tags=["webview"], dependencies=[Depends(active)], lifespan=lifespan
+    )
 
-    async def access(current=Depends(require_perm("webview.use")),
-                     login=Depends(require_perm("legado.login"))):
+    async def access(
+        current=Depends(require_perm("webview.use")),
+        login=Depends(require_perm("legado.login")),
+    ):
         return current
 
     async def invoke(coro):
@@ -62,7 +73,9 @@ def create_router(ctx: "PluginContext") -> APIRouter:
         except WebViewError as exc:
             raise HTTPException(exc.status, str(exc)) from exc
         except Exception as exc:
-            raise HTTPException(502, "WebView 页面操作失败，请刷新页面或重新打开会话") from exc
+            raise HTTPException(
+                502, "WebView 页面操作失败，请刷新页面或重新打开会话"
+            ) from exc
 
     @router.get("/status")
     async def status(current=Depends(access)):
@@ -74,6 +87,7 @@ def create_router(ctx: "PluginContext") -> APIRouter:
 
     def client_id():
         from ...services.rule_interaction import interaction
+
         scope = interaction.get()
         if scope is None or not scope.active():
             raise HTTPException(400, "验证码操作需要前端会话标识")
@@ -88,21 +102,32 @@ def create_router(ctx: "PluginContext") -> APIRouter:
         cancel: bool = False
 
     @router.post("/verifications/{sid}")
-    async def submit_verification(sid: str, body: VerificationBody, current=Depends(access)):
-        return await invoke(service._settle_verification(sid, current[0].id, client_id(), body.code, body.cancel))
+    async def submit_verification(
+        sid: str, body: VerificationBody, current=Depends(access)
+    ):
+        return await invoke(
+            service._settle_verification(
+                sid, current[0].id, client_id(), body.code, body.cancel
+            )
+        )
 
     class OpenBody(BaseModel):
         source_url: str = Field(min_length=1, max_length=8192)
         url: str | None = Field(default=None, max_length=8192)
 
     @router.post("/sessions")
-    async def open_session(body: OpenBody, current=Depends(access),
-                           db: AsyncSession = Depends(get_db)):
-        row = await db.scalar(select(BookSourceRow).where(BookSourceRow.source_url == body.source_url))
+    async def open_session(
+        body: OpenBody, current=Depends(access), db: AsyncSession = Depends(get_db)
+    ):
+        row = await db.scalar(
+            select(BookSourceRow).where(BookSourceRow.source_url == body.source_url)
+        )
         if row is None:
             raise HTTPException(404, "书源不存在")
         src = json.loads(row.raw_json)
-        target = body.url or source_login.web_login_url(src) or body.source_url.split("#")[0]
+        target = (
+            body.url or source_login.web_login_url(src) or body.source_url.split("#")[0]
+        )
         try:
             validate_url(target)
         except WebViewError as exc:
@@ -123,9 +148,25 @@ def create_router(ctx: "PluginContext") -> APIRouter:
         dx: float = Field(default=0, ge=-2000, le=2000, allow_inf_nan=False)
         dy: float = Field(default=0, ge=-2000, le=2000, allow_inf_nan=False)
         text: str = Field(default="", max_length=4000)
-        key: Literal["Enter", "Tab", "Shift+Tab", "Backspace", "Delete", "Escape",
-                     "ArrowLeft", "ArrowRight", "ArrowUp", "ArrowDown", "Home", "End",
-                     "Control+A", "Meta+A"] | None = None
+        key: (
+            Literal[
+                "Enter",
+                "Tab",
+                "Shift+Tab",
+                "Backspace",
+                "Delete",
+                "Escape",
+                "ArrowLeft",
+                "ArrowRight",
+                "ArrowUp",
+                "ArrowDown",
+                "Home",
+                "End",
+                "Control+A",
+                "Meta+A",
+            ]
+            | None
+        ) = None
 
         @model_validator(mode="after")
         def require_key(self):

@@ -25,21 +25,41 @@
   .m-card-wrapper {
     animation: rise-in 0.5s var(--app-ease-spring, cubic-bezier(0.3, 1.12, 0.4, 1)) both;
   }
-  .m-card-wrapper:nth-child(2) { animation-delay: 0.04s; }
-  .m-card-wrapper:nth-child(3) { animation-delay: 0.08s; }
-  .m-card-wrapper:nth-child(4) { animation-delay: 0.12s; }
-  .m-card-wrapper:nth-child(5) { animation-delay: 0.16s; }
-  .m-card-wrapper:nth-child(n + 6) { animation-delay: 0.2s; }
+  .m-card-wrapper:nth-child(2) {
+    animation-delay: 0.04s;
+  }
+  .m-card-wrapper:nth-child(3) {
+    animation-delay: 0.08s;
+  }
+  .m-card-wrapper:nth-child(4) {
+    animation-delay: 0.12s;
+  }
+  .m-card-wrapper:nth-child(5) {
+    animation-delay: 0.16s;
+  }
+  .m-card-wrapper:nth-child(n + 6) {
+    animation-delay: 0.2s;
+  }
 
   /* 封面瓷砖入场（同容器错开，弹簧收敛） */
   .ctile {
     animation: rise-in 0.5s var(--app-ease-spring, cubic-bezier(0.3, 1.12, 0.4, 1)) both;
   }
-  .ctile:nth-child(2) { animation-delay: 0.03s; }
-  .ctile:nth-child(3) { animation-delay: 0.06s; }
-  .ctile:nth-child(4) { animation-delay: 0.09s; }
-  .ctile:nth-child(5) { animation-delay: 0.12s; }
-  .ctile:nth-child(n + 6) { animation-delay: 0.15s; }
+  .ctile:nth-child(2) {
+    animation-delay: 0.03s;
+  }
+  .ctile:nth-child(3) {
+    animation-delay: 0.06s;
+  }
+  .ctile:nth-child(4) {
+    animation-delay: 0.09s;
+  }
+  .ctile:nth-child(5) {
+    animation-delay: 0.12s;
+  }
+  .ctile:nth-child(n + 6) {
+    animation-delay: 0.15s;
+  }
 
   /* 可点击卡片：悬浮上浮（弹簧），按下即时回落 —— 悬浮态与按压态
    * 连续过渡，中途移开/按下都不会跳变。 */
@@ -243,7 +263,9 @@
   color: var(--m-color-on-surface);
   font: inherit;
   outline: none;
-  transition: border-color 0.12s ease-out, box-shadow 0.12s ease-out;
+  transition:
+    border-color 0.12s ease-out,
+    box-shadow 0.12s ease-out;
 }
 .pw-input:focus {
   border-color: var(--m-color-primary);
@@ -262,7 +284,9 @@ textarea {
   outline: none;
   padding: 10px;
   resize: vertical;
-  transition: border-color 0.12s ease-out, box-shadow 0.12s ease-out;
+  transition:
+    border-color 0.12s ease-out,
+    box-shadow 0.12s ease-out;
 }
 textarea:focus {
   border-color: var(--m-color-primary);
@@ -431,11 +455,17 @@ textarea:focus {
   }
 }
 @keyframes li-sweep {
-  to { transform: translateX(100%); }
+  to {
+    transform: translateX(100%);
+  }
 }
 @keyframes li-reveal {
-  from { opacity: 0; }
-  to { opacity: 1; }
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
 }
 @media (prefers-reduced-motion: no-preference) {
   .li-box:not(.is-ready)::after {
@@ -471,7 +501,9 @@ textarea:focus {
   background: none;
 }
 @keyframes li-breathe {
-  50% { opacity: 0.6; }
+  50% {
+    opacity: 0.6;
+  }
 }
 @media (prefers-reduced-motion: reduce) {
   .img-para img:not(.li-done):not(.li-failed) {
@@ -485,11 +517,29 @@ textarea:focus {
  * DEFAULT：默认块级居中、自适应宽度（现有行为）；
  * FULL：最大宽度撑满阅读列；TEXT：随行内联小图；
  * SINGLE：独占一屏高度。 */
-.img-para { text-align: center; }
-.img-para img { max-width: 100%; height: auto; }
-.img-style-full img { width: 100%; max-height: none; object-fit: contain; }
-.img-style-text img { display: inline-block; max-height: 1.6em; vertical-align: text-bottom; width: auto; }
-.img-style-single img { width: 100%; max-height: 78vh; object-fit: contain; }
+.img-para {
+  text-align: center;
+}
+.img-para img {
+  max-width: 100%;
+  height: auto;
+}
+.img-style-full img {
+  width: 100%;
+  max-height: none;
+  object-fit: contain;
+}
+.img-style-text img {
+  display: inline-block;
+  max-height: 1.6em;
+  vertical-align: text-bottom;
+  width: auto;
+}
+.img-style-single img {
+  width: 100%;
+  max-height: 78vh;
+  object-fit: contain;
+}
 
 /* ---- 空态 ---- */
 .empty-state {
@@ -529,8 +579,12 @@ textarea:focus {
  *    由 main.ts 里的监听器据此把值同步进 Vue 模型（自动填充不一定触发 input 事件）。
  */
 @keyframes onAutoFillStart {
-  from { background-color: transparent; }
-  to   { background-color: transparent; }
+  from {
+    background-color: transparent;
+  }
+  to {
+    background-color: transparent;
+  }
 }
 input:-webkit-autofill,
 input:-webkit-autofill:hover,

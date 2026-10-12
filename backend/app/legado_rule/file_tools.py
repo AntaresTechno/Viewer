@@ -16,6 +16,7 @@
 ``DATA_DIR/legado_files``，下载/缓存/解压/读写全部位于其下，
 越界路径显式拒绝。
 """
+
 from __future__ import annotations
 
 import hashlib
@@ -59,8 +60,11 @@ def resolve_file_path(path: str) -> Path:
     text = str(path or "")
     if not text:
         raise ValueError("文件路径为空")
-    candidate = (base / text.lstrip("/\\")).resolve() \
-        if text.startswith(("/", "\\")) else (base / text).resolve()
+    candidate = (
+        (base / text.lstrip("/\\")).resolve()
+        if text.startswith(("/", "\\"))
+        else (base / text).resolve()
+    )
     if not candidate.is_relative_to(base):
         raise ValueError(f"非法路径（越界）：{path}")
     return candidate
@@ -129,9 +133,9 @@ def fetch_url_bytes(bridge, url: str) -> bytes:
     from .net import fetch_sync_ex
 
     aurl = AnalyzeUrl(
-        bridge._expand_js_url(url),                     # noqa: SLF001
+        bridge._expand_js_url(url),  # noqa: SLF001
         base_url=bridge.base_url or url.split(",")[0],  # noqa: SLF001
-        source=bridge._owner_source(),                  # noqa: SLF001
+        source=bridge._owner_source(),  # noqa: SLF001
     )
     spec = aurl.spec()
     resp = fetch_sync_ex(
@@ -159,8 +163,7 @@ def content_bytes(bridge, url: str) -> bytes:
     try:
         return bytes.fromhex(text)
     except ValueError as exc:
-        raise ValueError(
-            f"归档内容来源既非 URL 也非十六进制串：{text[:64]}") from exc
+        raise ValueError(f"归档内容来源既非 URL 也非十六进制串：{text[:64]}") from exc
 
 
 def download_file(bridge, url: str) -> str:

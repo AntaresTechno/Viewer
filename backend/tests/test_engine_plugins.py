@@ -1,4 +1,5 @@
 """Tests for the pluggable source-engine architecture."""
+
 from __future__ import annotations
 
 import asyncio
@@ -65,8 +66,10 @@ class TestEngineRegistry:
         # 引擎 + API 混合插件：登录端点挂 /api/legado
         assert info.mount == "legado"
         assert callable(info.create_router)
-        assert ("legado.login", "管理书源登录（登录/退出/登录头/Cookie）") \
-            in info.permissions
+        assert (
+            "legado.login",
+            "管理书源登录（登录/退出/登录头/Cookie）",
+        ) in info.permissions
 
     def test_builtin_components_declare_three_kinds(self):
         discover_plugins(force=True)
@@ -104,7 +107,10 @@ class TestEngineRegistry:
         discover_plugins(force=True)
         by_name = {item.name: item for item in all_plugins()}
         assert by_name["protocol_legado"].requires == (
-            "protocol_bridge", "engine_legado", "rss", "media"
+            "protocol_bridge",
+            "engine_legado",
+            "rss",
+            "media",
         )
         assert by_name["protocol_bridge"].ui is not None
         assert by_name["protocol_bridge"].ui.entry == "ui/index.html"

@@ -1,4 +1,5 @@
 """Tests for 净化/替换规则 scope matching, application and legado import."""
+
 from __future__ import annotations
 
 import asyncio
@@ -13,9 +14,17 @@ from app.services.replace_rules import (
 
 def _rule(**kw) -> ReplaceRule:
     base = dict(
-        id=kw.pop("id", 1), name="r", group="", group_order=0, order=0,
-        is_active=True, pattern="广告", replacement="", scope="",
-        regex=False, case_sensitive=True,
+        id=kw.pop("id", 1),
+        name="r",
+        group="",
+        group_order=0,
+        order=0,
+        is_active=True,
+        pattern="广告",
+        replacement="",
+        scope="",
+        regex=False,
+        case_sensitive=True,
     )
     base.update(kw)
     return ReplaceRule(**base)
@@ -23,22 +32,33 @@ def _rule(**kw) -> ReplaceRule:
 
 class TestScopeAllows:
     def test_empty_scope_matches_all(self):
-        assert scope_allows("", book_name="任意", source_url="http://x",
-                            source_name="源")
+        assert scope_allows(
+            "", book_name="任意", source_url="http://x", source_name="源"
+        )
 
     def test_include_substring(self):
         s = "斗破苍穹||wcshuba.com"
-        assert scope_allows(s, book_name="从斗破苍穹签到开始",
-                            source_url="https://www.wcshuba.com/b", source_name="")
-        assert not scope_allows(s, book_name="遮天",
-                                source_url="https://other.com", source_name="")
+        assert scope_allows(
+            s,
+            book_name="从斗破苍穹签到开始",
+            source_url="https://www.wcshuba.com/b",
+            source_name="",
+        )
+        assert not scope_allows(
+            s, book_name="遮天", source_url="https://other.com", source_name=""
+        )
 
     def test_exclude_wins(self):
         s = "wcshuba.com\n-都市"
-        assert scope_allows(s, book_name="玄幻书",
-                            source_url="https://www.wcshuba.com", source_name="")
-        assert not scope_allows(s, book_name="都市之巅",
-                                source_url="https://www.wcshuba.com", source_name="")
+        assert scope_allows(
+            s, book_name="玄幻书", source_url="https://www.wcshuba.com", source_name=""
+        )
+        assert not scope_allows(
+            s,
+            book_name="都市之巅",
+            source_url="https://www.wcshuba.com",
+            source_name="",
+        )
 
 
 class TestApplyRules:
@@ -90,11 +110,19 @@ class TestApplyRules:
 
 class TestParseLegadoImport:
     def test_legado_shape(self):
-        payload = [{
-            "name": "去广告", "group": "基础", "groupOrder": 1, "order": 2,
-            "isActive": True, "pattern": "广告.*?结束", "replacement": "",
-            "scope": "", "regex": True,
-        }]
+        payload = [
+            {
+                "name": "去广告",
+                "group": "基础",
+                "groupOrder": 1,
+                "order": 2,
+                "isActive": True,
+                "pattern": "广告.*?结束",
+                "replacement": "",
+                "scope": "",
+                "regex": True,
+            }
+        ]
         norm = parse_legado_import(payload)
         assert len(norm) == 1
         assert norm[0]["group_order"] == 1

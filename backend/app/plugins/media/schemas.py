@@ -1,4 +1,5 @@
 """Media plugin — shared schemas, media kinds and source kind detection."""
+
 from __future__ import annotations
 
 import re
@@ -38,7 +39,9 @@ def _detect_rss_heuristic(source: dict) -> str | None:
     """只能在前三都缺失时启用的启发式识别."""
     content = str(source.get("ruleContent") or "").lower()
     # 保留 JS 后的 HTML 模板，但不把脚本里的过滤字符串当成播放器。
-    content = re.sub(r"<js>.*?</js>|<script\b[^>]*>.*?</script>", "", content, flags=re.S)
+    content = re.sub(
+        r"<js>.*?</js>|<script\b[^>]*>.*?</script>", "", content, flags=re.S
+    )
     if "@js:" in content:
         return None
     if re.search(r"<video\b", content):
@@ -49,7 +52,9 @@ def _detect_rss_heuristic(source: dict) -> str | None:
     return None
 
 
-def detect_media_kind(source: dict, explicit: str | None = None) -> tuple[str | None, list[str]]:
+def detect_media_kind(
+    source: dict, explicit: str | None = None
+) -> tuple[str | None, list[str]]:
     """按严格优先级归一化 media_kind，返回 (kind, warnings)。
 
     kind 为 None 表示没有媒体证据；自动分类保留普通书源/订阅源，
@@ -84,10 +89,9 @@ def detect_media_kind(source: dict, explicit: str | None = None) -> tuple[str | 
             heuristic = _detect_rss_heuristic(source)
             if heuristic is not None:
                 label = {"comic": "漫画", "audio": "音频", "video": "视频"}.get(
-                    heuristic, heuristic)
-                warnings.append(
-                    f"源未声明 type，已根据规则内容识别为{label}"
+                    heuristic, heuristic
                 )
+                warnings.append(f"源未声明 type，已根据规则内容识别为{label}")
                 return heuristic, warnings
             return None, warnings
         raise ValueError("暂不支持的 RssSource.type")
@@ -174,8 +178,17 @@ class MediaSort:
 
 class MediaCatalogItem:
     __slots__ = (
-        "item_key", "item_url", "title", "creator", "cover_url", "intro",
-        "latest_unit", "total_units", "tags", "source_id", "source_name",
+        "item_key",
+        "item_url",
+        "title",
+        "creator",
+        "cover_url",
+        "intro",
+        "latest_unit",
+        "total_units",
+        "tags",
+        "source_id",
+        "source_name",
         "media_kind",
     )
 
@@ -202,11 +215,28 @@ class MediaCatalogItem:
 
 
 class MediaUnitDto:
-    __slots__ = ("unit_key", "index", "title", "locator", "duration_ms", "published_at", "locked", "rule_data")
+    __slots__ = (
+        "unit_key",
+        "index",
+        "title",
+        "locator",
+        "duration_ms",
+        "published_at",
+        "locked",
+        "rule_data",
+    )
 
-    def __init__(self, unit_key: str, index: int, title: str, locator: str = "",
-                 duration_ms: int = 0, published_at: Any = None, locked: bool = False,
-                 rule_data: dict | None = None):
+    def __init__(
+        self,
+        unit_key: str,
+        index: int,
+        title: str,
+        locator: str = "",
+        duration_ms: int = 0,
+        published_at: Any = None,
+        locked: bool = False,
+        rule_data: dict | None = None,
+    ):
         self.unit_key = unit_key
         self.index = index
         self.title = title

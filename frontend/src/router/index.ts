@@ -17,8 +17,16 @@ const router = createRouter({
         { path: "home", component: () => import("@/pages/HomePage.vue") },
         { path: "shelf", component: () => import("@/pages/ShelfPage.vue") },
         { path: "rss", component: () => import("@/pages/RssPage.vue"), meta: { plugin: "rss" } },
-        { path: "search", component: () => import("@/pages/SearchPage.vue"), meta: { title: "搜索" } },
-        { path: "explore", component: () => import("@/pages/ExplorePage.vue"), meta: { title: "发现" } },
+        {
+          path: "search",
+          component: () => import("@/pages/SearchPage.vue"),
+          meta: { title: "搜索" },
+        },
+        {
+          path: "explore",
+          component: () => import("@/pages/ExplorePage.vue"),
+          meta: { title: "发现" },
+        },
         { path: "library", component: () => import("@/pages/LocalLibraryPage.vue") },
         {
           path: "/protocol",
@@ -113,7 +121,7 @@ const router = createRouter({
         },
         {
           path: "media/discover",
-          redirect: to => ({ path: "/explore", query: { ...to.query, tab: "media" } }),
+          redirect: (to) => ({ path: "/explore", query: { ...to.query, tab: "media" } }),
         },
         {
           path: "media/detail/:id",
@@ -155,13 +163,16 @@ router.beforeEach(async (to) => {
     await auth.refreshCapabilities();
     if (to.path === "/admin" || to.path.startsWith("/admin/")) {
       await auth.refreshMe();
-      if ((to.meta.superuser && !auth.isSuperuser)
-        || (typeof to.meta.permission === "string" && !auth.can(to.meta.permission))) {
-        const fallback = adminHome(key => auth.can(key), auth.isSuperuser);
+      if (
+        (to.meta.superuser && !auth.isSuperuser) ||
+        (typeof to.meta.permission === "string" && !auth.can(to.meta.permission))
+      ) {
+        const fallback = adminHome((key) => auth.can(key), auth.isSuperuser);
         return fallback && fallback !== to.path ? fallback : "/me";
       }
     }
-    if (!routePluginAvailable(to.meta, to.params.name)) return to.meta.pluginUi ? "/admin/plugins" : "/shelf";
+    if (!routePluginAvailable(to.meta, to.params.name))
+      return to.meta.pluginUi ? "/admin/plugins" : "/shelf";
   }
 });
 

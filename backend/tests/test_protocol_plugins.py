@@ -1,4 +1,5 @@
 """Custom protocol bridge and Legado book-source import integration."""
+
 from __future__ import annotations
 
 import asyncio
@@ -63,9 +64,7 @@ def test_legado_resolver_matches_md3_uri_shape():
 
     plugin.create_router(None)
     source = "https://qyyuapi.com/sy/hx/V3.0.json"
-    action = resolve_uri(
-        "legado://import/bookSource?src=" + quote(source, safe="")
-    )
+    action = resolve_uri("legado://import/bookSource?src=" + quote(source, safe=""))
     assert action.handler == "protocol_legado"
     assert action.action == "source.import"
     assert action.payload == {"src": source}
@@ -110,9 +109,7 @@ def test_plugin_admin_exposes_generic_ui_endpoint():
             assert listed.status_code == 200
             by_name = {item["name"]: item for item in listed.json()["items"]}
             assert by_name["protocol_bridge"]["ui"] == {"title": "协议桥设置"}
-            assert by_name["protocol_legado"]["ui"] == {
-                "title": "Legado 协议工具"
-            }
+            assert by_name["protocol_legado"]["ui"] == {"title": "Legado 协议工具"}
 
             opened = await client.get("/api/plugins/protocol_legado/ui")
             assert opened.status_code == 200
@@ -170,9 +167,13 @@ def test_mixed_legado_sources_are_classified_into_separate_stores():
             "video": 1,
         }
         async with factory() as session:
-            books = (await session.execute(select(models.BookSourceRow))).scalars().all()
+            books = (
+                (await session.execute(select(models.BookSourceRow))).scalars().all()
+            )
             rss = (await session.execute(select(models.RssSourceRow))).scalars().all()
-            media = (await session.execute(select(models.MediaSourceRow))).scalars().all()
+            media = (
+                (await session.execute(select(models.MediaSourceRow))).scalars().all()
+            )
         assert [row.source_name for row in books] == ["普通小说"]
         assert [row.source_name for row in rss] == ["文章订阅"]
         assert {row.source_name: row.media_kind for row in media} == {
@@ -215,11 +216,14 @@ def test_protocol_resolve_confirm_and_import(monkeypatch):
     monkeypatch.setattr(registry, "engine_keys", lambda: ["legado"])
 
     source_url = "https://qyyuapi.com/sy/hx/V3.0.json"
-    source_json = json.dumps({
-        "bookSourceName": "协议导入测试源",
-        "bookSourceUrl": "https://books.example.test",
-        "bookSourceGroup": "测试,协议",
-    }, ensure_ascii=False)
+    source_json = json.dumps(
+        {
+            "bookSourceName": "协议导入测试源",
+            "bookSourceUrl": "https://books.example.test",
+            "bookSourceGroup": "测试,协议",
+        },
+        ensure_ascii=False,
+    )
 
     async def fake_fetch(url: str, **kwargs):
         assert url == source_url
@@ -238,7 +242,9 @@ def test_protocol_resolve_confirm_and_import(monkeypatch):
         async with engine.begin() as connection:
             await connection.run_sync(models.Base.metadata.create_all)
         transport = httpx.ASGITransport(app=app)
-        async with httpx.AsyncClient(transport=transport, base_url="http://test") as client:
+        async with httpx.AsyncClient(
+            transport=transport, base_url="http://test"
+        ) as client:
             uri = "legado://import/bookSource?src=" + quote(source_url, safe="")
             resolved = await client.post(
                 "/api/protocol-bridge/resolve", json={"uri": uri}

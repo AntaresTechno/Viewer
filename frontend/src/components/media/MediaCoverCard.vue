@@ -53,8 +53,15 @@ function percent(it: MediaLibraryItem): number | null {
 </script>
 
 <template>
-  <div class="ctile media-tile" role="button" tabindex="0" :aria-label="title" @click="emit('open')"
-    @keydown.enter.self.prevent="emit('open')" @keydown.space.self.prevent="emit('open')">
+  <div
+    class="ctile media-tile"
+    role="button"
+    tabindex="0"
+    :aria-label="title"
+    @click="emit('open')"
+    @keydown.enter.self.prevent="emit('open')"
+    @keydown.space.self.prevent="emit('open')"
+  >
     <span class="ctile-cover">
       <span v-if="loading" class="ctile-loading"><MiuixProgressIndicator /></span>
       <img
@@ -79,7 +86,11 @@ function percent(it: MediaLibraryItem): number | null {
         {{ (item as MediaCatalogItem).creator || (item as MediaCatalogItem).mediaKind }}
       </template>
     </span>
-    <span v-if="mode === 'library'" class="ctile-progress" :class="{ idle: percent(item as MediaLibraryItem) == null }">
+    <span
+      v-if="mode === 'library'"
+      class="ctile-progress"
+      :class="{ idle: percent(item as MediaLibraryItem) == null }"
+    >
       <i :style="{ width: `${percent(item as MediaLibraryItem) ?? 0}%` }" />
     </span>
 
@@ -90,13 +101,17 @@ function percent(it: MediaLibraryItem): number | null {
         </button>
         <button type="button" class="tbtn" @click.stop="emit('detail')">详情</button>
       </span>
+      <button v-if="isLibrary" type="button" class="tbtn danger" @click.stop="emit('remove')"
+        >移出</button
+      >
       <button
-        v-if="isLibrary"
+        v-else-if="canAdd !== false"
         type="button"
-        class="tbtn danger"
-        @click.stop="emit('remove')"
-      >移出</button>
-      <button v-else-if="canAdd !== false" type="button" class="tbtn" :disabled="loading" @click.stop="emit('add')">{{ loading ? "收藏中…" : "收藏" }}</button>
+        class="tbtn"
+        :disabled="loading"
+        @click.stop="emit('add')"
+        >{{ loading ? "收藏中…" : "收藏" }}</button
+      >
     </span>
   </div>
 </template>
@@ -105,14 +120,41 @@ function percent(it: MediaLibraryItem): number | null {
 .media-tile {
   isolation: isolate;
 }
-.tile-ops, .tile-ops-left { display: flex; align-items: center; gap: 4px; }
-.tile-ops { justify-content: space-between; flex-wrap: wrap; margin-top: 2px; }
-.tbtn { border: 0; border-radius: var(--app-shape-sm); padding: 6px 8px; background: transparent;
-  color: var(--app-color-primary); cursor: pointer; font: inherit; font-size: 12px; }
-.tbtn:hover { background: var(--app-color-surface-high); }
-.tbtn:focus-visible { outline: 2px solid var(--app-color-primary); outline-offset: 2px; }
-.tbtn:disabled { opacity: .5; cursor: default; }
-.tbtn.danger { color: var(--app-color-error); }
+.tile-ops,
+.tile-ops-left {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+.tile-ops {
+  justify-content: space-between;
+  flex-wrap: wrap;
+  margin-top: 2px;
+}
+.tbtn {
+  border: 0;
+  border-radius: var(--app-shape-sm);
+  padding: 6px 8px;
+  background: transparent;
+  color: var(--app-color-primary);
+  cursor: pointer;
+  font: inherit;
+  font-size: 12px;
+}
+.tbtn:hover {
+  background: var(--app-color-surface-high);
+}
+.tbtn:focus-visible {
+  outline: 2px solid var(--app-color-primary);
+  outline-offset: 2px;
+}
+.tbtn:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+.tbtn.danger {
+  color: var(--app-color-error);
+}
 .ctile-loading {
   position: absolute;
   inset: 0;

@@ -109,10 +109,14 @@ async function download(book: LibraryBook) {
 
 async function clearLibrary(book: LibraryBook) {
   const n = book.storedChapters;
-  if (!await showConfirm(
-    `清除《${book.name}》的全部 ${n} 章缓存？此操作不可撤销。`,
-    { title: "清除章节缓存", confirmText: "清除", danger: true },
-  )) return;
+  if (
+    !(await showConfirm(`清除《${book.name}》的全部 ${n} 章缓存？此操作不可撤销。`, {
+      title: "清除章节缓存",
+      confirmText: "清除",
+      danger: true,
+    }))
+  )
+    return;
   try {
     await api.libraryClear(book.sourceUrl, book.bookUrl);
     await showAlert(`已清除《${book.name}》的 ${n} 章缓存。`);
@@ -139,9 +143,7 @@ function percent(b: LibraryBook): number {
 }
 
 function jobFor(b: LibraryBook): DownloadJob | undefined {
-  return jobs.value.find(
-    (j) => j.sourceUrl === b.sourceUrl && j.bookUrl === b.bookUrl,
-  );
+  return jobs.value.find((j) => j.sourceUrl === b.sourceUrl && j.bookUrl === b.bookUrl);
 }
 
 onMounted(() => {
@@ -159,7 +161,9 @@ onBeforeUnmount(() => stopPolling());
       </div>
       <div class="head-actions">
         <MiuixButton @click="load" :disabled="loading">刷新</MiuixButton>
-        <MiuixButton v-if="auth.can('books.shelf.write')" type="primary" @click="showImport = true">导入 TXT / EPUB</MiuixButton>
+        <MiuixButton v-if="auth.can('books.shelf.write')" type="primary" @click="showImport = true"
+          >导入 TXT / EPUB</MiuixButton
+        >
       </div>
     </div>
 
@@ -189,20 +193,24 @@ onBeforeUnmount(() => stopPolling());
           max="32"
           step="1"
           v-model.number="concurrency"
-        >
+        />
         <span class="dl-ctl-hint">整本预下载同时抓取的章节数，越大越快、越费流量。</span>
       </div>
 
       <div v-if="runningJob" class="dl-banner">
         <div class="dl-row">
-          <span>正在下载<strong>{{ runningJob.name }}</strong></span>
+          <span
+            >正在下载<strong>{{ runningJob.name }}</strong></span
+          >
           <span v-if="runningJob.total">{{ runningJob.done }} / {{ runningJob.total }}</span>
         </div>
         <div v-if="runningJob.current" class="dl-current">当前：{{ runningJob.current }}</div>
         <div class="progress">
           <div
             class="progress-fill"
-            :style="{ width: `${runningJob.total ? (runningJob.done / runningJob.total) * 100 : 0}%` }"
+            :style="{
+              width: `${runningJob.total ? (runningJob.done / runningJob.total) * 100 : 0}%`,
+            }"
           />
         </div>
       </div>
@@ -227,7 +235,8 @@ onBeforeUnmount(() => stopPolling());
             <div class="name">{{ b.name }}</div>
             <div class="author">{{ b.author || "佚名" }}</div>
             <div class="meta">
-              {{ b.sourceUrl.startsWith('local://') ? '本地导入' : '已下载' }} {{ b.storedChapters }}
+              {{ b.sourceUrl.startsWith("local://") ? "本地导入" : "已下载" }}
+              {{ b.storedChapters }}
               <template v-if="b.totalChapters"> / 共 {{ b.totalChapters }} 章</template>
               <span v-else>章</span>
             </div>
@@ -254,13 +263,17 @@ onBeforeUnmount(() => stopPolling());
             </MiuixButton>
             <MiuixButton
               v-if="b.sourceUrl.startsWith('local://')"
-              size="small" type="primary" @click="openBook(b)"
-            >打开书籍</MiuixButton>
+              size="small"
+              type="primary"
+              @click="openBook(b)"
+              >打开书籍</MiuixButton
+            >
             <MiuixButton
               v-if="b.storedChapters > 0 && !b.sourceUrl.startsWith('local://')"
               size="small"
               @click="clearLibrary(b)"
-            >清除缓存</MiuixButton>
+              >清除缓存</MiuixButton
+            >
           </div>
         </div>
       </MiuixCard>
@@ -287,8 +300,23 @@ onBeforeUnmount(() => stopPolling());
   gap: 12px;
   margin-bottom: 14px;
 }
-.head-actions { display:flex; flex-wrap:wrap; gap:8px; }
-@media(max-width:600px) { .head { flex-direction:column; } .row { flex-wrap:wrap; } .act { flex-direction:row; flex-wrap:wrap; } }
+.head-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+@media (max-width: 600px) {
+  .head {
+    flex-direction: column;
+  }
+  .row {
+    flex-wrap: wrap;
+  }
+  .act {
+    flex-direction: row;
+    flex-wrap: wrap;
+  }
+}
 .title {
   font-size: 20px;
   font-weight: 600;

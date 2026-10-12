@@ -5,6 +5,7 @@ running event loop and one thread-safe sync ``httpx.Client`` shared by worker
 threads. Reusing connections skips the TCP+TLS handshake on every chapter
 page / java.ajax call, which dominates latency against slow book sites.
 """
+
 from __future__ import annotations
 
 import asyncio
@@ -37,7 +38,9 @@ _async_clients: dict[int, tuple[asyncio.AbstractEventLoop, httpx.AsyncClient]] =
 _sync_client: httpx.Client | None = None
 _sync_lock = threading.Lock()
 # 每代理一条连接池（httpx 不支持按请求换代理）
-_async_proxy_clients: dict[tuple[asyncio.AbstractEventLoop, str], httpx.AsyncClient] = {}
+_async_proxy_clients: dict[
+    tuple[asyncio.AbstractEventLoop, str], httpx.AsyncClient
+] = {}
 _sync_proxy_clients: dict[str, httpx.Client] = {}
 _proxy_lock = threading.Lock()
 
@@ -71,7 +74,7 @@ class ConcurrentRateLimiter:
                 try:
                     if idx > 0:
                         access_limit = int(rate[:idx])
-                        interval = int(rate[idx + 1:])
+                        interval = int(rate[idx + 1 :])
                         if access_limit <= 0 or interval <= 0:
                             raise ValueError(rate)
                     else:
@@ -81,8 +84,11 @@ class ConcurrentRateLimiter:
                 except ValueError:
                     return 0.0
                 self._records[key] = {
-                    "rate": rate, "time": now,
-                    "limit": access_limit, "interval": interval, "freq": 1,
+                    "rate": rate,
+                    "time": now,
+                    "limit": access_limit,
+                    "interval": interval,
+                    "freq": 1,
                 }
                 return 0.0
             next_time = rec["time"] + rec["interval"] / 1000.0
@@ -323,16 +329,20 @@ async def fetch(
                 await _rate_limiter.acquire(rate_key, rate)
             if data_uri:
                 return StrResponse(
-                    url, _hex_or_text(
-                        base64.b64decode(data_uri.group(1)), resp_type),
-                    200, {})
+                    url,
+                    _hex_or_text(base64.b64decode(data_uri.group(1)), resp_type),
+                    200,
+                    {},
+                )
             merged = _merge_headers(headers)
             if cookie_jar:
                 merged = await asyncio.to_thread(_attach_cookie, url, merged)
             check()
             with cookie_scope(cookie_jar):
                 resp = await client.request(
-                    method.upper(), url, headers=merged,
+                    method.upper(),
+                    url,
+                    headers=merged,
                     content=_encode_body(body, method, charset),
                     timeout=timeout or settings.request_timeout,
                     follow_redirects=follow_redirects,
@@ -340,8 +350,11 @@ async def fetch(
             if cookie_jar:
                 await asyncio.to_thread(_capture_cookies, resp)
             return StrResponse(
-                str(resp.url), _hex_or_text(resp.content, resp_type, charset),
-                resp.status_code, dict(resp.headers))
+                str(resp.url),
+                _hex_or_text(resp.content, resp_type, charset),
+                resp.status_code,
+                dict(resp.headers),
+            )
         except Exception as exc:  # noqa: BLE001
             last_error = exc
     return StrResponse(url, f"请求失败: {last_error}", status=0, error=str(last_error))
@@ -357,8 +370,9 @@ def _encode_body(body: str | None, method: str, charset: str | None) -> bytes | 
         return body.encode("utf-8")
 
 
-def _hex_or_text(content: bytes, resp_type: str | None,
-                 charset: str | None = None) -> str:
+def _hex_or_text(
+    content: bytes, resp_type: str | None, charset: str | None = None
+) -> str:
     """legado AnalyzeUrl.getStrResponseAwait：type 非空 → 字节以 hex 字符串
     交付（小写、无分隔符，Kotlin ByteArray.toHexString() 语义）；否则按
     charset 解码为文本。"""
@@ -367,7 +381,9 @@ def _hex_or_text(content: bytes, resp_type: str | None,
     return decode_body(content, charset)
 
 
-def fetch_sync(url: str, *, timeout: float | None = None, retries: int = 0) -> StrResponse:
+def fetch_sync(
+    url: str, *, timeout: float | None = None, retries: int = 0
+) -> StrResponse:
     """Synchronous GET used inside JS bridges."""
     return fetch_sync_ex(url, timeout=timeout, retries=retries)
 
@@ -401,24 +417,32 @@ def fetch_sync_ex(
                 _rate_limiter.acquire_blocking(rate_key, rate)
             if data_uri:
                 return StrResponse(
-                    url, _hex_or_text(
-                        base64.b64decode(data_uri.group(1)), resp_type),
-                    200, {})
+                    url,
+                    _hex_or_text(base64.b64decode(data_uri.group(1)), resp_type),
+                    200,
+                    {},
+                )
             merged = _merge_headers(headers)
             if cookie_jar:
                 merged = _attach_cookie(url, merged)
             check()
             with cookie_scope(cookie_jar):
                 resp = client.request(
-                    method.upper(), url, headers=merged,
+                    method.upper(),
+                    url,
+                    headers=merged,
                     content=_encode_body(body, method, charset),
                     timeout=timeout or settings.request_timeout,
                     follow_redirects=follow_redirects,
                 )
             if cookie_jar:
                 _capture_cookies(resp)
-            return StrResponse(str(resp.url), _hex_or_text(resp.content, resp_type, charset),
-                               resp.status_code, dict(resp.headers))
+            return StrResponse(
+                str(resp.url),
+                _hex_or_text(resp.content, resp_type, charset),
+                resp.status_code,
+                dict(resp.headers),
+            )
         except Exception as exc:  # noqa: BLE001
             last_error = exc
     return StrResponse(url, f"请求失败: {last_error}", status=0, error=str(last_error))
@@ -443,13 +467,20 @@ def post_sync(
         check()
         with cookie_scope(cookie_jar):
             resp = get_sync_client().post(
-                url, headers=merged, content=_encode_body(body, "POST", charset),
-                timeout=timeout or settings.request_timeout, follow_redirects=follow_redirects,
+                url,
+                headers=merged,
+                content=_encode_body(body, "POST", charset),
+                timeout=timeout or settings.request_timeout,
+                follow_redirects=follow_redirects,
             )
         if cookie_jar:
             _capture_cookies(resp)
-        return StrResponse(str(resp.url), decode_body(resp.content), resp.status_code,
-                           dict(resp.headers))
+        return StrResponse(
+            str(resp.url),
+            decode_body(resp.content),
+            resp.status_code,
+            dict(resp.headers),
+        )
     except Exception as exc:  # noqa: BLE001
         return StrResponse(url, f"请求失败: {exc}", status=0, error=str(exc))
 

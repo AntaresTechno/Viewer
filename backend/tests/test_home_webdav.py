@@ -3,6 +3,7 @@
 DB 场景与 test_toc_queue 相同约束：aiosqlite + StaticPool 绑定创建循环，
 所有步骤（含 httpx ASGITransport 调 FastAPI 应用）跑在同一个 asyncio loop。
 """
+
 from __future__ import annotations
 
 import asyncio
@@ -39,13 +40,19 @@ class FakeEngine:
         self.last_title = last_title
 
     async def book_info(self, src, book):
-        return {**book, "tocUrl": "http://s.example/toc",
-                "lastChapter": self.last_title}
+        return {
+            **book,
+            "tocUrl": "http://s.example/toc",
+            "lastChapter": self.last_title,
+        }
 
     async def get_toc(self, src, book, toc_url):
         return [
-            {"title": f"第{i}章", "url": f"http://s.example/c{i}",
-             "baseUrl": "http://s.example/toc"}
+            {
+                "title": f"第{i}章",
+                "url": f"http://s.example/c{i}",
+                "baseUrl": "http://s.example/toc",
+            }
             for i in range(self.n_chapters)
         ]
 
@@ -99,8 +106,12 @@ def api_app(db_env, monkeypatch):
     app = FastAPI()
     app.include_router(home_router(None), prefix="/api/home")
     app.include_router(webdav_router(None), prefix="/api/webdav")
-    return {"app": app, "user": user, "factory": db_env["factory"],
-            "make_tables": db_env["make_tables"]}
+    return {
+        "app": app,
+        "user": user,
+        "factory": db_env["factory"],
+        "make_tables": db_env["make_tables"],
+    }
 
 
 async def _call(app, method: str, url: str, **kw) -> httpx.Response:
@@ -112,34 +123,44 @@ async def _call(app, method: str, url: str, **kw) -> httpx.Response:
 # ------------------------------------------------- 目录刷新 → 更新检测
 def test_process_job_marks_update_on_change(db_env, monkeypatch):
     holder = {"engine": FakeEngine(n_chapters=3)}
-    monkeypatch.setattr(
-        tq, "get_engine", lambda key=None, ctx=None: holder["engine"]
-    )
+    monkeypatch.setattr(tq, "get_engine", lambda key=None, ctx=None: holder["engine"])
     factory = db_env["factory"]
 
     async def scenario():
         await db_env["make_tables"]()
         async with factory() as s:
-            s.add(BookSourceRow(
-                source_url="http://s.example", source_name="测",
-                raw_json=json.dumps({"bookSourceUrl": "http://s.example"}),
-                enabled=True,
-            ))
-            s.add(ShelfItem(user_id=1, book_url="http://s.example/b1",
-                            name="测试书", source_url="http://s.example"))
+            s.add(
+                BookSourceRow(
+                    source_url="http://s.example",
+                    source_name="测",
+                    raw_json=json.dumps({"bookSourceUrl": "http://s.example"}),
+                    enabled=True,
+                )
+            )
+            s.add(
+                ShelfItem(
+                    user_id=1,
+                    book_url="http://s.example/b1",
+                    name="测试书",
+                    source_url="http://s.example",
+                )
+            )
             await s.commit()
 
         async def run_job():
             async with factory() as s:
-                job = await tq.TocQueue.create_job(s, "http://s.example",
-                                                   "http://s.example/b1")
+                job = await tq.TocQueue.create_job(
+                    s, "http://s.example", "http://s.example/b1"
+                )
                 assert job is not None
                 jid = job.id
             await tq.process_job(jid)
             async with factory() as s:
-                return (await s.execute(
-                    select(ShelfItem).where(ShelfItem.user_id == 1)
-                )).scalars().first()
+                return (
+                    (await s.execute(select(ShelfItem).where(ShelfItem.user_id == 1)))
+                    .scalars()
+                    .first()
+                )
 
         # 第一次：初始填充，不算「有更新」
         shelf = await run_job()
@@ -166,36 +187,67 @@ def test_home_heartbeat_and_summary(api_app):
         await api_app["make_tables"]()
 
         # 心跳：同一本书两次上报累加
-        r1 = await _call(app, "POST", "/api/home/heartbeat", json={
-            "bookUrl": "http://s.example/b1", "sourceUrl": "http://s.example",
-            "seconds": 30,
-        })
+        r1 = await _call(
+            app,
+            "POST",
+            "/api/home/heartbeat",
+            json={
+                "bookUrl": "http://s.example/b1",
+                "sourceUrl": "http://s.example",
+                "seconds": 30,
+            },
+        )
         assert r1.status_code == 200
         assert r1.json()["secondsToday"] == 30
-        r2 = await _call(app, "POST", "/api/home/heartbeat", json={
-            "bookUrl": "http://s.example/b1", "seconds": 90,
-        })
+        r2 = await _call(
+            app,
+            "POST",
+            "/api/home/heartbeat",
+            json={
+                "bookUrl": "http://s.example/b1",
+                "seconds": 90,
+            },
+        )
         assert r2.json()["secondsToday"] == 120
 
         # 书架 + 阅读进度 + 一条历史统计（600s，非今天）
         async with factory() as s:
-            s.add(ShelfItem(user_id=7, book_url="http://s.example/b1",
-                            name="测试书", author="作者", cover_url="c.jpg",
-                            source_url="http://s.example"))
-            s.add(ReadProgress(user_id=7, book_url="http://s.example/b1",
-                               chapter_index=2, chapter_title="第三章"))
-            s.add(ReadingStat(user_id=7, day="2024-01-01",
-                              book_url="http://s.example/b1", seconds=600))
+            s.add(
+                ShelfItem(
+                    user_id=7,
+                    book_url="http://s.example/b1",
+                    name="测试书",
+                    author="作者",
+                    cover_url="c.jpg",
+                    source_url="http://s.example",
+                )
+            )
+            s.add(
+                ReadProgress(
+                    user_id=7,
+                    book_url="http://s.example/b1",
+                    chapter_index=2,
+                    chapter_title="第三章",
+                )
+            )
+            s.add(
+                ReadingStat(
+                    user_id=7,
+                    day="2024-01-01",
+                    book_url="http://s.example/b1",
+                    seconds=600,
+                )
+            )
             await s.commit()
 
         rs = await _call(app, "GET", "/api/home/summary")
         assert rs.status_code == 200
         data = rs.json()
-        assert data["todaySeconds"] == 120          # 只有心跳计入今天
-        assert data["totalSeconds"] == 720          # 心跳 120 + 历史种子 600
+        assert data["todaySeconds"] == 120  # 只有心跳计入今天
+        assert data["totalSeconds"] == 720  # 心跳 120 + 历史种子 600
         assert data["totalBooks"] == 1
-        assert data["totalDays"] == 2               # 今天 + 2024-01-01
-        assert data["streakDays"] == 1              # 只有今天连续
+        assert data["totalDays"] == 2  # 今天 + 2024-01-01
+        assert data["streakDays"] == 1  # 只有今天连续
         rec = data["recents"]
         assert len(rec) == 1 and rec[0]["name"] == "测试书"
         assert rec[0]["chapterTitle"] == "第三章"
@@ -204,7 +256,7 @@ def test_home_heartbeat_and_summary(api_app):
         assert rd.status_code == 200
         points = rd.json()["items"]
         assert len(points) == 7
-        assert points[-1]["seconds"] == 120         # 最后一天是今天
+        assert points[-1]["seconds"] == 120  # 最后一天是今天
 
     asyncio.run(scenario())
 
@@ -215,8 +267,9 @@ def dav_store(monkeypatch):
     """把 dav_request 换成内存对象存储，模拟一个 WebDAV 服务器。"""
     store: dict[str, bytes] = {}
 
-    async def fake_dav(method, url, *, username="", password="", data=None,
-                       headers=None, timeout=25.0):
+    async def fake_dav(
+        method, url, *, username="", password="", data=None, headers=None, timeout=25.0
+    ):
         if method == "PUT":
             store[url] = data or b""
             return 201, b"", {}
@@ -242,9 +295,11 @@ def dav_store(monkeypatch):
                 propstat = ET.SubElement(resp, f"{{{ns}}}propstat")
                 prop = ET.SubElement(propstat, f"{{{ns}}}prop")
                 ET.SubElement(prop, f"{{{ns}}}getcontentlength").text = str(
-                    len(store.get(u, b"")))
-                ET.SubElement(prop, f"{{{ns}}}getlastmodified").text = (
-                    "Mon, 01 Jan 2024 00:00:00 GMT")
+                    len(store.get(u, b""))
+                )
+                ET.SubElement(
+                    prop, f"{{{ns}}}getlastmodified"
+                ).text = "Mon, 01 Jan 2024 00:00:00 GMT"
             return 207, ET.tostring(root), {}
         if method == "MKCOL":
             return 201, b"", {}
@@ -264,13 +319,32 @@ def test_webdav_config_backup_restore_roundtrip(api_app, dav_store):
 
         # 种子用户数据
         async with factory() as s:
-            s.add(ShelfItem(user_id=7, book_url="http://s.example/b1",
-                            name="测试书", author="作者", source_url="src",
-                            last_chapter="第一章"))
-            s.add(ReadProgress(user_id=7, book_url="http://s.example/b1",
-                               chapter_index=5, chapter_title="第五章"))
-            s.add(ReadingStat(user_id=7, day="2024-01-01",
-                              book_url="http://s.example/b1", seconds=300))
+            s.add(
+                ShelfItem(
+                    user_id=7,
+                    book_url="http://s.example/b1",
+                    name="测试书",
+                    author="作者",
+                    source_url="src",
+                    last_chapter="第一章",
+                )
+            )
+            s.add(
+                ReadProgress(
+                    user_id=7,
+                    book_url="http://s.example/b1",
+                    chapter_index=5,
+                    chapter_title="第五章",
+                )
+            )
+            s.add(
+                ReadingStat(
+                    user_id=7,
+                    day="2024-01-01",
+                    book_url="http://s.example/b1",
+                    seconds=300,
+                )
+            )
             await s.commit()
 
         # 未配置时备份应报错
@@ -278,10 +352,17 @@ def test_webdav_config_backup_restore_roundtrip(api_app, dav_store):
         assert rb0.status_code == 400
 
         # 保存配置（密码不回显）
-        rc = await _call(app, "PUT", "/api/webdav/config", json={
-            "url": "https://dav.example", "username": "u",
-            "password": "p", "directory": "Backups",
-        })
+        rc = await _call(
+            app,
+            "PUT",
+            "/api/webdav/config",
+            json={
+                "url": "https://dav.example",
+                "username": "u",
+                "password": "p",
+                "directory": "Backups",
+            },
+        )
         assert rc.status_code == 200
         body = rc.json()
         assert body["hasPassword"] is True
@@ -308,8 +389,9 @@ def test_webdav_config_backup_restore_roundtrip(api_app, dav_store):
                 await s.delete(row)
             await s.commit()
 
-        rr = await _call(app, "POST", "/api/webdav/restore",
-                         json={"file": backup_res["file"]})
+        rr = await _call(
+            app, "POST", "/api/webdav/restore", json={"file": backup_res["file"]}
+        )
         assert rr.status_code == 200
         res = rr.json()
         assert res["shelfAdded"] == 1
@@ -324,8 +406,9 @@ def test_webdav_config_backup_restore_roundtrip(api_app, dav_store):
             assert stat.seconds >= 300
 
         # 非法文件名被拒绝（防路径穿越）
-        rbad = await _call(app, "POST", "/api/webdav/restore",
-                           json={"file": "../evil.json"})
+        rbad = await _call(
+            app, "POST", "/api/webdav/restore", json={"file": "../evil.json"}
+        )
         assert rbad.status_code == 400
 
     asyncio.run(scenario())
@@ -337,6 +420,7 @@ def json_keys(d):
 
 def test_process_job_no_regression_on_error_path(db_env, monkeypatch):
     """错误路径回归：引擎抛错时任务记 error、不写章节。"""
+
     def boom(*a, **k):
         raise RuntimeError("detail page blocked")
 
@@ -347,10 +431,16 @@ def test_process_job_no_regression_on_error_path(db_env, monkeypatch):
     async def scenario():
         await db_env["make_tables"]()
         async with factory() as s:
-            s.add(BookSourceRow(source_url="http://s.example", raw_json="{}",
-                                enabled=True))
-            job = TocJob(source_url="http://s.example",
-                         book_url="http://s.example/b1", status="queued")
+            s.add(
+                BookSourceRow(
+                    source_url="http://s.example", raw_json="{}", enabled=True
+                )
+            )
+            job = TocJob(
+                source_url="http://s.example",
+                book_url="http://s.example/b1",
+                status="queued",
+            )
             s.add(job)
             await s.commit()
             jid = job.id

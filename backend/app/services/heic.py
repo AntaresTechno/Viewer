@@ -16,6 +16,7 @@ The pipeline is source-agnostic and extensible:
 
 Used by the cover proxy today, and reusable by any image pipeline.
 """
+
 from __future__ import annotations
 
 import asyncio
@@ -28,11 +29,24 @@ from .image_cache import get_image
 # HEIC/HEIF MIME types plus the ISOBMFF ``ftyp`` brands that identify a HEIC,
 # regardless of the (sometimes empty / wrong) reported content-type.
 _HEIC_MIME = {
-    "image/heic", "image/heif", "image/heic-sequence", "image/heif-sequence",
+    "image/heic",
+    "image/heif",
+    "image/heic-sequence",
+    "image/heif-sequence",
 }
 _HEIC_BRANDS = (
-    b"heic", b"heix", b"hevc", b"hevx", b"heim", b"heis",
-    b"hevm", b"hevs", b"heif", b"mif1", b"mif2", b"msf1",
+    b"heic",
+    b"heix",
+    b"hevc",
+    b"hevx",
+    b"heim",
+    b"heis",
+    b"hevm",
+    b"hevs",
+    b"heif",
+    b"mif1",
+    b"mif2",
+    b"msf1",
 )
 
 
@@ -110,11 +124,10 @@ def _byteimg_rewrite(url: str) -> str | None:
     idx = p.path.find(novel)
     if idx < 0:
         return None
-    base = p.path[idx + len(novel):].split("~", 1)[0]
+    base = p.path[idx + len(novel) :].split("~", 1)[0]
     if not base:
         return None
-    return (f"{p.scheme}://{p.netloc}{novel}{base}"
-            f"~tplv-resize:225:300.image")
+    return f"{p.scheme}://{p.netloc}{novel}{base}~tplv-resize:225:300.image"
 
 
 # Byteimg is the default provider (keeps source quality); others may register.

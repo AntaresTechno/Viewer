@@ -1,4 +1,5 @@
 """Legado subscription parser compatibility tests (offline)."""
+
 from app.plugins.rss.parser import (
     _parse_by_rule,
     parse_default_feed,
@@ -29,7 +30,9 @@ ATOM = """<?xml version="1.0"?>
 
 
 def test_parse_rss_default_fields_and_absolute_urls():
-    rows = parse_default_feed("技术", RSS, "https://example.test/feed", "https://example.test/rss.xml")
+    rows = parse_default_feed(
+        "技术", RSS, "https://example.test/feed", "https://example.test/rss.xml"
+    )
     assert len(rows) == 1
     assert rows[0]["title"] == "第一篇"
     assert rows[0]["link"] == "https://example.test/posts/1"

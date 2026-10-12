@@ -1,4 +1,5 @@
 """FastAPI dependencies: current user & permission enforcement."""
+
 from __future__ import annotations
 
 from typing import Any
@@ -65,6 +66,7 @@ async def get_current_user(
             headers={"WWW-Authenticate": "Bearer"},
         )
     from ..services.rule_interaction import authorize
+
     authorize(*resolved)
     return resolved
 

@@ -86,7 +86,12 @@ function onJsonPicked(e: Event) {
   const file = (e.target as HTMLInputElement).files?.[0];
   if (file) {
     importFileName.value = file.name;
-    file.text().then((text) => { importJson.value = text; }).catch(() => {});
+    file
+      .text()
+      .then((text) => {
+        importJson.value = text;
+      })
+      .catch(() => {});
   }
   (e.target as HTMLInputElement).value = "";
 }
@@ -168,9 +173,9 @@ async function setKind(s: MediaSource, kind: MediaKind) {
 }
 
 const visibleIds = computed(() => filtered.value.map((source) => source.id));
-const allVisibleSelected = computed(() =>
-  visibleIds.value.length > 0
-  && visibleIds.value.every((id) => selectedIds.value.includes(id)),
+const allVisibleSelected = computed(
+  () =>
+    visibleIds.value.length > 0 && visibleIds.value.every((id) => selectedIds.value.includes(id)),
 );
 
 function toggleSelected(id: number) {
@@ -207,10 +212,14 @@ async function batchSetEnabled(enabled: boolean) {
 async function batchDelete() {
   const ids = [...selectedIds.value];
   if (!ids.length || batchBusy.value) return;
-  if (!await showConfirm(
-    `删除选中的 ${ids.length} 个媒体源及其媒体库条目？`,
-    { title: "批量删除媒体源", confirmText: "删除", danger: true },
-  )) return;
+  if (
+    !(await showConfirm(`删除选中的 ${ids.length} 个媒体源及其媒体库条目？`, {
+      title: "批量删除媒体源",
+      confirmText: "删除",
+      danger: true,
+    }))
+  )
+    return;
   batchBusy.value = true;
   try {
     await api.mediaDeleteSources(ids);
@@ -278,7 +287,8 @@ function kindLabel(k: string): string {
         class="chip"
         :class="{ selected: activeGroup === g.name }"
         @click="activeGroup = activeGroup === g.name ? '' : g.name"
-      >{{ g.name }}<span class="g-count">{{ g.count }}</span></button>
+        >{{ g.name }}<span class="g-count">{{ g.count }}</span></button
+      >
     </div>
 
     <BatchActionBar
@@ -298,18 +308,32 @@ function kindLabel(k: string): string {
     <MiuixCard v-else :show-indication="false" class="tbl-card">
       <table class="md-table">
         <thead>
-          <tr><th class="select-cell"><MiuixCheckbox :model-value="allVisibleSelected" aria-label="全选当前媒体源" @update:model-value="toggleAllVisible" /></th><th>名称</th><th>分组</th><th>类型</th><th>格式</th><th>状态</th><th>操作</th></tr>
+          <tr
+            ><th class="select-cell"
+              ><MiuixCheckbox
+                :model-value="allVisibleSelected"
+                aria-label="全选当前媒体源"
+                @update:model-value="toggleAllVisible" /></th
+            ><th>名称</th><th>分组</th><th>类型</th><th>格式</th><th>状态</th><th>操作</th></tr
+          >
         </thead>
         <tbody>
           <tr v-for="s in filtered" :key="s.id">
-            <td class="select-cell"><MiuixCheckbox :model-value="selectedIds.includes(s.id)" :aria-label="`选择媒体源 ${s.sourceName || s.sourceKey}`" @update:model-value="toggleSelected(s.id)" /></td>
+            <td class="select-cell"
+              ><MiuixCheckbox
+                :model-value="selectedIds.includes(s.id)"
+                :aria-label="`选择媒体源 ${s.sourceName || s.sourceKey}`"
+                @update:model-value="toggleSelected(s.id)"
+            /></td>
             <td class="name-cell">
               <span class="kind-dot" :data-kind="s.mediaKind || ''"></span>
               {{ s.sourceName || "（未命名）" }}
             </td>
             <td class="grp-cell">
               <template v-if="s.sourceGroup">
-                <span v-for="g in splitGroups(s.sourceGroup)" :key="g" class="eng-chip">{{ g }}</span>
+                <span v-for="g in splitGroups(s.sourceGroup)" :key="g" class="eng-chip">{{
+                  g
+                }}</span>
               </template>
               <span v-else>—</span>
             </td>
@@ -318,7 +342,9 @@ function kindLabel(k: string): string {
                 {{ kindLabel(s.mediaKind || "") }}
               </span>
             </td>
-            <td><code class="src-url">{{ s.sourceFormat === "book" ? "书源" : "RSS" }}</code></td>
+            <td
+              ><code class="src-url">{{ s.sourceFormat === "book" ? "书源" : "RSS" }}</code></td
+            >
             <td>{{ s.enabled ? "已启用" : "已停用" }}</td>
             <td>
               <div class="row-ops">
@@ -354,7 +380,8 @@ function kindLabel(k: string): string {
           :aria-pressed="manageTarget.mediaKind === k"
           :disabled="manageBusy"
           @click="setKind(manageTarget, k)"
-        >{{ KIND_LABEL[k] }}</button>
+          >{{ KIND_LABEL[k] }}</button
+        >
       </div>
     </SourceManageDialog>
 
@@ -367,7 +394,8 @@ function kindLabel(k: string): string {
             class="chip"
             :class="{ selected: !importKind }"
             @click="importKind = ''"
-          >自动</button>
+            >自动</button
+          >
           <button
             v-for="k in KINDS"
             :key="k"
@@ -375,7 +403,8 @@ function kindLabel(k: string): string {
             class="chip"
             :class="{ selected: importKind === k }"
             @click="importKind = importKind === k ? '' : k"
-          >{{ KIND_LABEL[k] }}</button>
+            >{{ KIND_LABEL[k] }}</button
+          >
         </div>
 
         <MiuixInput v-model="importUrl" label="从 URL 导入" single-line />
@@ -400,7 +429,8 @@ function kindLabel(k: string): string {
         ></textarea>
         <p class="hint">
           接受 Legado RssSource（sourceUrl）与 BookSource（bookSourceUrl）；未声明 type 的会按
-          <code>ruleContent</code> 是否含 <code>&lt;video&gt;</code> / <code>&lt;audio&gt;</code> 自动识别为视频/音频。
+          <code>ruleContent</code> 是否含 <code>&lt;video&gt;</code> /
+          <code>&lt;audio&gt;</code> 自动识别为视频/音频。
         </p>
         <div v-if="importErr" class="err">{{ importErr }}</div>
 
@@ -415,7 +445,8 @@ function kindLabel(k: string): string {
                 type="button"
                 class="chip small"
                 @click="setKindUndecided(u, k)"
-              >{{ KIND_LABEL[k] }}</button>
+                >{{ KIND_LABEL[k] }}</button
+              >
             </div>
           </div>
         </div>
@@ -428,14 +459,38 @@ function kindLabel(k: string): string {
       </div>
     </MiuixDialog>
 
-    <MiuixDialog :model-value="!!notice" title="提示" @update:model-value="(v:boolean)=>{ if(!v) notice='' }">
-      <div class="dlg"><p class="dlg-text">{{ notice }}</p></div>
-      <div class="dlg-actions"><MiuixButton type="primary" @click="notice=''">我知道了</MiuixButton></div>
+    <MiuixDialog
+      :model-value="!!notice"
+      title="提示"
+      @update:model-value="
+        (v: boolean) => {
+          if (!v) notice = '';
+        }
+      "
+    >
+      <div class="dlg"
+        ><p class="dlg-text">{{ notice }}</p></div
+      >
+      <div class="dlg-actions"
+        ><MiuixButton type="primary" @click="notice = ''">我知道了</MiuixButton></div
+      >
     </MiuixDialog>
-    <MiuixDialog :model-value="!!delTarget" title="删除媒体源？" @update:model-value="(v:boolean)=>{ if(!v) delTarget=null }">
-      <div class="dlg"><p class="dlg-text">将删除源<b>「{{ delTarget?.sourceName }}」</b>及其相关媒体库条目。</p></div>
+    <MiuixDialog
+      :model-value="!!delTarget"
+      title="删除媒体源？"
+      @update:model-value="
+        (v: boolean) => {
+          if (!v) delTarget = null;
+        }
+      "
+    >
+      <div class="dlg"
+        ><p class="dlg-text"
+          >将删除源<b>「{{ delTarget?.sourceName }}」</b>及其相关媒体库条目。</p
+        ></div
+      >
       <div class="dlg-actions">
-        <MiuixButton @click="delTarget=null">取消</MiuixButton>
+        <MiuixButton @click="delTarget = null">取消</MiuixButton>
         <MiuixButton class="del-btn" @click="doDelete">删除</MiuixButton>
       </div>
     </MiuixDialog>
@@ -446,51 +501,219 @@ function kindLabel(k: string): string {
 </template>
 
 <style scoped>
-.bar { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; }
-.bar-btns { display: flex; gap: 8px; }
-.search { margin-bottom: 12px; max-width: 360px; }
-.grp-row { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 12px; }
-.g-count { margin-left: 5px; font-size: 11px; opacity: 0.55; }
-.tbl-card { --app-card-pad: 4px 12px; }
-.select-cell { width: 38px; text-align: center; }
-.name-cell { font-weight: 600; }
-.kind-dot { display: inline-block; width: 8px; height: 8px; border-radius: 50%; margin-right: 6px; vertical-align: middle; }
-.kind-dot[data-kind="comic"] { background: #c98cf4; }
-.kind-dot[data-kind="audio"] { background: #67c2ef; }
-.kind-dot[data-kind="video"] { background: #ef7d7d; }
-.kind-dot[data-kind=""] { background: #bbb; }
-.grp-cell .eng-chip { margin: 1px 6px 1px 0; }
-.src-url { font-size: 12px; color: var(--m-color-on-surface-secondary); }
-.kind-pill { padding: 2px 9px; border-radius: 999px; font-size: 12px; font-weight: 600; white-space: nowrap; }
-.kind-pill[data-kind="comic"] { background: rgba(214,156,246,.3); color: #7c3aed; }
-.kind-pill[data-kind="audio"] { background: rgba(110,203,245,.3); color: #0369a1; }
-.kind-pill[data-kind="video"] { background: rgba(246,168,168,.35); color: #b91c1c; }
-.kind-pill[data-kind=""] { background: #eee; color: #777; }
-.row-ops { display: flex; align-items: center; gap: 4px; white-space: nowrap; }
-.linkbtn { background: none; border: 0; color: var(--app-color-primary,#6750a4); cursor: pointer; font-size: 13px; padding: 2px 4px; }
-.linkbtn.danger { color: #d93025; }
+.bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+.bar-btns {
+  display: flex;
+  gap: 8px;
+}
+.search {
+  margin-bottom: 12px;
+  max-width: 360px;
+}
+.grp-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-bottom: 12px;
+}
+.g-count {
+  margin-left: 5px;
+  font-size: 11px;
+  opacity: 0.55;
+}
+.tbl-card {
+  --app-card-pad: 4px 12px;
+}
+.select-cell {
+  width: 38px;
+  text-align: center;
+}
+.name-cell {
+  font-weight: 600;
+}
+.kind-dot {
+  display: inline-block;
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  margin-right: 6px;
+  vertical-align: middle;
+}
+.kind-dot[data-kind="comic"] {
+  background: #c98cf4;
+}
+.kind-dot[data-kind="audio"] {
+  background: #67c2ef;
+}
+.kind-dot[data-kind="video"] {
+  background: #ef7d7d;
+}
+.kind-dot[data-kind=""] {
+  background: #bbb;
+}
+.grp-cell .eng-chip {
+  margin: 1px 6px 1px 0;
+}
+.src-url {
+  font-size: 12px;
+  color: var(--m-color-on-surface-secondary);
+}
+.kind-pill {
+  padding: 2px 9px;
+  border-radius: 999px;
+  font-size: 12px;
+  font-weight: 600;
+  white-space: nowrap;
+}
+.kind-pill[data-kind="comic"] {
+  background: rgba(214, 156, 246, 0.3);
+  color: #7c3aed;
+}
+.kind-pill[data-kind="audio"] {
+  background: rgba(110, 203, 245, 0.3);
+  color: #0369a1;
+}
+.kind-pill[data-kind="video"] {
+  background: rgba(246, 168, 168, 0.35);
+  color: #b91c1c;
+}
+.kind-pill[data-kind=""] {
+  background: #eee;
+  color: #777;
+}
+.row-ops {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  white-space: nowrap;
+}
+.linkbtn {
+  background: none;
+  border: 0;
+  color: var(--app-color-primary, #6750a4);
+  cursor: pointer;
+  font-size: 13px;
+  padding: 2px 4px;
+}
+.linkbtn.danger {
+  color: #d93025;
+}
 
-.kind-pick { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin-bottom: 8px; }
-.pick-label { font-size: 13px; color: var(--app-color-text-muted,#777); margin-right: 2px; }
-.chip { padding: 5px 12px; border-radius: 999px; border: 1px solid var(--app-color-outline-variant,#e0e0e0);
-  background: var(--app-color-surface-2,#fff); color: var(--app-color-text,#333); cursor: pointer; font-size: 13px; }
-.chip.selected { background: var(--app-color-primary-container,#eaddff); border-color: transparent;
-  color: var(--app-color-on-primary-container,#21005d); font-weight: 600; }
-.chip.small { padding: 3px 10px; font-size: 12px; }
-.json-head { display: flex; align-items: center; gap: 10px; margin: 6px 0; flex-wrap: wrap; }
-.or { font-size: 13px; color: var(--app-color-text-muted,#777); }
-.fname { font-size: 12px; color: var(--app-color-primary,#6750a4); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 40%; }
-textarea { width: 100%; box-sizing: border-box; font-family: var(--app-font-mono, monospace); font-size: 12.5px;
-  padding: 10px; border-radius: var(--app-shape-md,10px); border: 1px solid var(--app-color-outline-variant,#e0e0e0);
-  background: var(--app-color-surface-2,#fff); color: var(--app-color-text,#111); resize: vertical;
-  transition: border-color .2s ease, box-shadow .2s ease; }
-textarea.drop { border-color: var(--app-color-primary,#6750a4); box-shadow: 0 0 0 3px color-mix(in srgb, var(--app-color-primary,#6750a4) 22%, transparent); }
-.hint { font-size: 12px; color: var(--app-color-text-muted,#888); margin-top: 6px; }
-.hint code { font-size: 11px; }
-.err { margin-top: 8px; font-size: 12.5px; color: #d93025; }
-.uncard { margin-top: 12px; padding: 12px; border-radius: var(--app-shape-md,10px); background: var(--app-color-surface-variant,#f5f5f7); }
-.un-title { font-size: 13px; font-weight: 600; margin-bottom: 8px; }
-.un-row { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 4px 0; }
-.un-name { font-size: 13px; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.un-kinds { display: flex; gap: 6px; }
+.kind-pick {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  margin-bottom: 8px;
+}
+.pick-label {
+  font-size: 13px;
+  color: var(--app-color-text-muted, #777);
+  margin-right: 2px;
+}
+.chip {
+  padding: 5px 12px;
+  border-radius: 999px;
+  border: 1px solid var(--app-color-outline-variant, #e0e0e0);
+  background: var(--app-color-surface-2, #fff);
+  color: var(--app-color-text, #333);
+  cursor: pointer;
+  font-size: 13px;
+}
+.chip.selected {
+  background: var(--app-color-primary-container, #eaddff);
+  border-color: transparent;
+  color: var(--app-color-on-primary-container, #21005d);
+  font-weight: 600;
+}
+.chip.small {
+  padding: 3px 10px;
+  font-size: 12px;
+}
+.json-head {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin: 6px 0;
+  flex-wrap: wrap;
+}
+.or {
+  font-size: 13px;
+  color: var(--app-color-text-muted, #777);
+}
+.fname {
+  font-size: 12px;
+  color: var(--app-color-primary, #6750a4);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  max-width: 40%;
+}
+textarea {
+  width: 100%;
+  box-sizing: border-box;
+  font-family: var(--app-font-mono, monospace);
+  font-size: 12.5px;
+  padding: 10px;
+  border-radius: var(--app-shape-md, 10px);
+  border: 1px solid var(--app-color-outline-variant, #e0e0e0);
+  background: var(--app-color-surface-2, #fff);
+  color: var(--app-color-text, #111);
+  resize: vertical;
+  transition:
+    border-color 0.2s ease,
+    box-shadow 0.2s ease;
+}
+textarea.drop {
+  border-color: var(--app-color-primary, #6750a4);
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--app-color-primary, #6750a4) 22%, transparent);
+}
+.hint {
+  font-size: 12px;
+  color: var(--app-color-text-muted, #888);
+  margin-top: 6px;
+}
+.hint code {
+  font-size: 11px;
+}
+.err {
+  margin-top: 8px;
+  font-size: 12.5px;
+  color: #d93025;
+}
+.uncard {
+  margin-top: 12px;
+  padding: 12px;
+  border-radius: var(--app-shape-md, 10px);
+  background: var(--app-color-surface-variant, #f5f5f7);
+}
+.un-title {
+  font-size: 13px;
+  font-weight: 600;
+  margin-bottom: 8px;
+}
+.un-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 4px 0;
+}
+.un-name {
+  font-size: 13px;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.un-kinds {
+  display: flex;
+  gap: 6px;
+}
 </style>

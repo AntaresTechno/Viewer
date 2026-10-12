@@ -57,9 +57,8 @@ declare module "miuix-vue" {
     align?: "start" | "center" | "end" | "justify";
     as?: string;
   }>;
-  export type MiuixTextType = InstanceType<typeof MiuixText> extends never
-    ? never
-    : Parameters<typeof Object>[0];
+  export type MiuixTextType =
+    InstanceType<typeof MiuixText> extends never ? never : Parameters<typeof Object>[0];
   export type MiuixTextWeight = number | string;
   export const MiuixSmallTitle: Comp<{ title?: string }>;
   export const MiuixDivider: Comp<Record<string, never>>;

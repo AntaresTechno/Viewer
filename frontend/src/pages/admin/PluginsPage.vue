@@ -19,26 +19,28 @@ const router = useRouter();
 const selectedNames = ref<string[]>([]);
 const batchBusy = ref(false);
 
-const sections = computed(() => ([
-  {
-    kind: "engine" as const,
-    title: "规则引擎",
-    description: "负责解析书源协议与规则，可按需安装、启用或停用。",
-  },
-  {
-    kind: "plugin" as const,
-    title: "插件",
-    description: "为应用增加可选功能，可独立启用或停用。",
-  },
-  {
-    kind: "core" as const,
-    title: "核心模块",
-    description: "应用运行与基础业务所需的内置模块，始终启用。",
-  },
-].map((section) => ({
-  ...section,
-  items: items.value.filter((item) => item.kind === section.kind),
-}))));
+const sections = computed(() =>
+  [
+    {
+      kind: "engine" as const,
+      title: "规则引擎",
+      description: "负责解析书源协议与规则，可按需安装、启用或停用。",
+    },
+    {
+      kind: "plugin" as const,
+      title: "插件",
+      description: "为应用增加可选功能，可独立启用或停用。",
+    },
+    {
+      kind: "core" as const,
+      title: "核心模块",
+      description: "应用运行与基础业务所需的内置模块，始终启用。",
+    },
+  ].map((section) => ({
+    ...section,
+    items: items.value.filter((item) => item.kind === section.kind),
+  })),
+);
 
 async function load() {
   loading.value = true;
@@ -105,9 +107,10 @@ async function onZipPicked(e: Event) {
 const manageableNames = computed(() =>
   items.value.filter((item) => item.canToggle).map((item) => item.name),
 );
-const allManageableSelected = computed(() =>
-  manageableNames.value.length > 0
-  && manageableNames.value.every((name) => selectedNames.value.includes(name)),
+const allManageableSelected = computed(
+  () =>
+    manageableNames.value.length > 0 &&
+    manageableNames.value.every((name) => selectedNames.value.includes(name)),
 );
 
 function toggleSelected(name: string) {
@@ -125,9 +128,11 @@ function orderedSelection(enabled: boolean): PluginItem[] {
   const ordered: PluginItem[] = [];
   while (pending.length) {
     const names = new Set(pending.map((item) => item.name));
-    const index = pending.findIndex((item) => enabled
-      ? !item.requires.some((dependency) => names.has(dependency))
-      : !pending.some((candidate) => candidate.requires.includes(item.name)));
+    const index = pending.findIndex((item) =>
+      enabled
+        ? !item.requires.some((dependency) => names.has(dependency))
+        : !pending.some((candidate) => candidate.requires.includes(item.name)),
+    );
     ordered.push(...pending.splice(index >= 0 ? index : 0, 1));
   }
   return ordered;
@@ -135,10 +140,14 @@ function orderedSelection(enabled: boolean): PluginItem[] {
 
 async function batchToggle(enabled: boolean) {
   if (!selectedNames.value.length || batchBusy.value) return;
-  if (!enabled && !await showConfirm(
-    `停用选中的 ${selectedNames.value.length} 个组件？对应入口和接口将停止提供。`,
-    { title: "批量停用组件", confirmText: "停用", danger: true },
-  )) return;
+  if (
+    !enabled &&
+    !(await showConfirm(
+      `停用选中的 ${selectedNames.value.length} 个组件？对应入口和接口将停止提供。`,
+      { title: "批量停用组件", confirmText: "停用", danger: true },
+    ))
+  )
+    return;
   batchBusy.value = true;
   try {
     for (const item of orderedSelection(enabled)) {
@@ -174,8 +183,8 @@ async function batchToggle(enabled: boolean) {
       />
     </div>
     <p class="sub">
-      组件通过 <code>PLUGIN.kind</code> 明确声明为规则引擎、插件或核心模块；
-      上传包为 ZIP 格式，根目录需包含 plugin.py。
+      组件通过 <code>PLUGIN.kind</code> 明确声明为规则引擎、插件或核心模块； 上传包为 ZIP
+      格式，根目录需包含 plugin.py。
     </p>
     <BatchActionBar
       :selected-count="selectedNames.length"
@@ -194,7 +203,9 @@ async function batchToggle(enabled: boolean) {
       <section v-for="section in sections" :key="section.kind" class="kind-section">
         <div class="section-head">
           <div>
-            <h3>{{ section.title }} <span class="count">{{ section.items.length }}</span></h3>
+            <h3>
+              {{ section.title }} <span class="count">{{ section.items.length }}</span>
+            </h3>
             <p>{{ section.description }}</p>
           </div>
         </div>
@@ -222,9 +233,15 @@ async function batchToggle(enabled: boolean) {
             </div>
             <p class="desc">{{ p.description }}</p>
             <p v-if="p.enabled && p.active === false" class="deps">尚未加载，重启后端后启用</p>
-            <p v-if="p.requires?.length" class="deps" :class="{ missing: p.missingDependencies?.length }">
+            <p
+              v-if="p.requires?.length"
+              class="deps"
+              :class="{ missing: p.missingDependencies?.length }"
+            >
               前置：{{ p.requires.join("、") }}
-              <span v-if="p.missingDependencies?.length">（未启用：{{ p.missingDependencies.join("、") }}）</span>
+              <span v-if="p.missingDependencies?.length"
+                >（未启用：{{ p.missingDependencies.join("、") }}）</span
+              >
             </p>
             <div v-if="p.ui" class="plugin-actions">
               <MiuixButton :disabled="!p.enabled || p.active === false" @click="openUi(p)">
@@ -234,7 +251,9 @@ async function batchToggle(enabled: boolean) {
             <div class="meta-row">
               <code v-if="p.mount" class="mount">/api/{{ p.mount }}</code>
               <span class="kind-badge" :class="p.kind">{{ p.kindLabel }}</span>
-              <span v-if="p.legacyManifest" class="legacy" title="建议迁移为 PLUGIN 声明">旧声明</span>
+              <span v-if="p.legacyManifest" class="legacy" title="建议迁移为 PLUGIN 声明"
+                >旧声明</span
+              >
             </div>
           </MiuixCard>
         </div>
@@ -250,12 +269,39 @@ async function batchToggle(enabled: boolean) {
   font-size: 13px;
   margin-top: 0;
 }
-.sub code { color: var(--m-color-primary); }
-.sections { display: grid; gap: 26px; }
-.section-head { margin-bottom: 11px; }
-.section-head h3 { margin: 0; color: var(--m-color-on-surface); font-size: 18px; }
-.section-head p,.none { margin: 4px 0 0; color: var(--m-color-on-surface-secondary); font-size: 13px; }
-.count { display: inline-grid; place-items: center; min-width: 22px; height: 22px; margin-left: 5px; border-radius: 999px; background: var(--m-color-surface-container-high); color: var(--m-color-on-surface-secondary); font-size: 12px; font-weight: 500; }
+.sub code {
+  color: var(--m-color-primary);
+}
+.sections {
+  display: grid;
+  gap: 26px;
+}
+.section-head {
+  margin-bottom: 11px;
+}
+.section-head h3 {
+  margin: 0;
+  color: var(--m-color-on-surface);
+  font-size: 18px;
+}
+.section-head p,
+.none {
+  margin: 4px 0 0;
+  color: var(--m-color-on-surface-secondary);
+  font-size: 13px;
+}
+.count {
+  display: inline-grid;
+  place-items: center;
+  min-width: 22px;
+  height: 22px;
+  margin-left: 5px;
+  border-radius: 999px;
+  background: var(--m-color-surface-container-high);
+  color: var(--m-color-on-surface-secondary);
+  font-size: 12px;
+  font-weight: 500;
+}
 .plug-grid {
   display: grid;
   grid-template-columns: repeat(auto-fill, minmax(280px, 1fr));
@@ -269,8 +315,20 @@ async function batchToggle(enabled: boolean) {
   justify-content: space-between;
   align-items: center;
 }
-.title-wrap { min-width: 0; display: flex; align-items: center; gap: 5px; }
-.fixed { padding: 4px 9px; border-radius: 999px; background: var(--m-color-surface-container-high); color: var(--m-color-on-surface-secondary); font-size: 11px; white-space: nowrap; }
+.title-wrap {
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  gap: 5px;
+}
+.fixed {
+  padding: 4px 9px;
+  border-radius: 999px;
+  background: var(--m-color-surface-container-high);
+  color: var(--m-color-on-surface-secondary);
+  font-size: 11px;
+  white-space: nowrap;
+}
 .ver {
   margin-left: 8px;
   color: var(--m-color-on-background-variant);
@@ -281,9 +339,17 @@ async function batchToggle(enabled: boolean) {
   font-size: 13px;
   min-height: 36px;
 }
-.deps { margin: -4px 0 10px; color: var(--m-color-on-surface-secondary); font-size: 12px; }
-.deps.missing { color: var(--m-color-error); }
-.plugin-actions { margin: 0 0 12px; }
+.deps {
+  margin: -4px 0 10px;
+  color: var(--m-color-on-surface-secondary);
+  font-size: 12px;
+}
+.deps.missing {
+  color: var(--m-color-error);
+}
+.plugin-actions {
+  margin: 0 0 12px;
+}
 .mount {
   font-family: Consolas, monospace;
   font-size: 12px;
@@ -292,10 +358,32 @@ async function batchToggle(enabled: boolean) {
   border-radius: 8px;
   color: var(--m-color-primary);
 }
-.meta-row { display: flex; align-items: center; flex-wrap: wrap; gap: 7px; }
-.kind-badge,.legacy { padding: 3px 8px; border-radius: 999px; font-size: 11px; }
-.kind-badge.engine { background: var(--m-color-tertiary-container, var(--m-color-secondary-container)); color: var(--m-color-on-tertiary-container, var(--m-color-on-secondary-container)); }
-.kind-badge.plugin { background: var(--m-color-secondary-container); color: var(--m-color-on-secondary-container); }
-.kind-badge.core { background: var(--m-color-surface-container-high); color: var(--m-color-on-surface-secondary); }
-.legacy { color: var(--m-color-error); border: 1px solid color-mix(in srgb, var(--m-color-error) 45%, transparent); }
+.meta-row {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 7px;
+}
+.kind-badge,
+.legacy {
+  padding: 3px 8px;
+  border-radius: 999px;
+  font-size: 11px;
+}
+.kind-badge.engine {
+  background: var(--m-color-tertiary-container, var(--m-color-secondary-container));
+  color: var(--m-color-on-tertiary-container, var(--m-color-on-secondary-container));
+}
+.kind-badge.plugin {
+  background: var(--m-color-secondary-container);
+  color: var(--m-color-on-secondary-container);
+}
+.kind-badge.core {
+  background: var(--m-color-surface-container-high);
+  color: var(--m-color-on-surface-secondary);
+}
+.legacy {
+  color: var(--m-color-error);
+  border: 1px solid color-mix(in srgb, var(--m-color-error) 45%, transparent);
+}
 </style>

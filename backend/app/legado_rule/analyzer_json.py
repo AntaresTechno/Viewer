@@ -1,4 +1,5 @@
 """Port of AnalyzeByJSonPath.kt using jsonpath-ng."""
+
 from __future__ import annotations
 
 import json
@@ -43,8 +44,10 @@ class _JaywayWildcard(Fields):
     def find(self, datum):
         datum = DatumInContext.wrap(datum)
         if isinstance(datum.value, list):
-            return [DatumInContext(value, path=Index(index), context=datum)
-                    for index, value in enumerate(datum.value)]
+            return [
+                DatumInContext(value, path=Index(index), context=datum)
+                for index, value in enumerate(datum.value)
+            ]
         return super().find(datum)
 
 
@@ -85,7 +88,7 @@ def read_path(data: Any, rule: str) -> Any:
     """Jayway-ish read: missing path yields None instead of raising."""
     length_tail = _LENGTH_TAIL.search(rule)
     if length_tail:
-        return _read_length(data, rule[:length_tail.start()])
+        return _read_length(data, rule[: length_tail.start()])
     expr = compile_path(rule)
     if expr is None:
         raise RuleError(f"JSONPath 无法解析: {rule}")

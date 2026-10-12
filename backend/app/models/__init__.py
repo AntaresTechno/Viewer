@@ -1,4 +1,5 @@
 """SQLAlchemy ORM models."""
+
 from __future__ import annotations
 
 from datetime import datetime, timezone
@@ -40,7 +41,9 @@ class User(Base):
     is_superuser: Mapped[bool] = mapped_column(Boolean, default=False)
     is_active: Mapped[bool] = mapped_column(Boolean, default=True)
     role_ids: Mapped[list] = mapped_column(JSON, default=list)
-    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), default=utcnow
+    )
     last_login_at: Mapped[datetime | None] = mapped_column(
         DateTime(timezone=True), nullable=True, default=None
     )
@@ -120,7 +123,9 @@ class RssArticleRow(Base):
     content: Mapped[str] = mapped_column(Text, default="")
     image: Mapped[str] = mapped_column(String(2048), default="")
     position: Mapped[int] = mapped_column(Integer, default=0)
-    fetched_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+    fetched_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), default=utcnow
+    )
 
 
 class RssReadState(Base):
@@ -152,7 +157,9 @@ class RssFavorite(Base):
     article_id: Mapped[int] = mapped_column(
         Integer, ForeignKey("rss_articles.id", ondelete="CASCADE"), index=True
     )
-    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), default=utcnow
+    )
 
 
 class ShelfItem(Base):
@@ -168,10 +175,14 @@ class ShelfItem(Base):
     intro: Mapped[str] = mapped_column(Text, default="")
     last_chapter: Mapped[str] = mapped_column(String(256), default="")
     source_url: Mapped[str] = mapped_column(String(512), default="")
-    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), default=utcnow
+    )
     # 书源侧最近一次检测到内容变化的时间（目录刷新发现新章/换章时更新），
     # 书架「按更新排序」与首页「有更新」提醒都基于它。
-    updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+    updated_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), default=utcnow
+    )
     has_update: Mapped[bool] = mapped_column(Boolean, default=False)
     # 书籍级书源变量（legado Book.variableMap：详情/目录规则写入的
     # chapter token、书源状态等），JSON 字符串；随书架行持久化，跨会话可用。
@@ -213,7 +224,9 @@ class BookRef(Base):
     kind: Mapped[str] = mapped_column(String(256), default="")
     last_chapter: Mapped[str] = mapped_column(String(256), default="")
     toc_url: Mapped[str] = mapped_column(String(1024), default="")
-    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), default=utcnow
+    )
     last_opened_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), default=utcnow, onupdate=utcnow
     )
@@ -256,7 +269,9 @@ class BookChapterContent(Base):
     url: Mapped[str] = mapped_column(String(1024), index=True)
     title: Mapped[str] = mapped_column(String(256), default="")
     content: Mapped[str] = mapped_column(Text, default="")
-    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), default=utcnow
+    )
 
 
 class BookAsset(Base):
@@ -273,7 +288,9 @@ class BookAsset(Base):
     kind: Mapped[str] = mapped_column(String(32), default="cover")
     mime: Mapped[str] = mapped_column(String(128), default="")
     blob: Mapped[bytes] = mapped_column(LargeBinary)
-    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), default=utcnow
+    )
 
 
 class TocJob(Base):
@@ -288,7 +305,9 @@ class TocJob(Base):
     status: Mapped[str] = mapped_column(String(16), default="queued")
     error: Mapped[str] = mapped_column(Text, default="")
     chapters: Mapped[int] = mapped_column(Integer, default=0)
-    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), default=utcnow
+    )
     updated_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), default=utcnow, onupdate=utcnow
     )
@@ -328,7 +347,9 @@ class PurifyPack(Base):
     origin: Mapped[str] = mapped_column(String(256), default="", index=True)
     enabled: Mapped[bool] = mapped_column(Boolean, default=True)
     order: Mapped[int] = mapped_column(Integer, default=0)
-    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), default=utcnow
+    )
 
 
 class PurifyRule(Base):
@@ -372,7 +393,9 @@ class PurifiedContent(Base):
     content: Mapped[str] = mapped_column(Text, default="")  # 净化后的正文
     fingerprint: Mapped[str] = mapped_column(String(64), default="", index=True)
     applied: Mapped[list] = mapped_column(JSON, default=list)  # 命中的规则名
-    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), default=utcnow
+    )
     updated_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), default=utcnow, onupdate=utcnow
     )
@@ -453,9 +476,7 @@ class DavResource(Base):
     """
 
     __tablename__ = "dav_resources"
-    __table_args__ = (
-        UniqueConstraint("user_id", "path", name="uq_dav_resource_path"),
-    )
+    __table_args__ = (UniqueConstraint("user_id", "path", name="uq_dav_resource_path"),)
 
     id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
     user_id: Mapped[int] = mapped_column(Integer, index=True)
@@ -501,7 +522,9 @@ class MediaSourceRow(Base):
     enabled: Mapped[bool] = mapped_column(Boolean, default=True)
     custom_order: Mapped[int] = mapped_column(Integer, default=0)
     raw_json: Mapped[str] = mapped_column(Text)
-    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), default=utcnow
+    )
     updated_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), default=utcnow, onupdate=utcnow
     )
@@ -535,8 +558,12 @@ class MediaLibraryItem(Base):
     latest_unit: Mapped[str] = mapped_column(String(256), default="")
     total_units: Mapped[int] = mapped_column(Integer, default=0)
     rule_data_json: Mapped[dict] = mapped_column(JSON, default=dict)
-    content_fingerprint: Mapped[str] = mapped_column(String(128), default="", index=True)
-    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+    content_fingerprint: Mapped[str] = mapped_column(
+        String(128), default="", index=True
+    )
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), default=utcnow
+    )
     content_updated_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), default=utcnow, onupdate=utcnow
     )

@@ -8,8 +8,8 @@ export function useSourceImportPreview() {
   const selectedSources = computed(() => {
     const indices = new Set(selected.value);
     return (preview.value?.items ?? [])
-      .filter(item => item.selectable && indices.has(item.index))
-      .map(item => item.source);
+      .filter((item) => item.selectable && indices.has(item.index))
+      .map((item) => item.source);
   });
   function invalidate() {
     version++;
@@ -28,7 +28,7 @@ export function useSourceImportPreview() {
     }
     if (current !== version) return;
     preview.value = value;
-    selected.value = value.items.filter(item => item.selectable).map(item => item.index);
+    selected.value = value.items.filter((item) => item.selectable).map((item) => item.index);
   }
   return { preview, selected, selectedSources, invalidate, load };
 }

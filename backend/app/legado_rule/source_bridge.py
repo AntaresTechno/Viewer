@@ -7,6 +7,7 @@ getLoginHeader/putLoginHeader/getVariable/put… 等可调方法），把 ``cook
 需要这些方法，因此按 BaseSource 的 JS 可见面移植成命名空间桥，经
 ``js_bridge.JsEvaluator`` 的 ``__ns__`` 机制挂载。
 """
+
 from __future__ import annotations
 
 import json
@@ -66,8 +67,7 @@ def dict_put_variable(store: dict | None, key: str, value: str) -> None:
         try:
             parsed = json.loads(raw)
             if isinstance(parsed, dict):
-                obj = {str(k): "" if v is None else str(v)
-                       for k, v in parsed.items()}
+                obj = {str(k): "" if v is None else str(v) for k, v in parsed.items()}
         except Exception:  # noqa: BLE001
             obj = {}
     obj[str(key)] = "" if value is None else str(value)
@@ -224,7 +224,7 @@ class BookBridge:
 
     # ------------------------------------------------------------- variables
     def getVariable(self, key: str | None = None) -> str:
-        """"getVariable()" 取整体 JSON（Book 的变量包），getVariable(k) 取单项。"""
+        """ "getVariable()" 取整体 JSON（Book 的变量包），getVariable(k) 取单项。"""
         self._reload()
         if key is None:
             return json.dumps(self._custom, ensure_ascii=False)
@@ -256,8 +256,7 @@ class BookBridge:
         except Exception:  # noqa: BLE001
             obj = None
         if isinstance(obj, dict):
-            self._custom = {str(k): "" if v is None else str(v)
-                            for k, v in obj.items()}
+            self._custom = {str(k): "" if v is None else str(v) for k, v in obj.items()}
             self._flush()
 
     def _flush(self) -> None:
@@ -402,8 +401,7 @@ class ChapterBridge:
         except Exception:  # noqa: BLE001
             obj = None
         if isinstance(obj, dict):
-            self._vars = {str(k): "" if v is None else str(v)
-                          for k, v in obj.items()}
+            self._vars = {str(k): "" if v is None else str(v) for k, v in obj.items()}
             self._flush()
 
     def _flush(self) -> None:
@@ -555,16 +553,14 @@ class CookieBridge:
     def cookieToMap(self, cookie: str) -> str:
         """``CookieStore.cookieToMap``：返回 JSON 串（Python dict 无法跨
         QuickJS 边界），由 ``legado_objects.js`` 还原为 Map 外形。"""
-        return json.dumps(
-            source_state.cookie_to_map(cookie), ensure_ascii=False)
+        return json.dumps(source_state.cookie_to_map(cookie), ensure_ascii=False)
 
     def mapToCookie(self, cookie_map: Any) -> str | None:
         # JS 侧可能传入 mkMap 对象（quickjs 会将其转换为 dict，含方法键），
         # 这里仅保留字符串→字符串键值。
         if isinstance(cookie_map, dict):
             cookie_map = {
-                str(k): str(v) for k, v in cookie_map.items()
-                if not callable(v)
+                str(k): str(v) for k, v in cookie_map.items() if not callable(v)
             }
         out = source_state.map_to_cookie(cookie_map)
         return out or None
@@ -589,14 +585,17 @@ class CacheBridge:
 
     def putMemory(self, key: str, value: Any) -> None:
         from .memory_cache import put
+
         put(key, value)
 
     def getFromMemory(self, key: str):
         from .memory_cache import get
+
         return get(key)
 
     def deleteMemory(self, key: str) -> None:
         from .memory_cache import delete
+
         delete(key)
 
     def get(self, key: str, only_disk: bool = False) -> str | None:

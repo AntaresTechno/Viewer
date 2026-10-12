@@ -1,4 +1,5 @@
 """Port of AnalyzeRule.kt — the main rule evaluation pipeline."""
+
 from __future__ import annotations
 
 import html
@@ -49,13 +50,24 @@ class SourceRule:
     """One pipeline stage produced by split_source_rule."""
 
     __slots__ = (
-        "mode", "raw", "rule", "replace_regex", "replacement", "replace_first",
-        "put_map", "rule_param", "rule_type",
+        "mode",
+        "raw",
+        "rule",
+        "replace_regex",
+        "replacement",
+        "replace_first",
+        "put_map",
+        "rule_param",
+        "rule_type",
     )
 
-    def __init__(self, rule_str: str, mode: str = MODE_DEFAULT,
-                 parent_is_json: bool = False,
-                 put_map: dict[str, str] | None = None):
+    def __init__(
+        self,
+        rule_str: str,
+        mode: str = MODE_DEFAULT,
+        parent_is_json: bool = False,
+        put_map: dict[str, str] | None = None,
+    ):
         self.mode = mode
         self.raw = rule_str
         self.replace_regex = ""
@@ -100,17 +112,17 @@ class SourceRule:
         matches = list(EVAL_PATTERN.finditer(rule))
         if matches:
             first = matches[0]
-            head_text = rule[:first.start()]
+            head_text = rule[: first.start()]
             if self.mode not in (MODE_JS, MODE_REGEX) and (
                 first.start() == 0 or "##" not in head_text
             ):
                 self.mode = MODE_REGEX
         for m in matches:
             if m.start() > start:
-                self._split_regex(rule[start:m.start()])
+                self._split_regex(rule[start : m.start()])
             token = m.group(0)
             if token.lower().startswith("@get:"):
-                inner = token[len("@get:{"):-1]
+                inner = token[len("@get:{") : -1]
                 self.rule_type.append(_GET_TYPE)
                 self.rule_param.append(inner)
             elif token.startswith("{{") and token.endswith("}}"):
@@ -132,7 +144,7 @@ class SourceRule:
         for m in REGEX_TOKEN.finditer(parts[0]):
             if m.start() > start:
                 self.rule_type.append(_DEFAULT_TYPE)
-                self.rule_param.append(rule_str[start:m.start()])
+                self.rule_param.append(rule_str[start : m.start()])
             self.rule_type.append(int(m.group(0)[1:]))
             self.rule_param.append(m.group(0))
             start = m.end()
@@ -170,8 +182,10 @@ class AnalyzeRule:
         self.source = source or {}
         self.book = book if isinstance(book, dict) else None
         self.chapter = chapter if isinstance(chapter, dict) else None
-        self.rss_article = rss_article if isinstance(rss_article, dict) else (
-            rule_data if isinstance(rule_data, dict) else None
+        self.rss_article = (
+            rss_article
+            if isinstance(rss_article, dict)
+            else (rule_data if isinstance(rule_data, dict) else None)
         )
         self.from_book_info = bool(from_book_info)
         self.base_url = base_url or ""
@@ -197,8 +211,9 @@ class AnalyzeRule:
         if content is None:
             raise RuleError("内容不可空")
         self.content = content
-        self.is_json = (isinstance(content, (dict, list)) and not isinstance(content, HtmlElements)) or (
-            isinstance(content, str) and _looks_like_json(content))
+        self.is_json = (
+            isinstance(content, (dict, list)) and not isinstance(content, HtmlElements)
+        ) or (isinstance(content, str) and _looks_like_json(content))
         if base_url:
             self.base_url = base_url
         return self
@@ -288,7 +303,9 @@ class AnalyzeRule:
         return str(self.source.get(key, "") or "")
 
     # ------------------------------------------------------------ splitting
-    def _split_source_rule(self, rule_str: str | None, all_in_one: bool = False) -> list[SourceRule]:
+    def _split_source_rule(
+        self, rule_str: str | None, all_in_one: bool = False
+    ) -> list[SourceRule]:
         if not rule_str:
             return []
         rule_list: list[SourceRule] = []
@@ -307,7 +324,7 @@ class AnalyzeRule:
             if m.start() < pos:
                 continue
             if m.start() > pos:
-                segments.append((rule_str[pos:m.start()].strip(), mode))
+                segments.append((rule_str[pos : m.start()].strip(), mode))
             segments.append((m.group(1), MODE_WEBJS))
             pos = m.end()
         if len(rule_str) > pos:
@@ -335,7 +352,7 @@ class AnalyzeRule:
             pieces: list[tuple[str, str]] = []
             for jm in JS_PATTERN.finditer(text):
                 if jm.start() > p:
-                    t = text[p:jm.start()].strip()
+                    t = text[p : jm.start()].strip()
                     if t:
                         pieces.append((t, mode))
                 code = jm.group(2) or jm.group(1)
@@ -353,9 +370,11 @@ class AnalyzeRule:
                 # splitPutRule 的执行次数一致（put 值可能带副作用）。
                 final.append((t, piece_mode, seg_put if i == 0 else {}))
         for text, seg_mode, seg_put in final:
-            rule_list.append(SourceRule(text, seg_mode,
-                                        parent_is_json=self.is_json,
-                                        put_map=seg_put or None))
+            rule_list.append(
+                SourceRule(
+                    text, seg_mode, parent_is_json=self.is_json, put_map=seg_put or None
+                )
+            )
         return rule_list
 
     def _split_cached(self, rule_str: str) -> list[SourceRule]:
@@ -391,7 +410,9 @@ class AnalyzeRule:
                         if isinstance(ev, float) and ev == int(ev) and abs(ev) < 1e15:
                             info_val.insert(0, "%.0f" % ev)
                         else:
-                            info_val.insert(0, ev if isinstance(ev, str) else _to_str(ev))
+                            info_val.insert(
+                                0, ev if isinstance(ev, str) else _to_str(ev)
+                            )
                 elif reg_type == _GET_TYPE:
                     info_val.insert(0, self.get(param))
                 else:
@@ -447,21 +468,19 @@ class AnalyzeRule:
                             break
                     if not num:
                         # Java：首个数字非法组号 → IndexOutOfBounds
-                        raise RuleError(
-                            f"替换串组号越界: $<{template[i + 1]}>")
+                        raise RuleError(f"替换串组号越界: $<{template[i + 1]}>")
                     g = match.group(int(num))
                     out.append(g if g is not None else "")
                     i = j
                     continue
                 if nxt == "{":
                     end = template.find("}", i + 2)
-                    name = template[i + 2:end] if end != -1 else ""
+                    name = template[i + 2 : end] if end != -1 else ""
                     if name:
                         try:
                             g = match.group(name)
                         except (IndexError, re.error) as exc:
-                            raise RuleError(
-                                f"替换串命名组不存在: ${{{name}}}") from exc
+                            raise RuleError(f"替换串命名组不存在: ${{{name}}}") from exc
                         out.append(g if g is not None else "")
                         i = end + 1
                         continue
@@ -513,23 +532,35 @@ class AnalyzeRule:
             "baseUrl": self.base_url,
             "chapter": chapter,
             "title": self.chapter_title,
-            "src": self.content if isinstance(self.content, (str, dict, list)) else None,
+            "src": self.content
+            if isinstance(self.content, (str, dict, list))
+            else None,
             "nextChapterUrl": self.next_chapter_url,
             "rssArticle": self.rss_article,
             "fromBookInfo": self.from_book_info,
-            "__ns__": bridges_for(self.source, self.book, chapter,
-                                  self.rss_article) if self.source else {},
+            "__ns__": bridges_for(self.source, self.book, chapter, self.rss_article)
+            if self.source
+            else {},
         }
 
     # eval_js 每次都要刷新的当次绑定（对齐参考 evalJS bindings 集合）
     _DYNAMIC_BINDINGS = (
-        "result", "src", "baseUrl", "book", "chapter", "title",
-        "nextChapterUrl", "rssArticle", "fromBookInfo",
+        "result",
+        "src",
+        "baseUrl",
+        "book",
+        "chapter",
+        "title",
+        "nextChapterUrl",
+        "rssArticle",
+        "fromBookInfo",
     )
 
     def eval_js(self, js_code: str, result: Any = None) -> Any:
         if detect_engine() is None:
-            raise RuleError("未安装 quickjs，无法执行书源中的 JS 规则（pip install quickjs）")
+            raise RuleError(
+                "未安装 quickjs，无法执行书源中的 JS 规则（pip install quickjs）"
+            )
         ev = self._get_js_evaluator()
         # legado 会在执行 JS 前把规则串里的 {{...}} / @get:{...} 模板整体替换
         # （位置不限，@js: 块内也一样）。番茄 bookName 规则就这么写：
@@ -541,10 +572,13 @@ class AnalyzeRule:
         # 详情 init 换内容或换 URL 后，JS 里的 src/baseUrl/title/chapter
         # 都必须是当次值；source/book 等命名空间桥由 update_bindings 做
         # 字段合并，不会被普通 dict 覆盖掉方法。
-        ev.update_bindings({
-            k: v for k, v in self._eval_bindings(result).items()
-            if k in self._DYNAMIC_BINDINGS
-        })
+        ev.update_bindings(
+            {
+                k: v
+                for k, v in self._eval_bindings(result).items()
+                if k in self._DYNAMIC_BINDINGS
+            }
+        )
         return ev.eval(js_code)
 
     def _get_js_evaluator(self) -> JsEvaluator:
@@ -581,19 +615,35 @@ class AnalyzeRule:
         return s.startswith(("@", "$.", "$[", "//"))
 
     # -------------------------------------------------------------- results
-    def get_string(self, rule_str: str | None, m_content: Any = None,
-                   is_url: bool = False, unescape: bool = True) -> str:
+    def get_string(
+        self,
+        rule_str: str | None,
+        m_content: Any = None,
+        is_url: bool = False,
+        unescape: bool = True,
+    ) -> str:
         if not rule_str:
             return ""
-        return self._get_string_impl(self._split_cached(rule_str), m_content,
-                                     is_url, unescape=unescape)
+        return self._get_string_impl(
+            self._split_cached(rule_str), m_content, is_url, unescape=unescape
+        )
 
-    def get_string_from_list(self, rules: list[SourceRule], m_content: Any = None,
-                             is_url: bool = False, unescape: bool = True) -> str:
+    def get_string_from_list(
+        self,
+        rules: list[SourceRule],
+        m_content: Any = None,
+        is_url: bool = False,
+        unescape: bool = True,
+    ) -> str:
         return self._get_string_impl(rules, m_content, is_url, unescape)
 
-    def _get_string_impl(self, rule_list: list[SourceRule], m_content: Any = None,
-                         is_url: bool = False, unescape: bool = True) -> str:
+    def _get_string_impl(
+        self,
+        rule_list: list[SourceRule],
+        m_content: Any = None,
+        is_url: bool = False,
+        unescape: bool = True,
+    ) -> str:
         result: Any = None
         content = m_content if m_content is not None else self.content
         if content is not None and rule_list:
@@ -605,12 +655,15 @@ class AnalyzeRule:
                     continue
                 rule = sr.rule
                 if rule.strip() or not sr.replace_regex:
-                    result = self._dispatch(sr, rule, result, is_url=is_url,
-                                            want="string")
+                    result = self._dispatch(
+                        sr, rule, result, is_url=is_url, want="string"
+                    )
                 if result is not None and sr.replace_regex:
                     items = result if isinstance(result, list) else [result]
                     items = [
-                        self._apply_replace_regex(sr, i if isinstance(i, str) else _to_str(i))
+                        self._apply_replace_regex(
+                            sr, i if isinstance(i, str) else _to_str(i)
+                        )
                         for i in items
                     ]
                     result = items if isinstance(result, list) else items[0]
@@ -625,14 +678,18 @@ class AnalyzeRule:
             return get_absolute_url(self.base_url, result_str.strip())
         return result_str
 
-    def get_string_list(self, rule_str: str | None, m_content: Any = None,
-                        is_url: bool = False) -> list[str] | None:
+    def get_string_list(
+        self, rule_str: str | None, m_content: Any = None, is_url: bool = False
+    ) -> list[str] | None:
         if not rule_str:
             return None
-        return self._get_string_list_impl(self._split_cached(rule_str), m_content, is_url)
+        return self._get_string_list_impl(
+            self._split_cached(rule_str), m_content, is_url
+        )
 
-    def _get_string_list_impl(self, rule_list: list[SourceRule], m_content: Any = None,
-                              is_url: bool = False) -> list[str] | None:
+    def _get_string_list_impl(
+        self, rule_list: list[SourceRule], m_content: Any = None, is_url: bool = False
+    ) -> list[str] | None:
         result: Any = None
         content = m_content if m_content is not None else self.content
         if content is not None and rule_list:
@@ -650,18 +707,23 @@ class AnalyzeRule:
                     # 会在 JS 数组上抛 "not a function"。
                     mapped: list[Any] = []
                     for it in result:
-                        ev = self.eval_js(rule, it if isinstance(it, str) else _to_str(it))
+                        ev = self.eval_js(
+                            rule, it if isinstance(it, str) else _to_str(it)
+                        )
                         if isinstance(ev, list):
                             mapped.extend(ev)
                         elif ev is not None:
                             mapped.append(ev)
                     result = mapped
                 elif rule:
-                    result = self._dispatch(sr, rule, result, is_url=is_url,
-                                            want="list")
+                    result = self._dispatch(
+                        sr, rule, result, is_url=is_url, want="list"
+                    )
                 if sr.replace_regex and isinstance(result, list):
                     result = [
-                        self._apply_replace_regex(sr, i if isinstance(i, str) else _to_str(i))
+                        self._apply_replace_regex(
+                            sr, i if isinstance(i, str) else _to_str(i)
+                        )
                         for i in result
                     ]
                 elif sr.replace_regex and isinstance(result, str):
@@ -677,7 +739,11 @@ class AnalyzeRule:
                 if absu and absu not in urls:
                     urls.append(absu)
             return urls
-        return [_to_str(x) for x in result] if isinstance(result, list) else [_to_str(result)]
+        return (
+            [_to_str(x) for x in result]
+            if isinstance(result, list)
+            else [_to_str(result)]
+        )
 
     def get_element(self, rule_str: str) -> Any:
         if not rule_str:
@@ -722,8 +788,14 @@ class AnalyzeRule:
             return []
         return [result]
 
-    def _dispatch(self, sr: SourceRule, rule: str, result: Any,
-                  is_url: bool = False, want: str = "string") -> Any:
+    def _dispatch(
+        self,
+        sr: SourceRule,
+        rule: str,
+        result: Any,
+        is_url: bool = False,
+        want: str = "string",
+    ) -> Any:
         if sr.mode == MODE_JS:
             ev = self.eval_js(rule, result)
             return ev
@@ -744,7 +816,9 @@ class AnalyzeRule:
                 return analyzer.get_object(rule)
             return analyzer.get_string(rule)
         if sr.mode == MODE_XPATH:
-            analyzer = AnalyzeByXPath(result if isinstance(result, str) else _to_str(result))
+            analyzer = AnalyzeByXPath(
+                result if isinstance(result, str) else _to_str(result)
+            )
             if want == "list":
                 return analyzer.get_string_list(rule)
             if want in ("elements", "element_single"):
@@ -777,10 +851,15 @@ class AnalyzeRule:
         url = self.base_url or str(self.source.get("bookSourceUrl") or "")
         headers = AnalyzeUrl(url, source=self.source).spec().headers if url else {}
         response = browser_host().render_inline(
-            url, html=_to_str(self.content), js=code, headers=headers,
+            url,
+            html=_to_str(self.content),
+            js=code,
+            headers=headers,
             cookie_jar=self.source.get("enabledCookieJar") is not False,
             result=json.dumps(_to_jsonable(result), ensure_ascii=False),
-            rule_bridge=self.bridge, timeout=10000, cache_first=True,
+            rule_bridge=self.bridge,
+            timeout=10000,
+            cache_first=True,
         )
         if response.error:
             raise RuleError(response.error)
@@ -795,7 +874,12 @@ class AnalyzeRule:
             return parsed if isinstance(parsed, list) else raw
         if want == "element_single":
             return parsed if isinstance(parsed, dict) else None
-        return parsed if isinstance(parsed, list) and all(isinstance(item, dict) for item in parsed) else []
+        return (
+            parsed
+            if isinstance(parsed, list)
+            and all(isinstance(item, dict) for item in parsed)
+            else []
+        )
 
     def _run_put_map(self, sr: SourceRule) -> None:
         for k, v in sr.put_map.items():

@@ -4,6 +4,7 @@ Mirrors legado's SharedJsScope (BaseSource.getShareScope used by
 AnalyzeRule.evalJS / AnalyzeUrl.evalJS) and BookList.analyzeBookList's
 bookUrlPattern redirect handling.
 """
+
 from __future__ import annotations
 
 import json
@@ -58,7 +59,9 @@ RULES = {
 
 
 def test_jslib_callable_from_rule_js():
-    ar = AnalyzeRule(source=dict(SOURCE_WITH_JSLIB), base_url="https://www.example.com/")
+    ar = AnalyzeRule(
+        source=dict(SOURCE_WITH_JSLIB), base_url="https://www.example.com/"
+    )
     ar.set_content("<p>x</p>")
     assert ar.get_string("@js:shout('abc')") == "ABC"
 
@@ -94,13 +97,15 @@ def test_head_response_exposes_case_insensitive_header(monkeypatch):
     monkeypatch.setattr(
         js_bridge.JavaBridge,
         "head",
-        lambda self, url, headers=None: json.dumps({
-            "url": url,
-            "body": "",
-            "code": 200,
-            "headers": {"ETag": '"v1"'},
-            "method": "HEAD",
-        }),
+        lambda self, url, headers=None: json.dumps(
+            {
+                "url": url,
+                "body": "",
+                "code": 200,
+                "headers": {"ETag": '"v1"'},
+                "method": "HEAD",
+            }
+        ),
     )
     ev = js_bridge.JsEvaluator({"__bridge__": js_bridge.JavaBridge()})
 
@@ -113,13 +118,19 @@ def test_get_response_exposes_body_method(monkeypatch):
     monkeypatch.setattr(
         js_bridge.JavaBridge,
         "get",
-        lambda self, url, headers=None: json.dumps({
-            "url": url, "body": "activation-json", "code": 200,
-        }),
+        lambda self, url, headers=None: json.dumps(
+            {
+                "url": url,
+                "body": "activation-json",
+                "code": 200,
+            }
+        ),
     )
     ev = js_bridge.JsEvaluator({"__bridge__": js_bridge.JavaBridge()})
 
-    assert ev.eval("java.get('https://lib.test/status', {}).body()") == "activation-json"
+    assert (
+        ev.eval("java.get('https://lib.test/status', {}).body()") == "activation-json"
+    )
 
 
 def test_aes_base64_decode_and_symmetric_crypto_object():
@@ -141,15 +152,21 @@ def test_aes_base64_decode_and_symmetric_crypto_object():
     )
     assert direct == "hello legado"
     assert wrapped == direct
-    assert ev.eval(
-        "java.aesEncodeToBase64String("
-        "'hello legado', '####xiao-han&&&&', 'AES/ECB/PKCS7Padding', '')"
-    ) == encrypted
-    assert ev.eval(
-        "java.aesBase64DecodeToString("
-        "java.aesEncodeToBase64String(false, '####xiao-han&&&&'), "
-        "'####xiao-han&&&&')"
-    ) == "false"
+    assert (
+        ev.eval(
+            "java.aesEncodeToBase64String("
+            "'hello legado', '####xiao-han&&&&', 'AES/ECB/PKCS7Padding', '')"
+        )
+        == encrypted
+    )
+    assert (
+        ev.eval(
+            "java.aesBase64DecodeToString("
+            "java.aesEncodeToBase64String(false, '####xiao-han&&&&'), "
+            "'####xiao-han&&&&')"
+        )
+        == "false"
+    )
 
 
 def test_no_jslib_leaves_others_unaffected():
@@ -186,9 +203,7 @@ def test_analyze_url_jslib_without_trailing_semicolon_before_bindings():
         source=src,
     )
     assert aurl.url.startswith("https://media.example.com/list?session=")
-    assert aurl.url.removeprefix(
-        "https://media.example.com/list?session="
-    ).isdigit()
+    assert aurl.url.removeprefix("https://media.example.com/list?session=").isdigit()
 
 
 def test_analyze_url_java_utilities_work_without_jslib():
@@ -201,9 +216,13 @@ def test_analyze_url_java_utilities_work_without_jslib():
 
 
 def test_search_list_items_use_jslib_fields():
-    books = _parse_book_list(SOURCE_WITH_JSLIB, RULES,
-                             "https://www.example.com/search", LIST_HTML,
-                             is_search=True)
+    books = _parse_book_list(
+        SOURCE_WITH_JSLIB,
+        RULES,
+        "https://www.example.com/search",
+        LIST_HTML,
+        is_search=True,
+    )
     assert [b["name"] for b in books] == ["没钱修什么仙？", "凡人修仙传"]
     assert books[0]["coverUrl"] == "https://img.example.com/100.jpg"
     assert books[1]["coverUrl"] == "https://img.example.com/200.jpg"
@@ -242,9 +261,9 @@ def test_search_redirect_to_info_page_via_book_url_pattern():
         "intro": "class.bookintro@text",
     }
     # 精确搜索唯一命中：站点重定向到详情页，列表规则必然匹配 0 个元素
-    books = _parse_book_list(src, RULES,
-                             "https://www.example.com/books/100/", INFO_HTML,
-                             is_search=True)
+    books = _parse_book_list(
+        src, RULES, "https://www.example.com/books/100/", INFO_HTML, is_search=True
+    )
     assert len(books) == 1
     assert books[0]["name"] == "没钱修什么仙？"
     assert books[0]["author"] == "熊狼狗"
@@ -256,17 +275,17 @@ def test_explore_does_not_apply_book_url_pattern():
     src = dict(SOURCE_WITH_JSLIB)
     src["ruleBookInfo"] = {"name": "tag.h1@text"}
     src["bookUrlPattern"] = r"https?://www\.example\.com/(books|index)/\d+.*"
-    books = _parse_book_list(src, RULES,
-                             "https://www.example.com/books/100/", INFO_HTML,
-                             is_search=False)
+    books = _parse_book_list(
+        src, RULES, "https://www.example.com/books/100/", INFO_HTML, is_search=False
+    )
     assert books == []
 
 
 def test_empty_list_falls_back_to_info_when_no_pattern():
     src = {"bookSourceUrl": "https://www.example.com/"}
     src["ruleBookInfo"] = {"name": "tag.h1@text", "author": "class.author@text"}
-    books = _parse_book_list(src, RULES,
-                             "https://www.example.com/books/100/", INFO_HTML,
-                             is_search=True)
+    books = _parse_book_list(
+        src, RULES, "https://www.example.com/books/100/", INFO_HTML, is_search=True
+    )
     assert len(books) == 1
     assert books[0]["name"] == "没钱修什么仙？"

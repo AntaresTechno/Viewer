@@ -4,6 +4,7 @@ Unlike html.unescape, this version preserves unknown named references and
 numeric controls/noncharacters. Attribute context also rejects ambiguous
 semicolon-less names. The HTML5 entity table is the standard library's table.
 """
+
 from html.entities import html5
 
 
@@ -23,9 +24,9 @@ def unescape_entities(value: str, in_attribute: bool) -> str:
         chunks.append(value[position:amp])
         end = amp + 1
         replacement = None
-        if value[end:end + 1] == "#":
+        if value[end : end + 1] == "#":
             end += 1
-            hexadecimal = value[end:end + 1] in ("x", "X")
+            hexadecimal = value[end : end + 1] in ("x", "X")
             if hexadecimal:
                 end += 1
             start = end
@@ -35,7 +36,11 @@ def unescape_entities(value: str, in_attribute: bool) -> str:
             if end > start:
                 significant = value[start:end].lstrip("0") or "0"
                 # Avoid Python's big-integer input limit on malicious rules.
-                codepoint = int(significant, 16 if hexadecimal else 10) if len(significant) <= 8 else 0x110000
+                codepoint = (
+                    int(significant, 16 if hexadecimal else 10)
+                    if len(significant) <= 8
+                    else 0x110000
+                )
                 if codepoint > 0x10FFFF or 0xD800 <= codepoint <= 0xDFFF:
                     replacement = "\ufffd"
                 elif 0x80 <= codepoint <= 0x9F:
@@ -45,7 +50,7 @@ def unescape_entities(value: str, in_attribute: bool) -> str:
                         replacement = chr(codepoint)
                 else:
                     replacement = chr(codepoint)
-                if value[end:end + 1] == ";":
+                if value[end : end + 1] == ";":
                     end += 1
         else:
             start = end
@@ -54,11 +59,14 @@ def unescape_entities(value: str, in_attribute: bool) -> str:
             while end < len(value) and value[end] in "0123456789":
                 end += 1
             name = value[start:end]
-            semicolon = value[end:end + 1] == ";"
+            semicolon = value[end : end + 1] == ";"
             replacement = html5.get(name + ";" if semicolon else name)
             if replacement is not None:
-                if not semicolon and in_attribute and end < len(value) and (
-                    _letter(value[end]) or value[end] in "0123456789=-_"
+                if (
+                    not semicolon
+                    and in_attribute
+                    and end < len(value)
+                    and (_letter(value[end]) or value[end] in "0123456789=-_")
                 ):
                     replacement = None
                 elif semicolon:

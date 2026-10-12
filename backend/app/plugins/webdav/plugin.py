@@ -74,7 +74,9 @@ def _join_url(base: str, directory: str, name: str = "") -> str:
     """拼 WebDAV 完整地址：base + 目录 + 文件名（各段做 URL 编码）。"""
     base = (base or "").rstrip("/")
     dir_part = "/".join(
-        quote(seg.strip(), safe="") for seg in (directory or "").split("/") if seg.strip()
+        quote(seg.strip(), safe="")
+        for seg in (directory or "").split("/")
+        if seg.strip()
     )
     url = f"{base}/{dir_part}" if dir_part else base
     if name:
@@ -128,13 +130,15 @@ def _parse_propfind(body: bytes) -> list[dict]:
         name = href.rstrip("/").rsplit("/", 1)[-1]
         from urllib.parse import unquote
 
-        items.append({
-            "name": unquote(name),
-            "href": href,
-            "size": size,
-            "modified": modified,
-            "isDir": is_dir,
-        })
+        items.append(
+            {
+                "name": unquote(name),
+                "href": href,
+                "size": size,
+                "modified": modified,
+                "isDir": is_dir,
+            }
+        )
     return items
 
 
@@ -174,32 +178,67 @@ async def build_backup_payload(user_id: int) -> tuple[str, dict]:
     factory = get_session_factory()
     async with factory() as db:
         user = await db.get(User, user_id)
-        shelf = (await db.execute(
-            select(ShelfItem).where(ShelfItem.user_id == user_id)
-        )).scalars().all()
-        progress = (await db.execute(
-            select(ReadProgress).where(ReadProgress.user_id == user_id)
-        )).scalars().all()
-        stats = (await db.execute(
-            select(ReadingStat).where(ReadingStat.user_id == user_id)
-        )).scalars().all()
+        shelf = (
+            (await db.execute(select(ShelfItem).where(ShelfItem.user_id == user_id)))
+            .scalars()
+            .all()
+        )
+        progress = (
+            (
+                await db.execute(
+                    select(ReadProgress).where(ReadProgress.user_id == user_id)
+                )
+            )
+            .scalars()
+            .all()
+        )
+        stats = (
+            (
+                await db.execute(
+                    select(ReadingStat).where(ReadingStat.user_id == user_id)
+                )
+            )
+            .scalars()
+            .all()
+        )
         # 媒体库（媒体源是管理员共享配置，不进普通用户备份；条目/进度按用户）
-        media_items = (await db.execute(
-            select(MediaLibraryItem).where(MediaLibraryItem.user_id == user_id)
-        )).scalars().all()
-        media_progress = (await db.execute(
-            select(MediaProgress).where(MediaProgress.user_id == user_id)
-        )).scalars().all()
+        media_items = (
+            (
+                await db.execute(
+                    select(MediaLibraryItem).where(MediaLibraryItem.user_id == user_id)
+                )
+            )
+            .scalars()
+            .all()
+        )
+        media_progress = (
+            (
+                await db.execute(
+                    select(MediaProgress).where(MediaProgress.user_id == user_id)
+                )
+            )
+            .scalars()
+            .all()
+        )
 
         def iso(dt):
             return dt.isoformat() if dt else None
 
         src_ids = {m.source_id for m in media_items}
-        sources = {
-            s.id: s for s in (await db.execute(
-                select(MediaSourceRow).where(MediaSourceRow.id.in_(src_ids))
-            )).scalars().all()
-        } if src_ids else {}
+        sources = (
+            {
+                s.id: s
+                for s in (
+                    await db.execute(
+                        select(MediaSourceRow).where(MediaSourceRow.id.in_(src_ids))
+                    )
+                )
+                .scalars()
+                .all()
+            }
+            if src_ids
+            else {}
+        )
         media_item_by_id = {m.id: m for m in media_items}
 
         payload = {
@@ -209,7 +248,9 @@ async def build_backup_payload(user_id: int) -> tuple[str, dict]:
             "user": {
                 "id": user.id,
                 "username": user.username if user else "",
-            } if user else {},
+            }
+            if user
+            else {},
             "shelf": [
                 {
                     "bookUrl": s.book_url,
@@ -240,12 +281,21 @@ async def build_backup_payload(user_id: int) -> tuple[str, dict]:
             ],
             "mediaLibrary": [
                 {
-                    "sourceFormat": (sources.get(m.source_id).source_format
-                                     if m.source_id in sources else ""),
-                    "sourceKey": (sources.get(m.source_id).source_key
-                                  if m.source_id in sources else ""),
-                    "sourceName": (sources.get(m.source_id).source_name
-                                   if m.source_id in sources else ""),
+                    "sourceFormat": (
+                        sources.get(m.source_id).source_format
+                        if m.source_id in sources
+                        else ""
+                    ),
+                    "sourceKey": (
+                        sources.get(m.source_id).source_key
+                        if m.source_id in sources
+                        else ""
+                    ),
+                    "sourceName": (
+                        sources.get(m.source_id).source_name
+                        if m.source_id in sources
+                        else ""
+                    ),
                     "mediaKind": m.media_kind,
                     "itemKey": m.item_key,
                     "itemUrl": m.item_url,
@@ -262,14 +312,27 @@ async def build_backup_payload(user_id: int) -> tuple[str, dict]:
             ],
             "mediaProgress": [
                 {
-                    "itemKey": (media_item_by_id[p.library_item_id].item_key
-                                if p.library_item_id in media_item_by_id else ""),
-                    "sourceFormat": (sources.get(media_item_by_id[p.library_item_id].source_id).source_format
-                                     if p.library_item_id in media_item_by_id
-                                     and media_item_by_id[p.library_item_id].source_id in sources else ""),
-                    "sourceKey": (sources.get(media_item_by_id[p.library_item_id].source_id).source_key
-                                  if p.library_item_id in media_item_by_id
-                                  and media_item_by_id[p.library_item_id].source_id in sources else ""),
+                    "itemKey": (
+                        media_item_by_id[p.library_item_id].item_key
+                        if p.library_item_id in media_item_by_id
+                        else ""
+                    ),
+                    "sourceFormat": (
+                        sources.get(
+                            media_item_by_id[p.library_item_id].source_id
+                        ).source_format
+                        if p.library_item_id in media_item_by_id
+                        and media_item_by_id[p.library_item_id].source_id in sources
+                        else ""
+                    ),
+                    "sourceKey": (
+                        sources.get(
+                            media_item_by_id[p.library_item_id].source_id
+                        ).source_key
+                        if p.library_item_id in media_item_by_id
+                        and media_item_by_id[p.library_item_id].source_id in sources
+                        else ""
+                    ),
                     "unitKey": p.unit_key,
                     "unitIndex": p.unit_index,
                     "unitTitle": p.unit_title,
@@ -312,17 +375,15 @@ async def run_backup(user_id: int) -> dict:
         raise HTTPException(400, "尚未配置 WebDAV 服务器")
 
     payload, counts = await build_backup_payload(user_id)
-    filename = (
-        "antares-backup-"
-        + datetime.now().strftime("%Y%m%d-%H%M%S")
-        + ".json"
-    )
+    filename = "antares-backup-" + datetime.now().strftime("%Y%m%d-%H%M%S") + ".json"
     url = _join_url(cfg.url, cfg.directory, filename)
 
     async def _put() -> int:
         status, body_bytes, _h = await dav_request(
-            "PUT", url,
-            username=cfg.username, password=_dec_pwd(cfg.password_enc),
+            "PUT",
+            url,
+            username=cfg.username,
+            password=_dec_pwd(cfg.password_enc),
             data=payload.encode("utf-8"),
             headers={"Content-Type": "application/json; charset=utf-8"},
         )
@@ -335,8 +396,10 @@ async def run_backup(user_id: int) -> dict:
     if status in (409, 404):
         col = _join_url(cfg.url, cfg.directory)
         mk, mbody, _h = await dav_request(
-            "MKCOL", col,
-            username=cfg.username, password=_dec_pwd(cfg.password_enc),
+            "MKCOL",
+            col,
+            username=cfg.username,
+            password=_dec_pwd(cfg.password_enc),
             timeout=settings.request_timeout * 4,
         )
         # 目录已存在(405)或创建成功都继续尝试上传
@@ -410,10 +473,16 @@ def create_router(ctx: "PluginContext") -> APIRouter:
     def _cfg_dict(c: WebDavConfig | None) -> dict:
         if c is None:
             return {
-                "url": "", "username": "", "directory": "AntaresViewer",
-                "hasPassword": False, "autoBackup": False, "enabled": True,
-                "lastBackupAt": None, "lastBackupFile": "",
-                "legadoEnabled": False, "legadoDirectory": "legado",
+                "url": "",
+                "username": "",
+                "directory": "AntaresViewer",
+                "hasPassword": False,
+                "autoBackup": False,
+                "enabled": True,
+                "lastBackupAt": None,
+                "lastBackupFile": "",
+                "legadoEnabled": False,
+                "legadoDirectory": "legado",
                 "legadoLastSyncAt": None,
             }
         return {
@@ -427,8 +496,9 @@ def create_router(ctx: "PluginContext") -> APIRouter:
             "lastBackupFile": c.last_backup_file or "",
             "legadoEnabled": bool(c.legado_enabled),
             "legadoDirectory": c.legado_directory or "legado",
-            "legadoLastSyncAt": (c.legado_last_sync_at.isoformat()
-                                 if c.legado_last_sync_at else None),
+            "legadoLastSyncAt": (
+                c.legado_last_sync_at.isoformat() if c.legado_last_sync_at else None
+            ),
         }
 
     @router.get("/config")
@@ -487,8 +557,10 @@ def create_router(ctx: "PluginContext") -> APIRouter:
             raise HTTPException(400, "请先填写 WebDAV 服务器地址")
         url = _join_url(c.url, c.directory)
         status, body, _h = await dav_request(
-            "PROPFIND", url,
-            username=c.username, password=_dec_pwd(c.password_enc),
+            "PROPFIND",
+            url,
+            username=c.username,
+            password=_dec_pwd(c.password_enc),
             headers={"Depth": "0"},
         )
         if status in (207, 200):
@@ -513,14 +585,17 @@ def create_router(ctx: "PluginContext") -> APIRouter:
             raise HTTPException(400, "尚未配置 WebDAV 服务器")
         url = _join_url(c.url, c.directory)
         status, body, _h = await dav_request(
-            "PROPFIND", url,
-            username=c.username, password=_dec_pwd(c.password_enc),
+            "PROPFIND",
+            url,
+            username=c.username,
+            password=_dec_pwd(c.password_enc),
             headers={"Depth": "1"},
         )
         if status != 207:
             raise _http_error(status, body, "列取备份")
         items = [
-            it for it in _parse_propfind(body)
+            it
+            for it in _parse_propfind(body)
             if not it["isDir"] and it["name"].lower().endswith(".json")
         ]
         items.sort(key=lambda x: x["modified"], reverse=True)
@@ -538,7 +613,9 @@ def create_router(ctx: "PluginContext") -> APIRouter:
         """从远端备份恢复（合并）：书架补齐、进度按“更新者胜”合并。"""
         user, perms = current
         allowed = (
-            user.is_superuser or "*" in perms or "webdav.*" in perms
+            user.is_superuser
+            or "*" in perms
+            or "webdav.*" in perms
             or "webdav.use" in perms
         )
         if not allowed:
@@ -552,8 +629,10 @@ def create_router(ctx: "PluginContext") -> APIRouter:
 
         url = _join_url(c.url, c.directory, fname)
         status, raw, _h = await dav_request(
-            "GET", url,
-            username=c.username, password=_dec_pwd(c.password_enc),
+            "GET",
+            url,
+            username=c.username,
+            password=_dec_pwd(c.password_enc),
         )
         if status != 200:
             raise _http_error(status, raw, "下载备份")
@@ -577,9 +656,12 @@ def create_router(ctx: "PluginContext") -> APIRouter:
 
         shelf_added = shelf_updated = prog_updated = stat_merged = 0
         existing_shelf = {
-            s.book_url: s for s in (await db.execute(
-                select(ShelfItem).where(ShelfItem.user_id == user.id)
-            )).scalars().all()
+            s.book_url: s
+            for s in (
+                await db.execute(select(ShelfItem).where(ShelfItem.user_id == user.id))
+            )
+            .scalars()
+            .all()
         }
         for item in data.get("shelf", []) or []:
             book_url = str(item.get("bookUrl") or "")
@@ -594,18 +676,27 @@ def create_router(ctx: "PluginContext") -> APIRouter:
             else:
                 shelf_updated += 1
             for attr, col in (
-                ("tocUrl", "toc_url"), ("name", "name"), ("author", "author"),
-                ("coverUrl", "cover_url"), ("intro", "intro"),
-                ("lastChapter", "last_chapter"), ("sourceUrl", "source_url"),
+                ("tocUrl", "toc_url"),
+                ("name", "name"),
+                ("author", "author"),
+                ("coverUrl", "cover_url"),
+                ("intro", "intro"),
+                ("lastChapter", "last_chapter"),
+                ("sourceUrl", "source_url"),
             ):
                 v = str(item.get(attr) or "")
                 if v:
                     setattr(row, col, v)
 
         existing_prog = {
-            p.book_url: p for p in (await db.execute(
-                select(ReadProgress).where(ReadProgress.user_id == user.id)
-            )).scalars().all()
+            p.book_url: p
+            for p in (
+                await db.execute(
+                    select(ReadProgress).where(ReadProgress.user_id == user.id)
+                )
+            )
+            .scalars()
+            .all()
         }
         for item in data.get("progress", []) or []:
             book_url = str(item.get("bookUrl") or "")
@@ -613,7 +704,8 @@ def create_router(ctx: "PluginContext") -> APIRouter:
             row = existing_prog.get(book_url)
             if row is None:
                 row = ReadProgress(
-                    user_id=user.id, book_url=book_url,
+                    user_id=user.id,
+                    book_url=book_url,
                     chapter_index=int(item.get("chapterIndex") or 0),
                     chapter_title=str(item.get("chapterTitle") or ""),
                     offset=int(item.get("offset") or 0),
@@ -634,9 +726,14 @@ def create_router(ctx: "PluginContext") -> APIRouter:
                     prog_updated += 1
 
         existing_stat = {
-            (r.day, r.book_url): r for r in (await db.execute(
-                select(ReadingStat).where(ReadingStat.user_id == user.id)
-            )).scalars().all()
+            (r.day, r.book_url): r
+            for r in (
+                await db.execute(
+                    select(ReadingStat).where(ReadingStat.user_id == user.id)
+                )
+            )
+            .scalars()
+            .all()
         }
         for item in data.get("readingStats", []) or []:
             day = str(item.get("day") or "")
@@ -647,11 +744,19 @@ def create_router(ctx: "PluginContext") -> APIRouter:
             key = (day, book_url)
             row = existing_stat.get(key)
             if row is None:
-                db.add(ReadingStat(
-                    user_id=user.id, day=day, book_url=book_url, seconds=secs,
-                ))
+                db.add(
+                    ReadingStat(
+                        user_id=user.id,
+                        day=day,
+                        book_url=book_url,
+                        seconds=secs,
+                    )
+                )
                 existing_stat[key] = ReadingStat(
-                    user_id=user.id, day=day, book_url=book_url, seconds=secs,
+                    user_id=user.id,
+                    day=day,
+                    book_url=book_url,
+                    seconds=secs,
                 )
                 stat_merged += 1
             elif secs > (row.seconds or 0):
@@ -664,13 +769,20 @@ def create_router(ctx: "PluginContext") -> APIRouter:
             from ...models import MediaLibraryItem, MediaProgress, MediaSourceRow
 
             existing_sources = {
-                (s.source_format, s.source_key): s for s in (await db.execute(
-                    select(MediaSourceRow)
-                )).scalars().all()
+                (s.source_format, s.source_key): s
+                for s in (await db.execute(select(MediaSourceRow))).scalars().all()
             }
-            existing_media = (await db.execute(
-                select(MediaLibraryItem).where(MediaLibraryItem.user_id == user.id)
-            )).scalars().all()
+            existing_media = (
+                (
+                    await db.execute(
+                        select(MediaLibraryItem).where(
+                            MediaLibraryItem.user_id == user.id
+                        )
+                    )
+                )
+                .scalars()
+                .all()
+            )
             media_by_item: dict[tuple[int, str], MediaLibraryItem] = {
                 (m.source_id, m.item_key): m for m in existing_media
             }
@@ -684,7 +796,8 @@ def create_router(ctx: "PluginContext") -> APIRouter:
                 source = existing_sources.get((fmt, skey))
                 if source is None:
                     source = MediaSourceRow(
-                        source_format=fmt, source_key=skey,
+                        source_format=fmt,
+                        source_key=skey,
                         source_name=str(item.get("sourceName") or ""),
                         media_kind=str(item.get("mediaKind") or "") or "video",
                     )
@@ -694,8 +807,12 @@ def create_router(ctx: "PluginContext") -> APIRouter:
                 row = media_by_item.get((source.id, ikey))
                 if row is None:
                     row = MediaLibraryItem(
-                        user_id=user.id, source_id=source.id, item_key=ikey,
-                        media_kind=str(item.get("mediaKind") or source.media_kind or "video"),
+                        user_id=user.id,
+                        source_id=source.id,
+                        item_key=ikey,
+                        media_kind=str(
+                            item.get("mediaKind") or source.media_kind or "video"
+                        ),
                         item_url=str(item.get("itemUrl") or ""),
                         title=str(item.get("title") or ""),
                         creator=str(item.get("creator") or ""),
@@ -711,8 +828,10 @@ def create_router(ctx: "PluginContext") -> APIRouter:
                     media_lib_added += 1
                 else:
                     for attr, col in (
-                        ("title", "title"), ("creator", "creator"),
-                        ("coverUrl", "cover_url"), ("intro", "intro"),
+                        ("title", "title"),
+                        ("creator", "creator"),
+                        ("coverUrl", "cover_url"),
+                        ("intro", "intro"),
                         ("latestUnit", "latest_unit"),
                     ):
                         v = str(item.get(attr) or "")
@@ -722,9 +841,14 @@ def create_router(ctx: "PluginContext") -> APIRouter:
                         row.total_units = int(item["totalUnits"])
 
             existing_prog_media = {
-                p.library_item_id: p for p in (await db.execute(
-                    select(MediaProgress).where(MediaProgress.user_id == user.id)
-                )).scalars().all()
+                p.library_item_id: p
+                for p in (
+                    await db.execute(
+                        select(MediaProgress).where(MediaProgress.user_id == user.id)
+                    )
+                )
+                .scalars()
+                .all()
             }
 
             for item in data.get("mediaProgress", []) or []:
@@ -747,7 +871,9 @@ def create_router(ctx: "PluginContext") -> APIRouter:
                     existing_prog_media[lib.id] = prog
                 else:
                     local_at = _aware(prog.updated_at)
-                    if local_at is not None and (remote_at is None or remote_at <= local_at):
+                    if local_at is not None and (
+                        remote_at is None or remote_at <= local_at
+                    ):
                         continue  # 本地更新，不改
                 if item.get("unitKey"):
                     prog.unit_key = str(item["unitKey"])
@@ -773,8 +899,7 @@ def create_router(ctx: "PluginContext") -> APIRouter:
         except Exception as exc:  # noqa: BLE001 - 媒体恢复失败不阻塞书架/进度恢复
             import logging
 
-            logging.getLogger("viewer.webdav").warning(
-                "media restore skipped: %r", exc)
+            logging.getLogger("viewer.webdav").warning("media restore skipped: %r", exc)
 
         await db.commit()
         return {
@@ -801,8 +926,10 @@ def create_router(ctx: "PluginContext") -> APIRouter:
             raise HTTPException(400, "尚未配置 WebDAV 服务器")
         url = _join_url(c.url, c.directory, name)
         status, body, _h = await dav_request(
-            "DELETE", url,
-            username=c.username, password=_dec_pwd(c.password_enc),
+            "DELETE",
+            url,
+            username=c.username,
+            password=_dec_pwd(c.password_enc),
         )
         if status not in (200, 202, 204, 404):
             raise _http_error(status, body, "删除备份")
@@ -879,12 +1006,20 @@ def create_router(ctx: "PluginContext") -> APIRouter:
         from .dav_server import _load_locals, _parse_payload
 
         user, _ = current
-        rows = (await db.execute(
-            select(DavResource).where(
-                DavResource.user_id == user.id,
-                DavResource.path.like("bookProgress/%"),
-            ).order_by(DavResource.updated_at.desc())
-        )).scalars().all()
+        rows = (
+            (
+                await db.execute(
+                    select(DavResource)
+                    .where(
+                        DavResource.user_id == user.id,
+                        DavResource.path.like("bookProgress/%"),
+                    )
+                    .order_by(DavResource.updated_at.desc())
+                )
+            )
+            .scalars()
+            .all()
+        )
         matched = await _load_locals(db, user.id)
         items = []
         for r in rows:
@@ -892,13 +1027,15 @@ def create_router(ctx: "PluginContext") -> APIRouter:
             if fname in matched:
                 continue
             data = _parse_payload(r.content) or {}
-            items.append({
-                "file": fname,
-                "name": str(data.get("name") or ""),
-                "author": str(data.get("author") or ""),
-                "chapterIndex": int(data.get("durChapterIndex") or 0),
-                "updatedAt": r.updated_at.isoformat() if r.updated_at else None,
-            })
+            items.append(
+                {
+                    "file": fname,
+                    "name": str(data.get("name") or ""),
+                    "author": str(data.get("author") or ""),
+                    "chapterIndex": int(data.get("durChapterIndex") or 0),
+                    "updatedAt": r.updated_at.isoformat() if r.updated_at else None,
+                }
+            )
         return {"items": items[:50], "total": len(items)}
 
     # ------------------------------------------------- legado 备份同步（外部服务器）
@@ -947,19 +1084,24 @@ def create_router(ctx: "PluginContext") -> APIRouter:
         if c is None or not c.url:
             raise HTTPException(400, "尚未配置本插件的 WebDAV 服务器")
         if not c.enabled:
-            raise HTTPException(400, "尚未启用连接网盘：请在 WebDAV 页打开「连接网盘」开关")
+            raise HTTPException(
+                400, "尚未启用连接网盘：请在 WebDAV 页打开「连接网盘」开关"
+            )
         if not c.legado_enabled:
             raise HTTPException(400, "legado 同步未开启：请先点击开关开启")
         direction = "both"
-        if isinstance(body, dict) and body.get("direction") in (
-                "both", "pull", "push"):
+        if isinstance(body, dict) and body.get("direction") in ("both", "pull", "push"):
             direction = body["direction"]
         result = await sync_progress(user.id, c, direction)
         await db.refresh(c)
-        return {"ok": True, "direction": direction,
-                "legadoLastSyncAt": (c.legado_last_sync_at.isoformat()
-                                     if c.legado_last_sync_at else None),
-                **result}
+        return {
+            "ok": True,
+            "direction": direction,
+            "legadoLastSyncAt": (
+                c.legado_last_sync_at.isoformat() if c.legado_last_sync_at else None
+            ),
+            **result,
+        }
 
     @router.post("/legado/import")
     async def legado_import_shelf(
@@ -974,7 +1116,9 @@ def create_router(ctx: "PluginContext") -> APIRouter:
         if c is None or not c.url:
             raise HTTPException(400, "尚未配置本插件的 WebDAV 服务器")
         if not c.enabled:
-            raise HTTPException(400, "尚未启用连接网盘：请在 WebDAV 页打开「连接网盘」开关")
+            raise HTTPException(
+                400, "尚未启用连接网盘：请在 WebDAV 页打开「连接网盘」开关"
+            )
         if not c.legado_enabled:
             raise HTTPException(400, "legado 同步未开启：请先点击开关开启")
         return {"ok": True, **await import_shelf(user.id, c)}

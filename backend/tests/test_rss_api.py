@@ -1,4 +1,5 @@
 """RSS plugin API lifecycle on an isolated in-memory database."""
+
 from __future__ import annotations
 
 import asyncio
@@ -45,12 +46,21 @@ def test_rss_import_browse_read_favorite_and_delete(monkeypatch):
     async def fake_articles(source, sort_name, sort_url, page=1, search_key=None):
         assert source["sourceUrl"] == "https://rss.test/feed"
         assert sort_url == "https://rss.test/news.xml"
-        return ([{
-            "origin": source["sourceUrl"], "sort": sort_name,
-            "title": "测试文章", "link": "https://rss.test/post/1",
-            "pubDate": "2026-09-07", "description": "摘要",
-            "content": "", "image": "https://rss.test/cover.jpg",
-        }], None)
+        return (
+            [
+                {
+                    "origin": source["sourceUrl"],
+                    "sort": sort_name,
+                    "title": "测试文章",
+                    "link": "https://rss.test/post/1",
+                    "pubDate": "2026-09-07",
+                    "description": "摘要",
+                    "content": "",
+                    "image": "https://rss.test/cover.jpg",
+                }
+            ],
+            None,
+        )
 
     async def fake_content(source, article):
         assert source["sourceName"] == "测试订阅"
@@ -69,7 +79,9 @@ def test_rss_import_browse_read_favorite_and_delete(monkeypatch):
         async with engine.begin() as connection:
             await connection.run_sync(models.Base.metadata.create_all)
         transport = httpx.ASGITransport(app=app)
-        async with httpx.AsyncClient(transport=transport, base_url="http://test") as client:
+        async with httpx.AsyncClient(
+            transport=transport, base_url="http://test"
+        ) as client:
             source = {
                 "sourceUrl": "https://rss.test/feed",
                 "sourceName": "测试订阅",
@@ -79,9 +91,14 @@ def test_rss_import_browse_read_favorite_and_delete(monkeypatch):
                 "ruleTitle": "tag.a@text",
                 "ruleLink": "tag.a@href",
             }
-            imported = await call(client, "POST", "/api/rss/sources/import", json={
-                "data": json.dumps(source, ensure_ascii=False),
-            })
+            imported = await call(
+                client,
+                "POST",
+                "/api/rss/sources/import",
+                json={
+                    "data": json.dumps(source, ensure_ascii=False),
+                },
+            )
             assert imported.status_code == 201, imported.text
             assert imported.json()["added"] == 1
 
@@ -90,39 +107,62 @@ def test_rss_import_browse_read_favorite_and_delete(monkeypatch):
             source_id = listed["items"][0]["id"]
 
             disabled = await call(
-                client, "POST", "/api/rss/sources/batch-enabled",
+                client,
+                "POST",
+                "/api/rss/sources/batch-enabled",
                 json={"ids": [source_id], "enabled": False},
             )
             assert disabled.json() == {"updated": 1, "enabled": False}
-            assert (await call(client, "GET", "/api/rss/sources")).json()["items"][0]["enabled"] is False
+            assert (await call(client, "GET", "/api/rss/sources")).json()["items"][0][
+                "enabled"
+            ] is False
             await call(
-                client, "POST", "/api/rss/sources/batch-enabled",
+                client,
+                "POST",
+                "/api/rss/sources/batch-enabled",
                 json={"ids": [source_id], "enabled": True},
             )
 
-            sorts = await call(client, "GET", "/api/rss/sorts", params={
-                "source_url": source["sourceUrl"],
-            })
+            sorts = await call(
+                client,
+                "GET",
+                "/api/rss/sorts",
+                params={
+                    "source_url": source["sourceUrl"],
+                },
+            )
             assert sorts.json()["items"][0]["name"] == "新闻"
 
-            feed = await call(client, "GET", "/api/rss/articles", params={
-                "source_url": source["sourceUrl"],
-                "sort_name": "新闻", "sort_url": "https://rss.test/news.xml",
-            })
+            feed = await call(
+                client,
+                "GET",
+                "/api/rss/articles",
+                params={
+                    "source_url": source["sourceUrl"],
+                    "sort_name": "新闻",
+                    "sort_url": "https://rss.test/news.xml",
+                },
+            )
             assert feed.status_code == 200
             article = feed.json()["items"][0]
             assert article["read"] is False
 
-            content = await call(client, "GET", f"/api/rss/articles/{article['id']}/content")
+            content = await call(
+                client, "GET", f"/api/rss/articles/{article['id']}/content"
+            )
             assert content.json()["content"] == "<p>正文</p>"
             assert content.json()["read"] is True
 
-            favorite = await call(client, "POST", f"/api/rss/articles/{article['id']}/favorite")
+            favorite = await call(
+                client, "POST", f"/api/rss/articles/{article['id']}/favorite"
+            )
             assert favorite.json()["favorite"] is True
             favorites = (await call(client, "GET", "/api/rss/favorites")).json()
             assert [item["title"] for item in favorites["items"]] == ["测试文章"]
 
-            deleted = await call(client, "POST", "/api/rss/sources/delete", json={"ids": [source_id]})
+            deleted = await call(
+                client, "POST", "/api/rss/sources/delete", json={"ids": [source_id]}
+            )
             assert deleted.json()["deleted"] == 1
             assert (await call(client, "GET", "/api/rss/sources")).json()["items"] == []
         await engine.dispose()

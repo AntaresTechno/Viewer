@@ -3,6 +3,7 @@
 Set VIEWER_TEST_WEBVIEW=1 after installing Chromium to run the local-page test.
 It does not contact third-party websites or solve real captchas.
 """
+
 from __future__ import annotations
 
 import asyncio
@@ -38,8 +39,17 @@ def state(tmp_path, monkeypatch):
     registry.set_disabled_plugins(set())
 
 
-@pytest.mark.parametrize("url", ["file:///C:/secret", "javascript:alert(1)", "data:text/html,x",
-                                     "https://user:pass@example.com", "http://[", ""])
+@pytest.mark.parametrize(
+    "url",
+    [
+        "file:///C:/secret",
+        "javascript:alert(1)",
+        "data:text/html,x",
+        "https://user:pass@example.com",
+        "http://[",
+        "",
+    ],
+)
 def test_invalid_urls(url):
     with pytest.raises(WebViewError):
         validate_url(url)
@@ -76,7 +86,10 @@ def test_async_and_sync_rule_dispatch(monkeypatch):
     asyncio.run(scenario())
     bridge = JavaBridge(owner=None, base_url=source["bookSourceUrl"], source=source)
     assert bridge.ajax(rule) == "rendered"
-    assert bridge.webView("<h1>provided</h1>", source["bookSourceUrl"], "document.title") == "<h1>provided</h1>"
+    assert (
+        bridge.webView("<h1>provided</h1>", source["bookSourceUrl"], "document.title")
+        == "<h1>provided</h1>"
+    )
     assert len(calls) == 3 and all(s.web_view for s in calls)
     assert calls[0].web_js == "document.title"
 
@@ -128,8 +141,12 @@ def test_disabling_plugin_closes_browser(monkeypatch):
     app.dependency_overrides[get_current_user] = admin
 
     async def scenario():
-        async with httpx.AsyncClient(transport=httpx.ASGITransport(app=app), base_url="http://test") as client:
-            response = await client.post("/api/plugins/webview/toggle", json={"enabled": False})
+        async with httpx.AsyncClient(
+            transport=httpx.ASGITransport(app=app), base_url="http://test"
+        ) as client:
+            response = await client.post(
+                "/api/plugins/webview/toggle", json={"enabled": False}
+            )
             assert response.status_code == 200
 
     asyncio.run(scenario())
@@ -179,9 +196,19 @@ def api_env(monkeypatch):
         async with engine.begin() as conn:
             await conn.run_sync(Base.metadata.create_all)
         async with factory() as db:
-            db.add(BookSourceRow(source_url="https://example.com", source_name="test", enabled=True,
-                                 raw_json=json.dumps({"bookSourceUrl": "https://example.com",
-                                                      "loginUrl": "https://example.com/login"})))
+            db.add(
+                BookSourceRow(
+                    source_url="https://example.com",
+                    source_name="test",
+                    enabled=True,
+                    raw_json=json.dumps(
+                        {
+                            "bookSourceUrl": "https://example.com",
+                            "loginUrl": "https://example.com/login",
+                        }
+                    ),
+                )
+            )
             await db.commit()
 
     asyncio.run(seed())
@@ -193,29 +220,55 @@ def test_api_permissions_inputs_and_disabled_state(api_env):
     app, permissions, calls = api_env
 
     async def scenario():
-        async with httpx.AsyncClient(transport=httpx.ASGITransport(app=app), base_url="http://test") as client:
+        async with httpx.AsyncClient(
+            transport=httpx.ASGITransport(app=app), base_url="http://test"
+        ) as client:
             body = {"source_url": "https://example.com"}
             response = await client.post("/api/webview/sessions", json=body)
             assert response.status_code == 200
             assert calls[0][1].url == "https://example.com/login"
             assert calls[0][0] == 7
             permissions.remove("webview.use")
-            assert (await client.post("/api/webview/sessions", json=body)).status_code == 403
+            assert (
+                await client.post("/api/webview/sessions", json=body)
+            ).status_code == 403
             permissions.append("webview.use")
             permissions.remove("legado.login")
-            assert (await client.post("/api/webview/sessions", json=body)).status_code == 403
+            assert (
+                await client.post("/api/webview/sessions", json=body)
+            ).status_code == 403
             permissions.append("legado.login")
-            assert (await client.post("/api/webview/sessions", json={**body, "url": "file:///secret"})).status_code == 400
-            assert (await client.post("/api/webview/sessions", json={"source_url": "missing"})).status_code == 404
-            for payload in [{"type": "key"}, {"type": "key", "key": "F12"}, {"type": "down", "x": 1001}]:
-                assert (await client.post("/api/webview/sessions/private/input", json=payload)).status_code == 422
+            assert (
+                await client.post(
+                    "/api/webview/sessions", json={**body, "url": "file:///secret"}
+                )
+            ).status_code == 400
+            assert (
+                await client.post(
+                    "/api/webview/sessions", json={"source_url": "missing"}
+                )
+            ).status_code == 404
+            for payload in [
+                {"type": "key"},
+                {"type": "key", "key": "F12"},
+                {"type": "down", "x": 1001},
+            ]:
+                assert (
+                    await client.post(
+                        "/api/webview/sessions/private/input", json=payload
+                    )
+                ).status_code == 422
             registry.set_disabled_plugins({"webview"})
-            assert (await client.post("/api/webview/sessions", json=body)).status_code == 503
+            assert (
+                await client.post("/api/webview/sessions", json=body)
+            ).status_code == 503
 
     asyncio.run(scenario())
 
 
-@pytest.mark.skipif(os.getenv("VIEWER_TEST_WEBVIEW") != "1", reason="opt-in real Chromium test")
+@pytest.mark.skipif(
+    os.getenv("VIEWER_TEST_WEBVIEW") != "1", reason="opt-in real Chromium test"
+)
 def test_real_browser_login_render_post_and_cookie_isolation(tmp_path):
     class Handler(BaseHTTPRequestHandler):
         def log_message(self, *args):
@@ -225,9 +278,11 @@ def test_real_browser_login_render_post_and_cookie_isolation(tmp_path):
             self.send_response(200)
             self.send_header("Content-Type", "text/html; charset=utf-8")
             self.end_headers()
-            body = ("<title>Local login</title><input id='token' style='position:absolute;left:10px;top:10px;width:200px'>"
-                    "<button style='position:absolute;left:10px;top:60px' onclick=\"document.cookie='session='+document.querySelector('#token').value;localStorage.setItem('login','saved')\">Login</button>"
-                    "<div id='dynamic'></div><script>setTimeout(()=>document.querySelector('#dynamic').textContent='rendered',50)</script>")
+            body = (
+                "<title>Local login</title><input id='token' style='position:absolute;left:10px;top:10px;width:200px'>"
+                "<button style='position:absolute;left:10px;top:60px' onclick=\"document.cookie='session='+document.querySelector('#token').value;localStorage.setItem('login','saved')\">Login</button>"
+                "<div id='dynamic'></div><script>setTimeout(()=>document.querySelector('#dynamic').textContent='rendered',50)</script>"
+            )
             self.wfile.write(body.encode())
 
         def do_POST(self):
@@ -255,23 +310,46 @@ def test_real_browser_login_render_post_and_cookie_isolation(tmp_path):
         with pytest.raises(WebViewError):
             await service.call(service._frame(sid, 8))
         assert (await service.render(spec)).error  # no racing a login session
-        for event in [{"type": "down", "x": 50, "y": 20}, {"type": "up", "x": 50, "y": 20},
-                      {"type": "text", "text": "local-test"},
-                      {"type": "down", "x": 30, "y": 70}, {"type": "up", "x": 30, "y": 70}]:
+        for event in [
+            {"type": "down", "x": 50, "y": 20},
+            {"type": "up", "x": 50, "y": 20},
+            {"type": "text", "text": "local-test"},
+            {"type": "down", "x": 30, "y": 70},
+            {"type": "up", "x": 30, "y": 70},
+        ]:
             await service.call(service._input(sid, 7, event))
         await service.call(service._close(sid, 7))
         assert "session=local-test" in source_state.get_cookie(url)
         js = "document.cookie + '|' + localStorage.getItem('login')"
         response = await service.render(replace(spec, web_js=js))
         assert response.body == "session=local-test|saved", response.error
-        response = await service.render(replace(spec, web_js="Promise.resolve('awaited')"))
-        assert response.body == "{}"  # Android evaluateJavascript does not await Promises.
-        response = await service.render(replace(spec, web_js="window.attempts=(window.attempts||0)+1;window.attempts===1?null:window.attempts"))
-        assert response.body == "2", response.error  # retry without document reload/HTML fallback
-        response = await service.render(replace(spec, cookie_jar=False, web_js="document.cookie"))
+        response = await service.render(
+            replace(spec, web_js="Promise.resolve('awaited')")
+        )
+        assert (
+            response.body == "{}"
+        )  # Android evaluateJavascript does not await Promises.
+        response = await service.render(
+            replace(
+                spec,
+                web_js="window.attempts=(window.attempts||0)+1;window.attempts===1?null:window.attempts",
+            )
+        )
+        assert response.body == "2", (
+            response.error
+        )  # retry without document reload/HTML fallback
+        response = await service.render(
+            replace(spec, cookie_jar=False, web_js="document.cookie")
+        )
         assert response.body == ""
-        response = await service.render(replace(spec, method="POST", body="posted=yes",
-                                               headers={"Content-Type": "application/x-www-form-urlencoded"}))
+        response = await service.render(
+            replace(
+                spec,
+                method="POST",
+                body="posted=yes",
+                headers={"Content-Type": "application/x-www-form-urlencoded"},
+            )
+        )
         assert "posted=yes" in response.body and response.status == 200, response.error
         await service.reset(url)
         assert not service._profile_path(url).exists()
@@ -279,7 +357,10 @@ def test_real_browser_login_render_post_and_cookie_isolation(tmp_path):
     try:
         asyncio.run(scenario())
         # Same worker accepts calls outside an asyncio event loop as used by java.ajax.
-        assert service.render_sync(replace(spec, web_js="document.title")).body == "Local login"
+        assert (
+            service.render_sync(replace(spec, web_js="document.title")).body
+            == "Local login"
+        )
     finally:
         asyncio.run(service.shutdown())
         server.shutdown()

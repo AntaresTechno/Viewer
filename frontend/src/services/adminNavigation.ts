@@ -9,6 +9,8 @@ export const adminNavigation = [
 ] as const;
 
 export function adminHome(can: (key: string) => boolean, isSuperuser = false): string | null {
-  return adminNavigation.find(item => can(item.permission)
-    && (!("superuser" in item) || isSuperuser))?.to ?? null;
+  return (
+    adminNavigation.find((item) => can(item.permission) && (!("superuser" in item) || isSuperuser))
+      ?.to ?? null
+  );
 }

@@ -1,4 +1,5 @@
 """Stable registration and dispatch contract for custom protocol plugins."""
+
 from __future__ import annotations
 
 import re
@@ -28,11 +29,13 @@ class ProtocolAction:
 
     def to_dict(self, original_uri: str) -> dict:
         data = asdict(self)
-        data.update({
-            "executePath": data.pop("execute_path"),
-            "requiresConfirmation": data.pop("requires_confirmation"),
-            "bridgePath": "/protocol?uri=" + quote(original_uri, safe=""),
-        })
+        data.update(
+            {
+                "executePath": data.pop("execute_path"),
+                "requiresConfirmation": data.pop("requires_confirmation"),
+                "bridgePath": "/protocol?uri=" + quote(original_uri, safe=""),
+            }
+        )
         return data
 
 
@@ -49,8 +52,9 @@ _handlers: dict[str, _Handler] = {}
 _lock = threading.RLock()
 
 
-def register_handler(owner: str, schemes: set[str] | tuple[str, ...],
-                     resolver: Resolver) -> None:
+def register_handler(
+    owner: str, schemes: set[str] | tuple[str, ...], resolver: Resolver
+) -> None:
     """Register or idempotently refresh one plugin's protocol schemes."""
     owner = str(owner).strip()
     if not owner or not callable(resolver):
@@ -60,7 +64,8 @@ def register_handler(owner: str, schemes: set[str] | tuple[str, ...],
         raise ProtocolBridgeError("协议名无效")
     with _lock:
         collisions = [
-            scheme for scheme in normalized
+            scheme
+            for scheme in normalized
             if scheme in _handlers and _handlers[scheme].owner != owner
         ]
         if collisions:
@@ -73,6 +78,7 @@ def register_handler(owner: str, schemes: set[str] | tuple[str, ...],
 
 def handler_catalog() -> list[dict[str, str]]:
     from ..registry import plugin_enabled
+
     with _lock:
         return [
             {"scheme": scheme, "handler": item.owner}
@@ -99,6 +105,7 @@ def resolve_uri(uri: str) -> ProtocolAction:
     with _lock:
         handler = _handlers.get(scheme)
     from ..registry import plugin_enabled
+
     if handler is None or not plugin_enabled(handler.owner):
         raise ProtocolBridgeError(f"没有插件处理 {scheme}:// 协议")
     action = handler.resolver(parsed)

@@ -13,30 +13,63 @@ async def test_custom_comic_rules_keep_distinct_book_and_chapter_variables(monke
     from app.legado_rule.net import StrResponse
 
     async def fetch(request):
-        assert request.spec().headers['X-Token'] == 'chapter-token'
+        assert request.spec().headers["X-Token"] == "chapter-token"
         return StrResponse(request.url, '<img src="/image.jpg">', 200, {})
 
-    monkeypatch.setattr(web_book, 'fetch_str', fetch)
-    source = {'bookSourceUrl': 'https://comic.test', 'mediaKind': 'comic',
-              'mediaRules': {'content': {'imageList': 'img', 'imageUrl':
-                  '@js:if(book.getVariable("token")!=="book-token" || chapter.getVariable("token")!=="chapter-token" || book.durChapterIndex!==7) throw Error("lost context"); result.attr("src")'}}}
-    item = {'bookUrl': 'https://comic.test/book', 'variableMap': '{"token":"book-token"}'}
-    unit = {'locator': 'https://comic.test/chapter,' + json.dumps({'headers': {'X-Token': "{{chapter.getVariable('token')}}"}}),
-            'index': 7, 'rule_data': {'variableMap': '{"token":"chapter-token"}'}}
+    monkeypatch.setattr(web_book, "fetch_str", fetch)
+    source = {
+        "bookSourceUrl": "https://comic.test",
+        "mediaKind": "comic",
+        "mediaRules": {
+            "content": {
+                "imageList": "img",
+                "imageUrl": '@js:if(book.getVariable("token")!=="book-token" || chapter.getVariable("token")!=="chapter-token" || book.durChapterIndex!==7) throw Error("lost context"); result.attr("src")',
+            }
+        },
+    }
+    item = {
+        "bookUrl": "https://comic.test/book",
+        "variableMap": '{"token":"book-token"}',
+    }
+    unit = {
+        "locator": "https://comic.test/chapter,"
+        + json.dumps({"headers": {"X-Token": "{{chapter.getVariable('token')}}"}}),
+        "index": 7,
+        "rule_data": {"variableMap": '{"token":"chapter-token"}'},
+    }
     result = await book_adapter.BookMediaAdapter(source).resolve_unit(item, unit)
-    assert result.images[0]['url'] == 'https://comic.test/image.jpg'
+    assert result.images[0]["url"] == "https://comic.test/image.jpg"
 
 
-@pytest.mark.parametrize("item", [
-    {"item_key": "stable-key", "item_url": "https://comic.test/1",
-     "title": "漫画A", "creator": "作者A", "cover_url": "https://comic.test/cover.jpg"},
-    {"itemKey": "stable-key", "itemUrl": "https://comic.test/1",
-     "title": "漫画A", "creator": "作者A", "coverUrl": "https://comic.test/cover.jpg"},
-    {"bookUrl": "https://comic.test/1", "name": "漫画A",
-     "author": "作者A", "coverUrl": "https://comic.test/cover.jpg"},
-])
+@pytest.mark.parametrize(
+    "item",
+    [
+        {
+            "item_key": "stable-key",
+            "item_url": "https://comic.test/1",
+            "title": "漫画A",
+            "creator": "作者A",
+            "cover_url": "https://comic.test/cover.jpg",
+        },
+        {
+            "itemKey": "stable-key",
+            "itemUrl": "https://comic.test/1",
+            "title": "漫画A",
+            "creator": "作者A",
+            "coverUrl": "https://comic.test/cover.jpg",
+        },
+        {
+            "bookUrl": "https://comic.test/1",
+            "name": "漫画A",
+            "author": "作者A",
+            "coverUrl": "https://comic.test/cover.jpg",
+        },
+    ],
+)
 @pytest.mark.asyncio
-async def test_book_detail_preserves_identity_and_metadata_on_fetch_failure(monkeypatch, item):
+async def test_book_detail_preserves_identity_and_metadata_on_fetch_failure(
+    monkeypatch, item
+):
     requested = []
 
     async def unavailable(_source, book):
@@ -67,6 +100,8 @@ async def test_book_detail_accepts_url_key_without_item_url(monkeypatch):
 
     monkeypatch.setattr(book_adapter, "book_info", info)
     adapter = book_adapter.BookMediaAdapter({"mediaKind": "comic"})
-    result = (await adapter.fetch_detail({"item_key": "https://comic.test/1"})).to_dict()
+    result = (
+        await adapter.fetch_detail({"item_key": "https://comic.test/1"})
+    ).to_dict()
     assert result["itemKey"] == result["itemUrl"] == "https://comic.test/1"
     assert result["title"] == "漫画A"

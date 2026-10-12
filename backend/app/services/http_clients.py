@@ -1,4 +1,5 @@
 """Reuse transports while keeping implicit cookies local to one request chain."""
+
 from __future__ import annotations
 
 from contextlib import contextmanager
@@ -14,7 +15,9 @@ class _RejectCookies(DefaultCookiePolicy):
 
 
 def _jar(enabled: bool = False) -> httpx.Cookies:
-    return httpx.Cookies(CookieJar(policy=DefaultCookiePolicy() if enabled else _RejectCookies()))
+    return httpx.Cookies(
+        CookieJar(policy=DefaultCookiePolicy() if enabled else _RejectCookies())
+    )
 
 
 _cookies: ContextVar[httpx.Cookies | None] = ContextVar("request_cookies", default=None)

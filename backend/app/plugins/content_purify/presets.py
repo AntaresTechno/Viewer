@@ -9,6 +9,7 @@
 3. **自定义规则** — 上传 JSON / URL 拉取 / 粘贴导入，见 plugin.py 的
    import 系列路由。
 """
+
 from __future__ import annotations
 
 import json
@@ -23,7 +24,7 @@ BUILTIN_SOURCES: list[dict] = [
         "key": "builtin-md3",
         "title": "内置净化",
         "description": "基础清洗层，始终生效：清理实体字符与不可见字符、"
-                       "剥离 HTML 残留、规整段落缩进。",
+        "剥离 HTML 残留、规整段落缩进。",
         "installable": False,
     },
     {
@@ -37,8 +38,10 @@ BUILTIN_SOURCES: list[dict] = [
 
 def load_wuyun_rules() -> list[dict]:
     """读取打包的乌云净化 JSON（legado ReplaceRule 数组）。"""
-    text = resources.files(__package__).joinpath(_WUYUN_RESOURCE).read_text(
-        encoding="utf-8"
+    text = (
+        resources.files(__package__)
+        .joinpath(_WUYUN_RESOURCE)
+        .read_text(encoding="utf-8")
     )
     obj = json.loads(text)
     if isinstance(obj, dict):

@@ -34,66 +34,84 @@ function spans<T>(rows: RowItem<T>[][]): number[][] {
   return rows.map((r) => r.map((c) => c.span));
 }
 
-const L = (
-  flexGrow: number,
-  basisPercent: number,
-  wrapBefore = false,
-): FlexItemLayout => ({ flexGrow, basisPercent, wrapBefore });
+const L = (flexGrow: number, basisPercent: number, wrapBefore = false): FlexItemLayout => ({
+  flexGrow,
+  basisPercent,
+  wrapBefore,
+});
 
 // ---- span 计算：与 Kotlin spanOf 逐分支对照 -----------------------------
 console.log("span 计算（maxSpan = 6）:");
 {
   // basisPercent >= 1 → 整行
-  check("basisPercent=1 占整行", spans(calculateFlexRows(
-    ["a"], 6, () => L(1, 1))), [[6]]);
+  check("basisPercent=1 占整行", spans(calculateFlexRows(["a"], 6, () => L(1, 1))), [[6]]);
   // wrapBefore 强制整行
-  check("wrapBefore 占整行", spans(calculateFlexRows(
-    ["a"], 6, () => L(0, -1, true))), [[6]]);
+  check("wrapBefore 占整行", spans(calculateFlexRows(["a"], 6, () => L(0, -1, true))), [[6]]);
   // basisPercent=0.45 → round(6*0.45)=3
-  check("basisPercent=0.45 → 3", spans(calculateFlexRows(
-    ["a", "b"], 6, () => L(1, 0.45))), [[3, 3]]);
+  check("basisPercent=0.45 → 3", spans(calculateFlexRows(["a", "b"], 6, () => L(1, 0.45))), [
+    [3, 3],
+  ]);
   // flexGrow>0 且无 basis → 3
-  check("flexGrow>0 无 basis → 3", spans(calculateFlexRows(
-    ["a", "b"], 6, () => L(1, -1))), [[3, 3]]);
+  check("flexGrow>0 无 basis → 3", spans(calculateFlexRows(["a", "b"], 6, () => L(1, -1))), [
+    [3, 3],
+  ]);
   // 都没有 → 2
-  check("无 flexGrow/basis → 2", spans(calculateFlexRows(
-    ["a", "b", "c"], 6, () => L(0, -1))), [[2, 2, 2]]);
+  check("无 flexGrow/basis → 2", spans(calculateFlexRows(["a", "b", "c"], 6, () => L(0, -1))), [
+    [2, 2, 2],
+  ]);
   // 0.465 → round(2.79) = 3
-  check("basisPercent=0.465 → 3", spans(calculateFlexRows(
-    ["a", "b"], 6, () => L(0, 0.465))), [[3, 3]]);
+  check("basisPercent=0.465 → 3", spans(calculateFlexRows(["a", "b"], 6, () => L(0, 0.465))), [
+    [3, 3],
+  ]);
 }
 
 // ---- 行尾补空：两个 0.45 的按钮在 6 格里各占 3 --------------------------
 console.log("行尾补空:");
 {
   // 3 个 span=2 的按钮在一行：remain=0，不变
-  check("填满不补", spans(calculateFlexRows(
-    ["a", "b", "c"], 6, () => L(0, 0.333))), [[2, 2, 2]]);
+  check("填满不补", spans(calculateFlexRows(["a", "b", "c"], 6, () => L(0, 0.333))), [[2, 2, 2]]);
   // 2 个 span=2：remain=2，全等 span → 各 +1 → [3, 3]
-  check("全等 span 均分余数", spans(calculateFlexRows(
-    ["a", "b"], 6, () => L(0, 0.333))), [[3, 3]]);
+  check("全等 span 均分余数", spans(calculateFlexRows(["a", "b"], 6, () => L(0, 0.333))), [[3, 3]]);
   // span 不等：余数全给最后一个 → [2, 4]
   // 注意：回调只接收 item，差异要编码进 item 自身
-  check("不等 span 余数给末位", spans(calculateFlexRows(
-    [{ n: "a", p: 0.333 }, { n: "b", p: 0.6 }], 6, (it) => L(0, it.p))),
-    [[2, 4]]);
+  check(
+    "不等 span 余数给末位",
+    spans(
+      calculateFlexRows(
+        [
+          { n: "a", p: 0.333 },
+          { n: "b", p: 0.6 },
+        ],
+        6,
+        (it) => L(0, it.p),
+      ),
+    ),
+    [[2, 4]],
+  );
   // 余数除不尽：3 个 span=1，remain=3 → 各 +1（extra=0）
-  check("余数整除", spans(calculateFlexRows(
-    ["a", "b", "c"], 6, () => L(0, 1 / 6))), [[2, 2, 2]]);
+  check("余数整除", spans(calculateFlexRows(["a", "b", "c"], 6, () => L(0, 1 / 6))), [[2, 2, 2]]);
   // 余数除不尽：4 个 span=1，remain=2 → addEach=0, extra=2 → [2,2,1,1]
-  check("余数不整除时逐个 +1", spans(calculateFlexRows(
-    ["a", "b", "c", "d"], 6, () => L(0, 1 / 6))), [[2, 2, 1, 1]]);
+  check(
+    "余数不整除时逐个 +1",
+    spans(calculateFlexRows(["a", "b", "c", "d"], 6, () => L(0, 1 / 6))),
+    [[2, 2, 1, 1]],
+  );
 }
 
 // ---- 换行 ---------------------------------------------------------------
 console.log("换行:");
 {
   // 4 个 span=3 → 两行各 [3,3]
-  check("4 个 span3 → 两行", spans(calculateFlexRows(
-    ["a", "b", "c", "d"], 6, () => L(1, 0.45))), [[3, 3], [3, 3]]);
+  check("4 个 span3 → 两行", spans(calculateFlexRows(["a", "b", "c", "d"], 6, () => L(1, 0.45))), [
+    [3, 3],
+    [3, 3],
+  ]);
   // wrapBefore 且当前行非空 → 先收尾再换行
   const rows = calculateFlexRows(
-    [{ n: "a", p: 0.333, w: false }, { n: "b", p: -1, w: true }],
+    [
+      { n: "a", p: 0.333, w: false },
+      { n: "b", p: -1, w: true },
+    ],
     6,
     (it) => L(0, it.p, it.w),
   );
@@ -125,23 +143,29 @@ console.log("番茄形状（标题行 + 榜单 + 控件）:");
   check("番茄形状分行", spans(rows), [[6], [3, 3], [6], [3, 3], [3, 3]]);
   // 每行总 span 都必须填满 6（前端据此决定要不要补白）
   check("每行填满 6", rows.map(rowSpan), [6, 6, 6, 6, 6]);
-  check("控件都在，无丢失", rows.flat().map((c) => c.item.title), [
-    "༺ ✨番茄榜单✨ ༻", "推荐榜", "完本榜", "关键词：", "搜索", "⚙", "分类：", "偏好：",
-  ]);
+  check(
+    "控件都在，无丢失",
+    rows.flat().map((c) => c.item.title),
+    ["༺ ✨番茄榜单✨ ༻", "推荐榜", "完本榜", "关键词：", "搜索", "⚙", "分类：", "偏好："],
+  );
 }
 
 // ---- 缺 style / 脏数据 --------------------------------------------------
 console.log("缺省与脏数据:");
 {
   check("缺 style 用默认值", flexLayout(null), {
-    flexGrow: 0, basisPercent: -1, wrapBefore: false,
+    flexGrow: 0,
+    basisPercent: -1,
+    wrapBefore: false,
   });
-  check("字符串数字被转换", flexLayout({ layout_flexBasisPercent: "0.5" })
-    .basisPercent, 0.5);
-  check("非法值回落默认", flexLayout({ layout_flexBasisPercent: "abc" })
-    .basisPercent, -1);
+  check("字符串数字被转换", flexLayout({ layout_flexBasisPercent: "0.5" }).basisPercent, 0.5);
+  check("非法值回落默认", flexLayout({ layout_flexBasisPercent: "abc" }).basisPercent, -1);
   check("布尔不当数字", flexLayout({ layout_flexGrow: true }).flexGrow, 0);
-  check("空列表 → 无行", calculateFlexRows([], 6, () => L(0, -1)), []);
+  check(
+    "空列表 → 无行",
+    calculateFlexRows([], 6, () => L(0, -1)),
+    [],
+  );
 }
 
 console.log(failed === 0 ? "\n全部通过" : `\n${failed} 项失败`);

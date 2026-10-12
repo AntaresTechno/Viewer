@@ -20,6 +20,7 @@
 
 仅开放阅读进度资源：``bookProgress/`` 之外的写操作一律拒绝。
 """
+
 from __future__ import annotations
 
 import base64
@@ -38,10 +39,25 @@ _DAV_NS = "{DAV:}"
 # legado 文件名清洗：normalizeFileName → replaceReservedChar
 _FILE_NAME_BAD = re.compile(r'[\\/:*?"<>|]')
 _RESERVED = (
-    ("%", "%25"), (" ", "%20"), ('"', "%22"), ("#", "%23"), ("&", "%26"),
-    ("(", "%28"), (")", "%29"), ("+", "%2B"), (",", "%2C"), ("/", "%2F"),
-    (":", "%3A"), (";", "%3B"), ("<", "%3C"), ("=", "%3D"), (">", "%3E"),
-    ("?", "%3F"), ("@", "%40"), ("\\", "%5C"), ("|", "%7C"),
+    ("%", "%25"),
+    (" ", "%20"),
+    ('"', "%22"),
+    ("#", "%23"),
+    ("&", "%26"),
+    ("(", "%28"),
+    (")", "%29"),
+    ("+", "%2B"),
+    (",", "%2C"),
+    ("/", "%2F"),
+    (":", "%3A"),
+    (";", "%3B"),
+    ("<", "%3C"),
+    ("=", "%3D"),
+    (">", "%3E"),
+    ("?", "%3F"),
+    ("@", "%40"),
+    ("\\", "%5C"),
+    ("|", "%7C"),
 )
 _MAX_BODY = 2 * 1024 * 1024
 
@@ -95,12 +111,16 @@ async def _load_locals(db: AsyncSession, user_id: int) -> dict[str, dict]:
     """
     from ...models import ReadProgress, ShelfItem
 
-    shelf = (await db.execute(
-        select(ShelfItem).where(ShelfItem.user_id == user_id)
-    )).scalars().all()
-    prog = (await db.execute(
-        select(ReadProgress).where(ReadProgress.user_id == user_id)
-    )).scalars().all()
+    shelf = (
+        (await db.execute(select(ShelfItem).where(ShelfItem.user_id == user_id)))
+        .scalars()
+        .all()
+    )
+    prog = (
+        (await db.execute(select(ReadProgress).where(ReadProgress.user_id == user_id)))
+        .scalars()
+        .all()
+    )
     by_url = {p.book_url: p for p in prog}
 
     locals_: dict[str, dict] = {}
@@ -108,20 +128,29 @@ async def _load_locals(db: AsyncSession, user_id: int) -> dict[str, dict]:
         p = by_url.get(s.book_url)
         if p is None:
             continue
-        fname = progress_filename((s.name or "").strip(),
-                                  (s.author or "").strip())
+        fname = progress_filename((s.name or "").strip(), (s.author or "").strip())
         entry = {
-            "name": s.name or "", "author": s.author or "",
-            "idx": int(p.chapter_index or 0), "pos": int(p.offset or 0),
-            "title": p.chapter_title or "", "ms": _ms(p.updated_at),
-            "dt": p.updated_at, "book_url": s.book_url,
+            "name": s.name or "",
+            "author": s.author or "",
+            "idx": int(p.chapter_index or 0),
+            "pos": int(p.offset or 0),
+            "title": p.chapter_title or "",
+            "ms": _ms(p.updated_at),
+            "dt": p.updated_at,
+            "book_url": s.book_url,
         }
         cur = locals_.get(fname)
-        score = (1 if entry["author"].strip() else 0,
-                 entry["ms"], entry["idx"], entry["pos"])
-        cur_score = None if cur is None else (
-            1 if cur["author"].strip() else 0,
-            cur["ms"], cur["idx"], cur["pos"])
+        score = (
+            1 if entry["author"].strip() else 0,
+            entry["ms"],
+            entry["idx"],
+            entry["pos"],
+        )
+        cur_score = (
+            None
+            if cur is None
+            else (1 if cur["author"].strip() else 0, cur["ms"], cur["idx"], cur["pos"])
+        )
         if cur is None or score > cur_score:
             locals_[fname] = entry
     return locals_
@@ -140,10 +169,13 @@ def create_root_router(ctx) -> APIRouter:
         request: Request, db: AsyncSession = Depends(get_db)
     ) -> tuple[int, WebDavConfig]:
         """HTTP Basic 认证。账号=本站用户名，密码=插件生成的独立访问密码。"""
+
         def unauthorized() -> HTTPException:
             return HTTPException(
-                401, "Unauthorized",
-                headers={"WWW-Authenticate": 'Basic realm="Antares Viewer"'})
+                401,
+                "Unauthorized",
+                headers={"WWW-Authenticate": 'Basic realm="Antares Viewer"'},
+            )
 
         if not plugin_enabled("webdav"):
             raise _err(503, "WebDAV 插件未启用")
@@ -162,15 +194,19 @@ def create_root_router(ctx) -> APIRouter:
         except Exception:  # noqa: BLE001
             pass
 
-        user = (await db.execute(
-            select(User).where(User.username == username)
-        )).scalars().first()
+        user = (
+            (await db.execute(select(User).where(User.username == username)))
+            .scalars()
+            .first()
+        )
         if user is None or not user.is_active:
             raise unauthorized()
 
         cfg = await db.get(WebDavConfig, user.id)
         if cfg is None or not cfg.dav_enabled or not cfg.dav_secret_hash:
-            raise _err(403, "WebDAV 服务端未开启：请在本站 WebDAV 页面开启并生成访问密码")
+            raise _err(
+                403, "WebDAV 服务端未开启：请在本站 WebDAV 页面开启并生成访问密码"
+            )
         if not verify_password(password, cfg.dav_secret_hash):
             raise unauthorized()
 
@@ -206,9 +242,7 @@ def create_root_router(ctx) -> APIRouter:
         return "/".join(parts), []
 
     def _is_progress_file(ns: list[str]) -> bool:
-        return (
-            len(ns) == 2 and ns[0] == "bookProgress" and ns[1].endswith(".json")
-        )
+        return len(ns) == 2 and ns[0] == "bookProgress" and ns[1].endswith(".json")
 
     # ------------------------------------------------------------- 数据读取
     def _cloud_entry(row: DavResource) -> dict:
@@ -224,17 +258,19 @@ def create_root_router(ctx) -> APIRouter:
         }
 
     def _build_payload(entry: dict) -> str:
-        return json.dumps({
-            "name": entry["name"],
-            "author": entry["author"],
-            "durChapterIndex": int(entry["idx"]),
-            "durChapterPos": int(entry["pos"]),
-            "durChapterTime": int(entry["ms"]),
-            "durChapterTitle": entry["title"],
-        }, ensure_ascii=False)
+        return json.dumps(
+            {
+                "name": entry["name"],
+                "author": entry["author"],
+                "durChapterIndex": int(entry["idx"]),
+                "durChapterPos": int(entry["pos"]),
+                "durChapterTime": int(entry["ms"]),
+                "durChapterTitle": entry["title"],
+            },
+            ensure_ascii=False,
+        )
 
-    def _winner(cloud: dict | None,
-                local: dict | None) -> tuple[dict | None, str]:
+    def _winner(cloud: dict | None, local: dict | None) -> tuple[dict | None, str]:
         """新者胜；时间相同比 (章节索引, 章节内位置)。返回 (entry, 来源)。"""
         if cloud is None:
             return local, "local"
@@ -250,58 +286,78 @@ def create_root_router(ctx) -> APIRouter:
 
     # ------------------------------------------------------------------ XML
     def _coll_entry(href: str, name: str) -> dict:
-        return {"href": href, "name": name, "isDir": True, "size": 0,
-                "mtime": datetime.now(timezone.utc)}
+        return {
+            "href": href,
+            "name": name,
+            "isDir": True,
+            "size": 0,
+            "mtime": datetime.now(timezone.utc),
+        }
 
     def _multistatus(entries: list[dict]) -> bytes:
         root = ET.Element(f"{_DAV_NS}multistatus")
         for e in entries:
             resp = ET.SubElement(root, f"{_DAV_NS}response")
             ET.SubElement(resp, f"{_DAV_NS}href").text = quote(
-                e["href"], safe="/%:@&=+$,;~'()!*[]")
+                e["href"], safe="/%:@&=+$,;~'()!*[]"
+            )
             propstat = ET.SubElement(resp, f"{_DAV_NS}propstat")
             prop = ET.SubElement(propstat, f"{_DAV_NS}prop")
             ET.SubElement(prop, f"{_DAV_NS}displayname").text = e["name"]
             rt = ET.SubElement(prop, f"{_DAV_NS}resourcetype")
             if e["isDir"]:
                 ET.SubElement(rt, f"{_DAV_NS}collection")
-                ET.SubElement(prop, f"{_DAV_NS}getcontenttype").text = \
-                    "httpd/unix-directory"
+                ET.SubElement(
+                    prop, f"{_DAV_NS}getcontenttype"
+                ).text = "httpd/unix-directory"
             else:
-                ET.SubElement(prop, f"{_DAV_NS}getcontentlength").text = \
-                    str(e.get("size", 0))
-                ET.SubElement(prop, f"{_DAV_NS}getcontenttype").text = \
-                    "application/json; charset=utf-8"
+                ET.SubElement(prop, f"{_DAV_NS}getcontentlength").text = str(
+                    e.get("size", 0)
+                )
+                ET.SubElement(
+                    prop, f"{_DAV_NS}getcontenttype"
+                ).text = "application/json; charset=utf-8"
             ET.SubElement(prop, f"{_DAV_NS}creationdate").text = _iso(e["mtime"])
-            ET.SubElement(prop, f"{_DAV_NS}getlastmodified").text = \
-                _rfc1123(e["mtime"])
+            ET.SubElement(prop, f"{_DAV_NS}getlastmodified").text = _rfc1123(e["mtime"])
             ET.SubElement(propstat, f"{_DAV_NS}status").text = "HTTP/1.1 200 OK"
         head = b'<?xml version="1.0" encoding="utf-8"?>\n'
         return head + ET.tostring(root, encoding="utf-8")
 
     def _xml_response(body: bytes) -> Response:
-        return Response(content=body, status_code=207,
-                        media_type="application/xml; charset=utf-8")
+        return Response(
+            content=body, status_code=207, media_type="application/xml; charset=utf-8"
+        )
 
     # -------------------------------------------------------------- 存储访问
-    async def _get_resource(db, user_id: int,
-                            ns_path: str) -> DavResource | None:
+    async def _get_resource(db, user_id: int, ns_path: str) -> DavResource | None:
         if not ns_path:
             return None
-        return (await db.execute(
-            select(DavResource).where(
-                DavResource.user_id == user_id, DavResource.path == ns_path)
-        )).scalars().first()
-
-    async def _list_progress(db, user_id: int,
-                             dir_href: str) -> list[dict]:
-        """存储记录 ∪ 网页端本地进度，时间戳取较新者。dir_href 以 / 结尾。"""
-        rows = (await db.execute(
-            select(DavResource).where(
-                DavResource.user_id == user_id,
-                DavResource.path.like("bookProgress/%"),
+        return (
+            (
+                await db.execute(
+                    select(DavResource).where(
+                        DavResource.user_id == user_id, DavResource.path == ns_path
+                    )
+                )
             )
-        )).scalars().all()
+            .scalars()
+            .first()
+        )
+
+    async def _list_progress(db, user_id: int, dir_href: str) -> list[dict]:
+        """存储记录 ∪ 网页端本地进度，时间戳取较新者。dir_href 以 / 结尾。"""
+        rows = (
+            (
+                await db.execute(
+                    select(DavResource).where(
+                        DavResource.user_id == user_id,
+                        DavResource.path.like("bookProgress/%"),
+                    )
+                )
+            )
+            .scalars()
+            .all()
+        )
         merged: dict[str, tuple[datetime, int]] = {}
         for r in rows:
             merged[r.path.split("/", 1)[1]] = (r.updated_at, r.size)
@@ -311,14 +367,20 @@ def create_root_router(ctx) -> APIRouter:
             if cur is None or ent["ms"] > _ms(cur[0]):
                 merged[fname] = (ent["dt"], payload_len)
         return [
-            {"href": f"{dir_href}{quote(fname, safe='')}", "name": fname,
-             "isDir": False, "size": size, "mtime": mtime}
+            {
+                "href": f"{dir_href}{quote(fname, safe='')}",
+                "name": fname,
+                "isDir": False,
+                "size": size,
+                "mtime": mtime,
+            }
             for fname, (mtime, size) in sorted(merged.items())
         ]
 
     # ----------------------------------------------------------- 各方法实现
-    async def _propfind(request: Request, prefix: str, ns: list[str],
-                        user_id: int, db: AsyncSession) -> Response:
+    async def _propfind(
+        request: Request, prefix: str, ns: list[str], user_id: int, db: AsyncSession
+    ) -> Response:
         depth = (request.headers.get("depth") or "1").strip().lower()
         req_path = request.url.path
         self_href = req_path if req_path.endswith("/") else req_path + "/"
@@ -326,11 +388,11 @@ def create_root_router(ctx) -> APIRouter:
         ns_path = "/".join(ns)
 
         if not ns:
-            entries = [_coll_entry(self_href,
-                                   prefix.rsplit("/", 1)[-1] or "dav")]
+            entries = [_coll_entry(self_href, prefix.rsplit("/", 1)[-1] or "dav")]
             if depth != "0":
-                entries.append(_coll_entry(parent_href + "bookProgress/",
-                                           "bookProgress"))
+                entries.append(
+                    _coll_entry(parent_href + "bookProgress/", "bookProgress")
+                )
         elif len(ns) == 1:
             entries = [_coll_entry(self_href, ns[-1])]
             if depth != "0" and ns[0] == "bookProgress":
@@ -339,8 +401,15 @@ def create_root_router(ctx) -> APIRouter:
             row = await _get_resource(db, user_id, ns_path)
             if row is None:
                 raise _err(404, "Not Found")
-            entries = [{"href": self_href, "name": ns[-1], "isDir": False,
-                        "size": row.size, "mtime": row.updated_at}]
+            entries = [
+                {
+                    "href": self_href,
+                    "name": ns[-1],
+                    "isDir": False,
+                    "size": row.size,
+                    "mtime": row.updated_at,
+                }
+            ]
         else:
             entries = [_coll_entry(self_href, ns[-1])]
         return _xml_response(_multistatus(entries))
@@ -349,10 +418,11 @@ def create_root_router(ctx) -> APIRouter:
         ns_path = "/".join(ns)
         if not ns_path or "/" not in ns_path:
             # 集合 GET（浏览器直接打开）：返回简短说明
-            info = {"service": "antares-viewer webdav",
-                    "resources": ["bookProgress"]}
-            return Response(content=json.dumps(info, ensure_ascii=False),
-                            media_type="application/json; charset=utf-8")
+            info = {"service": "antares-viewer webdav", "resources": ["bookProgress"]}
+            return Response(
+                content=json.dumps(info, ensure_ascii=False),
+                media_type="application/json; charset=utf-8",
+            )
         if not _is_progress_file(ns):
             raise _err(404, "Not Found")
         fname = ns[1]
@@ -367,23 +437,34 @@ def create_root_router(ctx) -> APIRouter:
         assert entry is not None
         payload = (
             row.content
-            if source == "cloud" and row is not None
-               and _parse_payload(row.content)
+            if source == "cloud" and row is not None and _parse_payload(row.content)
             else _build_payload(entry)
         )
         mtime = row.updated_at if row is not None else datetime.now(timezone.utc)
-        if source == "cloud" and local is not None and (
-            cloud["ms"] > local["ms"]
-            or (cloud["ms"] == local["ms"]
-                and (cloud["idx"], cloud["pos"]) > (local["idx"], local["pos"]))
+        if (
+            source == "cloud"
+            and local is not None
+            and (
+                cloud["ms"] > local["ms"]
+                or (
+                    cloud["ms"] == local["ms"]
+                    and (cloud["idx"], cloud["pos"]) > (local["idx"], local["pos"])
+                )
+            )
         ):
             # 双端同步收敛：云端比网页端新 → 把云端进度写回网页端
-            prog_row = (await db.execute(
-                select(ReadProgress).where(
-                    ReadProgress.user_id == user_id,
-                    ReadProgress.book_url == local["book_url"],
+            prog_row = (
+                (
+                    await db.execute(
+                        select(ReadProgress).where(
+                            ReadProgress.user_id == user_id,
+                            ReadProgress.book_url == local["book_url"],
+                        )
+                    )
                 )
-            )).scalars().first()
+                .scalars()
+                .first()
+            )
             if prog_row is not None:
                 prog_row.chapter_index = int(entry["idx"])
                 prog_row.chapter_title = str(entry["title"] or "")
@@ -392,8 +473,9 @@ def create_root_router(ctx) -> APIRouter:
                 await db.commit()
         if source == "local":
             # 本地更新则回写存储，让目录列表时间与内容保持一致
-            data = row if row is not None else DavResource(user_id=user_id,
-                                                           path=ns_path)
+            data = (
+                row if row is not None else DavResource(user_id=user_id, path=ns_path)
+            )
             data.content = payload
             data.size = len(payload.encode("utf-8"))
             data.updated_at = datetime.now(timezone.utc)
@@ -407,8 +489,7 @@ def create_root_router(ctx) -> APIRouter:
             headers={"Last-Modified": _rfc1123(mtime)},
         )
 
-    async def _mirror_to_progress(db: AsyncSession, user_id: int,
-                                  text: str) -> str:
+    async def _mirror_to_progress(db: AsyncSession, user_id: int, text: str) -> str:
         """把上传的进度按 书名+作者 合并到书架对应书籍（新者胜）。"""
         data = _parse_payload(text)
         if data is None:
@@ -425,27 +506,36 @@ def create_root_router(ctx) -> APIRouter:
         if not name:
             return "skipped"
 
-        shelf = (await db.execute(
-            select(ShelfItem).where(ShelfItem.user_id == user_id)
-        )).scalars().all()
+        shelf = (
+            (await db.execute(select(ShelfItem).where(ShelfItem.user_id == user_id)))
+            .scalars()
+            .all()
+        )
         norm = lambda s: (s or "").strip().casefold()  # noqa: E731
         candidates = [s for s in shelf if norm(s.name) == norm(name)]
         if not candidates:
             return "no-book"
         if author:
-            pool = [s for s in candidates if norm(s.author) == norm(author)] \
-                or [s for s in candidates if not (s.author or "").strip()] \
+            pool = (
+                [s for s in candidates if norm(s.author) == norm(author)]
+                or [s for s in candidates if not (s.author or "").strip()]
                 or candidates
-        else:
-            pool = [s for s in candidates if not (s.author or "").strip()] \
-                or candidates
-
-        prog = (await db.execute(
-            select(ReadProgress).where(
-                ReadProgress.user_id == user_id,
-                ReadProgress.book_url.in_([s.book_url for s in pool]),
             )
-        )).scalars().all()
+        else:
+            pool = [s for s in candidates if not (s.author or "").strip()] or candidates
+
+        prog = (
+            (
+                await db.execute(
+                    select(ReadProgress).where(
+                        ReadProgress.user_id == user_id,
+                        ReadProgress.book_url.in_([s.book_url for s in pool]),
+                    )
+                )
+            )
+            .scalars()
+            .all()
+        )
         by_url = {p.book_url: p for p in prog}
 
         changed = 0
@@ -454,16 +544,23 @@ def create_root_router(ctx) -> APIRouter:
             incoming_newer = (
                 cur is None
                 or tms > _ms(cur.updated_at)
-                or (tms == _ms(cur.updated_at)
-                    and (idx, pos) > (cur.chapter_index, cur.offset))
+                or (
+                    tms == _ms(cur.updated_at)
+                    and (idx, pos) > (cur.chapter_index, cur.offset)
+                )
             )
             if not incoming_newer:
                 continue
             if cur is None:
-                db.add(ReadProgress(
-                    user_id=user_id, book_url=s.book_url,
-                    chapter_index=idx, chapter_title=title, offset=pos,
-                ))
+                db.add(
+                    ReadProgress(
+                        user_id=user_id,
+                        book_url=s.book_url,
+                        chapter_index=idx,
+                        chapter_title=title,
+                        offset=pos,
+                    )
+                )
             else:
                 cur.chapter_index = idx
                 cur.chapter_title = title
@@ -471,8 +568,13 @@ def create_root_router(ctx) -> APIRouter:
             changed += 1
         return f"ok:{changed}" if changed else "kept"
 
-    async def _put_file(request: Request, ns: list[str], user_id: int,
-                        cfg: WebDavConfig, db: AsyncSession) -> Response:
+    async def _put_file(
+        request: Request,
+        ns: list[str],
+        user_id: int,
+        cfg: WebDavConfig,
+        db: AsyncSession,
+    ) -> Response:
         if not _is_progress_file(ns):
             raise _err(403, "本服务端仅开放 bookProgress/ 下的阅读进度同步")
         ns_path = "/".join(ns)
@@ -482,8 +584,13 @@ def create_root_router(ctx) -> APIRouter:
         now = datetime.now(timezone.utc)
         row = await _get_resource(db, user_id, ns_path)
         if row is None:
-            row = DavResource(user_id=user_id, path=ns_path, content=text,
-                              size=len(body), updated_at=now)
+            row = DavResource(
+                user_id=user_id,
+                path=ns_path,
+                content=text,
+                size=len(body),
+                updated_at=now,
+            )
             db.add(row)
         else:
             row.content = text
@@ -515,11 +622,12 @@ def create_root_router(ctx) -> APIRouter:
         if last is None or (now - last).total_seconds() > 30:
             cfg.last_sync_at = now
         await db.commit()
-        return Response(status_code=201, headers={
-            "Content-Length": "0", "X-Antares-Mirror": mirrored})
+        return Response(
+            status_code=201,
+            headers={"Content-Length": "0", "X-Antares-Mirror": mirrored},
+        )
 
-    async def _delete_file(ns: list[str], user_id: int,
-                           db: AsyncSession) -> Response:
+    async def _delete_file(ns: list[str], user_id: int, db: AsyncSession) -> Response:
         if not _is_progress_file(ns):
             raise _err(403, "本服务端仅开放 bookProgress/ 下的阅读进度同步")
         row = await _get_resource(db, user_id, "/".join(ns))
@@ -533,19 +641,22 @@ def create_root_router(ctx) -> APIRouter:
     @router.options("")
     @router.options("/{path:path}")
     async def dav_options() -> Response:
-        return Response(status_code=200, headers={
-            "DAV": "1",
-            "Allow": "OPTIONS, GET, HEAD, PUT, DELETE, PROPFIND, MKCOL",
-            "MS-Author-Via": "DAV",
-            "Content-Length": "0",
-        })
+        return Response(
+            status_code=200,
+            headers={
+                "DAV": "1",
+                "Allow": "OPTIONS, GET, HEAD, PUT, DELETE, PROPFIND, MKCOL",
+                "MS-Author-Via": "DAV",
+                "Content-Length": "0",
+            },
+        )
 
     methods = ["PROPFIND", "MKCOL", "GET", "HEAD", "PUT", "DELETE"]
 
-    @router.api_route("", methods=methods, include_in_schema=False,
-                      response_model=None)
-    @router.api_route("/{path:path}", methods=methods, include_in_schema=False,
-                      response_model=None)
+    @router.api_route("", methods=methods, include_in_schema=False, response_model=None)
+    @router.api_route(
+        "/{path:path}", methods=methods, include_in_schema=False, response_model=None
+    )
     async def dav_handler(
         request: Request,
         path: str = "",

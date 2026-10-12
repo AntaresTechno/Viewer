@@ -16,6 +16,7 @@
 JS 边界：字节数组统一以 JSON 数字数组跨桥（JS 门面还原为真数组），
 实例经 handle 注册表复用（同一 transformation/key/iv 幂等）。
 """
+
 from __future__ import annotations
 
 import base64
@@ -97,16 +98,17 @@ class SymmetricCrypto:
         self.key_algorithm = alias.get(head, head)
         if self.key_algorithm not in self._ALGORITHMS:
             raise ValueError(
-                f"不支持的对称加密算法：{transformation}（支持 "
-                "AES/DES/DESede）")
+                f"不支持的对称加密算法：{transformation}（支持 AES/DES/DESede）"
+            )
         parts = self.transformation.split("/")
-        self.mode = (parts[1].upper() if len(parts) > 1 else "ECB")
+        self.mode = parts[1].upper() if len(parts) > 1 else "ECB"
         self.padding = (parts[2] if len(parts) > 2 else "PKCS5Padding").upper()
         self.key = self._normalized_key(coerce_bytes(key, name="key"))
         self.iv: bytes | None = None
         self._block = 16 if self.key_algorithm == "AES" else 8
         self._cipher_module = {"AES": AES, "DES": DES, "DESede": DES3}[
-            self.key_algorithm]
+            self.key_algorithm
+        ]
         self._new_cipher(1)  # 算法/模式/密钥长度校验前移
 
     # ------------------------------------------------------------- key/iv
@@ -140,15 +142,19 @@ class SymmetricCrypto:
     def _new_cipher(self, op: int):
         try:
             return self._cipher_module.new(
-                self.key, getattr(self._cipher_module, f"MODE_{self.mode}"),
-                **self._mode_kwargs())
+                self.key,
+                getattr(self._cipher_module, f"MODE_{self.mode}"),
+                **self._mode_kwargs(),
+            )
         except ValueError as exc:
             # Java JCA 接受退化 3DES（K1=K2=K3，等效单重 DES）；
             # pycryptodome 拒绝——按 Java 行为回退单重 DES。
             if self.key_algorithm == "DESede" and "degenerate" in str(exc):
-                return DES.new(self.key[:8],
-                               getattr(DES, f"MODE_{self.mode}"),
-                               **self._mode_kwargs())
+                return DES.new(
+                    self.key[:8],
+                    getattr(DES, f"MODE_{self.mode}"),
+                    **self._mode_kwargs(),
+                )
             raise
 
     # ---------------------------------------------------------- padding
@@ -159,8 +165,8 @@ class SymmetricCrypto:
         if self.padding in {"NOPADDING", ""}:
             if len(data) % self._block:
                 raise ValueError(
-                    f"{self.key_algorithm} NoPadding 输入必须是 "
-                    f"{self._block} 的倍数")
+                    f"{self.key_algorithm} NoPadding 输入必须是 {self._block} 的倍数"
+                )
             return data
         raise ValueError(f"不支持的填充方式：{self.padding}")
 
@@ -195,8 +201,9 @@ class SymmetricCrypto:
         return base64.b64encode(self.encrypt(data)).decode("ascii")
 
     def decrypt_str(self, data) -> str:
-        raw = self.decrypt_str_auto(data) if isinstance(data, str) \
-            else self.decrypt(data)
+        raw = (
+            self.decrypt_str_auto(data) if isinstance(data, str) else self.decrypt(data)
+        )
         return raw.decode("utf-8", "replace")
 
 
@@ -230,9 +237,13 @@ def create_symmetric(transformation, key, iv=None) -> str:
     if iv:
         crypto.set_iv(coerce_bytes(iv))
     material = json.dumps(
-        [crypto.transformation, key_bytes.hex(),
-         crypto.iv.hex() if crypto.iv is not None else ""],
-        ensure_ascii=False)
+        [
+            crypto.transformation,
+            key_bytes.hex(),
+            crypto.iv.hex() if crypto.iv is not None else "",
+        ],
+        ensure_ascii=False,
+    )
     return _register(_SYMMETRIC, crypto, material)
 
 
@@ -279,8 +290,7 @@ def _hash_name(algorithm: str) -> str:
 
 
 def digest_hex(data, algorithm: str = "MD5") -> str:
-    return hashlib.new(_hash_name(algorithm),
-                       coerce_bytes(data)).hexdigest()
+    return hashlib.new(_hash_name(algorithm), coerce_bytes(data)).hexdigest()
 
 
 def digest_base64(data, algorithm: str = "MD5") -> str:
@@ -290,14 +300,16 @@ def digest_base64(data, algorithm: str = "MD5") -> str:
 
 
 def hmac_hex(data, algorithm: str, key) -> str:
-    return _hmac.new(coerce_bytes(key, name="key"), coerce_bytes(data),
-                     _hash_name(algorithm)).hexdigest()
+    return _hmac.new(
+        coerce_bytes(key, name="key"), coerce_bytes(data), _hash_name(algorithm)
+    ).hexdigest()
 
 
 def hmac_base64(data, algorithm: str, key) -> str:
     return base64.b64encode(
-        _hmac.new(coerce_bytes(key, name="key"), coerce_bytes(data),
-                  _hash_name(algorithm)).digest()
+        _hmac.new(
+            coerce_bytes(key, name="key"), coerce_bytes(data), _hash_name(algorithm)
+        ).digest()
     ).decode("ascii")
 
 
@@ -306,7 +318,7 @@ def _key_algorithm_of(transformation: str) -> str:
     # MD3：key 算法名取 transformation 末个 "with" 之后（ECDSA→EC）
     name = str(transformation).split("/")[0]
     sep = name.lower().rfind("with")
-    key_name = name[sep + 4:] if sep >= 0 else name
+    key_name = name[sep + 4 :] if sep >= 0 else name
     return "EC" if key_name.upper() == "ECDSA" else key_name.upper()
 
 
@@ -324,11 +336,18 @@ def _decode_key_text(key) -> bytes:
 
 def _oaep_hash(transformation: str):
     up = transformation.upper()
-    for token, mod in (("SHA-512", SHA512), ("SHA512", SHA512),
-                       ("SHA-384", SHA384), ("SHA384", SHA384),
-                       ("SHA-224", SHA224), ("SHA224", SHA224),
-                       ("SHA-256", SHA256), ("SHA256", SHA256),
-                       ("SHA-1", SHA1), ("SHA1", SHA1)):
+    for token, mod in (
+        ("SHA-512", SHA512),
+        ("SHA512", SHA512),
+        ("SHA-384", SHA384),
+        ("SHA384", SHA384),
+        ("SHA-224", SHA224),
+        ("SHA224", SHA224),
+        ("SHA-256", SHA256),
+        ("SHA256", SHA256),
+        ("SHA-1", SHA1),
+        ("SHA1", SHA1),
+    ):
         if token in up:
             return mod
     return SHA1
@@ -340,15 +359,20 @@ def create_asymmetric(transformation: str) -> str:
     key_alg = _key_algorithm_of(transformation)
     if key_alg == "RSA":
         pair = RSA.generate(2048)
-        state = {"alg": str(transformation), "private": pair,
-                 "public": pair.publickey()}
+        state = {
+            "alg": str(transformation),
+            "private": pair,
+            "public": pair.publickey(),
+        }
     elif key_alg == "EC":
         pair = ECC.generate(curve="P-256")
-        state = {"alg": str(transformation), "private": pair,
-                 "public": pair.public_key()}
+        state = {
+            "alg": str(transformation),
+            "private": pair,
+            "public": pair.public_key(),
+        }
     else:
-        raise ValueError(
-            f"不支持的非对称算法：{transformation}（支持 RSA/EC）")
+        raise ValueError(f"不支持的非对称算法：{transformation}（支持 RSA/EC）")
     return _register(_ASYMMETRIC, state, repr(state["private"]))
 
 
@@ -387,8 +411,9 @@ def asym_encrypt(handle: str, data, use_public: bool = True) -> bytes:
     if "OAEP" in up:
         h = _oaep_hash(state["alg"])
         block = key_size - 2 * h.digest_size - 2
-        cipher = PKCS1_OAEP.new(key, hashAlgo=h,
-                                mgfunc=lambda x, y: PKCS1_OAEP.MGF1(x, y, h))
+        cipher = PKCS1_OAEP.new(
+            key, hashAlgo=h, mgfunc=lambda x, y: PKCS1_OAEP.MGF1(x, y, h)
+        )
         pad = lambda chunk: chunk  # noqa: E731 - OAEP 自带填充
     elif "NOPADDING" in up:
         block = key_size
@@ -402,7 +427,7 @@ def asym_encrypt(handle: str, data, use_public: bool = True) -> bytes:
     out = bytearray()
     offset = 0
     while offset < len(raw):
-        out.extend(cipher.encrypt(pad(raw[offset:offset + block])))
+        out.extend(cipher.encrypt(pad(raw[offset : offset + block])))
         offset += block
     return bytes(out)
 
@@ -422,15 +447,16 @@ def asym_decrypt(handle: str, data, use_public: bool = False) -> bytes:
     offset = 0
     if "OAEP" in up:
         h = _oaep_hash(state["alg"])
-        cipher = PKCS1_OAEP.new(key, hashAlgo=h,
-                                mgfunc=lambda x, y: PKCS1_OAEP.MGF1(x, y, h))
+        cipher = PKCS1_OAEP.new(
+            key, hashAlgo=h, mgfunc=lambda x, y: PKCS1_OAEP.MGF1(x, y, h)
+        )
         while offset < len(raw):
-            out.extend(cipher.decrypt(raw[offset:offset + key_size]))
+            out.extend(cipher.decrypt(raw[offset : offset + key_size]))
             offset += key_size
         return bytes(out)
     cipher = PKCS1_v1_5.new(key)
     while offset < len(raw):
-        part = cipher.decrypt(raw[offset:offset + key_size], sentinel=None)
+        part = cipher.decrypt(raw[offset : offset + key_size], sentinel=None)
         if part is None:
             raise ValueError("RSA 解密失败（密钥或密文错误）")
         out.extend(part)
@@ -442,8 +468,9 @@ def create_sign(algorithm: str) -> str:
     _require_crypto()
     if _key_algorithm_of(algorithm) not in {"RSA", "EC"}:
         raise ValueError(f"不支持的签名算法：{algorithm}")
-    return _register(_SIGN, {"alg": str(algorithm), "private": None,
-                             "public": None}, str(algorithm))
+    return _register(
+        _SIGN, {"alg": str(algorithm), "private": None, "public": None}, str(algorithm)
+    )
 
 
 def get_sign(handle: str) -> dict:
@@ -464,10 +491,15 @@ def sign_set_key(handle: str, key, private: bool) -> None:
 
 
 def _sign_hash(algorithm: str):
-    name = _hash_name(
-        re.sub(r"with.*$", "", algorithm, flags=re.IGNORECASE))
-    return {"md5": MD5, "sha1": SHA1, "sha224": SHA224, "sha256": SHA256,
-            "sha384": SHA384, "sha512": SHA512}[name]
+    name = _hash_name(re.sub(r"with.*$", "", algorithm, flags=re.IGNORECASE))
+    return {
+        "md5": MD5,
+        "sha1": SHA1,
+        "sha224": SHA224,
+        "sha256": SHA256,
+        "sha384": SHA384,
+        "sha512": SHA512,
+    }[name]
 
 
 def sign_data(handle: str, data) -> bytes:
@@ -485,8 +517,11 @@ def sign_verify(handle: str, data, signature) -> bool:
     state = get_sign(handle)
     raw = _data_bytes(data)
     if isinstance(signature, str):
-        sig = bytes.fromhex(signature) if looks_hex(signature) \
+        sig = (
+            bytes.fromhex(signature)
+            if looks_hex(signature)
             else base64_to_bytes(signature)
+        )
     else:
         sig = coerce_bytes(signature)
     if state["public"] is None:
@@ -496,8 +531,7 @@ def sign_verify(handle: str, data, signature) -> bool:
         if _key_algorithm_of(state["alg"]) == "RSA":
             pkcs1_15.new(state["public"]).verify(digest, sig)
         else:
-            DSS.new(state["public"], "fips-186-3", encoding="der").verify(
-                digest, sig)
+            DSS.new(state["public"], "fips-186-3", encoding="der").verify(digest, sig)
         return True
     except (ValueError, TypeError):
         return False

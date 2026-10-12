@@ -1,14 +1,8 @@
 /* Miuix implementation of the app theme contract. Vendor colors remain native. */
 html[data-design="miuix"] {
   --app-font:
-    -apple-system,
-    "HarmonyOS Sans SC",
-    "MiSans",
-    "Segoe UI",
-    system-ui,
-    "PingFang SC",
-    "Microsoft YaHei",
-    sans-serif;
+    -apple-system, "HarmonyOS Sans SC", "MiSans", "Segoe UI", system-ui, "PingFang SC",
+    "Microsoft YaHei", sans-serif;
 
   --app-shape-lg: 16px;
   --app-shape-xl: 20px;

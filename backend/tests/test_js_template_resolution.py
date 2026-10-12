@@ -13,6 +13,7 @@ legado 在求值 JS 前会把整条规则串里的 ``{{…}}`` 模板替换掉�
 下报 ``SyntaxError: invalid property name``，导致该字段全空、整本书被跳过，
 发现/详情页一台书都出不来。这里锁定这个行为。
 """
+
 from __future__ import annotations
 
 from app.legado_rule import js_bridge
@@ -32,9 +33,7 @@ def _rule() -> AnalyzeRule:
 
 
 def test_resolve_js_template_direct():
-    out = _rule()._resolve_js_templates(
-        "gender = String({{$.gender}});", result="盗墓"
-    )
+    out = _rule()._resolve_js_templates("gender = String({{$.gender}});", result="盗墓")
     assert out == "gender = String(1);"
 
 
@@ -53,9 +52,7 @@ def test_resolve_get_template_inside_js():
 def test_missing_template_value_does_js_var_lookup():
     # @js 块里用到 jsLib 变量 / 表达式而非规则时按 JS 求值，不抛语法错
     ar = _rule()
-    out = ar._resolve_js_templates(
-        "x = {{ 1 + 2 }};", result=None
-    )
+    out = ar._resolve_js_templates("x = {{ 1 + 2 }};", result=None)
     assert out == "x = 3;"
 
 

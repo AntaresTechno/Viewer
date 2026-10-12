@@ -1,4 +1,5 @@
 """Tests for the chapter content LRU cache and prefetch dedup."""
+
 from __future__ import annotations
 
 import asyncio
@@ -33,9 +34,7 @@ def test_concurrent_same_key_single_fetch():
         return "x"
 
     async def run():
-        return await asyncio.gather(*[
-            cc.get_or_fetch("k2", factory) for _ in range(5)
-        ])
+        return await asyncio.gather(*[cc.get_or_fetch("k2", factory) for _ in range(5)])
 
     results = asyncio.run(run())
     assert len(calls) == 1
@@ -53,7 +52,7 @@ def test_lru_eviction():
     asyncio.run(run())
     keys = list(cc._cache.keys())
     assert len(keys) <= cc._MAX_ENTRIES
-    assert "e0" not in cc._cache          # 最旧的被逐出
+    assert "e0" not in cc._cache  # 最旧的被逐出
     assert f"e{cc._MAX_ENTRIES + 4}" in cc._cache
 
 
@@ -68,16 +67,16 @@ def test_spawn_prefetch_dedup_and_fill():
     async def run():
         q1 = await cc.spawn_prefetch("pf", factory)
         q2 = await cc.spawn_prefetch("pf", factory)
-        await asyncio.sleep(0.15)         # 等后台任务完成
+        await asyncio.sleep(0.15)  # 等后台任务完成
         cached = await cc.peek("pf")
         # 已缓存后再 spawn 不再排队
         q3 = await cc.spawn_prefetch("pf", factory)
         return q1, q2, cached, q3
 
     q1, q2, cached, q3 = asyncio.run(run())
-    assert q1 is True and q2 is False     # 进行中不重复排队
+    assert q1 is True and q2 is False  # 进行中不重复排队
     assert cached == "p"
-    assert q3 is False                    # 已缓存不再排队
+    assert q3 is False  # 已缓存不再排队
     assert len(calls) == 1
 
 

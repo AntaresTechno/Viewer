@@ -1,4 +1,5 @@
 """RSS subscriptions — Legado source import, feed browsing and reading."""
+
 from __future__ import annotations
 
 import asyncio
@@ -56,15 +57,17 @@ def _source_dict(row) -> dict:
         return {}
     # Runtime/user-managed fields live in columns and override the imported
     # snapshot. This also makes exported JSON reflect later enable/order edits.
-    source.update({
-        "sourceUrl": row.source_url,
-        "sourceName": row.source_name,
-        "sourceIcon": row.source_icon,
-        "sourceGroup": row.source_group,
-        "sourceComment": row.source_comment,
-        "enabled": row.enabled,
-        "customOrder": row.custom_order,
-    })
+    source.update(
+        {
+            "sourceUrl": row.source_url,
+            "sourceName": row.source_name,
+            "sourceIcon": row.source_icon,
+            "sourceGroup": row.source_group,
+            "sourceComment": row.source_comment,
+            "enabled": row.enabled,
+            "customOrder": row.custom_order,
+        }
+    )
     return source
 
 
@@ -103,7 +106,9 @@ def create_router(ctx: "PluginContext") -> APIRouter:
     router = APIRouter(tags=["rss"])
 
     async def load_source(db: AsyncSession, source_url: str, enabled: bool = True):
-        row = await db.scalar(select(RssSourceRow).where(RssSourceRow.source_url == source_url))
+        row = await db.scalar(
+            select(RssSourceRow).where(RssSourceRow.source_url == source_url)
+        )
         if row is None:
             raise HTTPException(404, "订阅源不存在")
         if enabled and not row.enabled:
@@ -115,15 +120,25 @@ def create_router(ctx: "PluginContext") -> APIRouter:
         current=Depends(require_perm("rss.read")),
         db: AsyncSession = Depends(get_db),
     ):
-        rows = (await db.execute(
-            select(RssSourceRow).order_by(RssSourceRow.custom_order, RssSourceRow.id)
-        )).scalars().all()
-        groups = sorted({
-            group.strip()
-            for row in rows
-            for group in re.split(r"[,，;；]", row.source_group or "")
-            if group.strip()
-        })
+        rows = (
+            (
+                await db.execute(
+                    select(RssSourceRow).order_by(
+                        RssSourceRow.custom_order, RssSourceRow.id
+                    )
+                )
+            )
+            .scalars()
+            .all()
+        )
+        groups = sorted(
+            {
+                group.strip()
+                for row in rows
+                for group in re.split(r"[,，;；]", row.source_group or "")
+                if group.strip()
+            }
+        )
         return {"items": [_source_json(r) for r in rows], "groups": groups}
 
     @router.post("/sources/import", status_code=201)
@@ -136,7 +151,9 @@ def create_router(ctx: "PluginContext") -> APIRouter:
         if body.url:
             response = await fetch(body.url)
             if response.error or not response.ok:
-                raise HTTPException(400, f"拉取失败: {response.error or response.status}")
+                raise HTTPException(
+                    400, f"拉取失败: {response.error or response.status}"
+                )
             text = response.body
         if not text or not text.strip():
             raise HTTPException(400, "内容为空")
@@ -155,16 +172,38 @@ def create_router(ctx: "PluginContext") -> APIRouter:
         current=Depends(require_perm("rss.manage")),
         db: AsyncSession = Depends(get_db),
     ):
-        rows = (await db.execute(select(RssSourceRow).where(RssSourceRow.id.in_(body.ids)))).scalars().all()
+        rows = (
+            (
+                await db.execute(
+                    select(RssSourceRow).where(RssSourceRow.id.in_(body.ids))
+                )
+            )
+            .scalars()
+            .all()
+        )
         origins = [r.source_url for r in rows]
-        article_ids = (await db.execute(
-            select(RssArticleRow.id).where(RssArticleRow.origin.in_(origins))
-        )).scalars().all() if origins else []
+        article_ids = (
+            (
+                await db.execute(
+                    select(RssArticleRow.id).where(RssArticleRow.origin.in_(origins))
+                )
+            )
+            .scalars()
+            .all()
+            if origins
+            else []
+        )
         if article_ids:
-            await db.execute(delete(RssReadState).where(RssReadState.article_id.in_(article_ids)))
-            await db.execute(delete(RssFavorite).where(RssFavorite.article_id.in_(article_ids)))
+            await db.execute(
+                delete(RssReadState).where(RssReadState.article_id.in_(article_ids))
+            )
+            await db.execute(
+                delete(RssFavorite).where(RssFavorite.article_id.in_(article_ids))
+            )
         if origins:
-            await db.execute(delete(RssArticleRow).where(RssArticleRow.origin.in_(origins)))
+            await db.execute(
+                delete(RssArticleRow).where(RssArticleRow.origin.in_(origins))
+            )
         await db.execute(delete(RssSourceRow).where(RssSourceRow.id.in_(body.ids)))
         await db.commit()
         return {"deleted": len(rows)}
@@ -189,10 +228,14 @@ def create_router(ctx: "PluginContext") -> APIRouter:
         db: AsyncSession = Depends(get_db),
     ):
         rows = (
-            await db.execute(
-                select(RssSourceRow).where(RssSourceRow.id.in_(body.ids))
+            (
+                await db.execute(
+                    select(RssSourceRow).where(RssSourceRow.id.in_(body.ids))
+                )
             )
-        ).scalars().all()
+            .scalars()
+            .all()
+        )
         for row in rows:
             row.enabled = body.enabled
         await db.commit()
@@ -222,26 +265,49 @@ def create_router(ctx: "PluginContext") -> APIRouter:
     async def state_sets(db: AsyncSession, user_id: int, article_ids: list[int]):
         if not article_ids:
             return set(), set()
-        read_ids = set((await db.execute(
-            select(RssReadState.article_id).where(
-                RssReadState.user_id == user_id, RssReadState.article_id.in_(article_ids)
+        read_ids = set(
+            (
+                await db.execute(
+                    select(RssReadState.article_id).where(
+                        RssReadState.user_id == user_id,
+                        RssReadState.article_id.in_(article_ids),
+                    )
+                )
             )
-        )).scalars().all())
-        favorite_ids = set((await db.execute(
-            select(RssFavorite.article_id).where(
-                RssFavorite.user_id == user_id, RssFavorite.article_id.in_(article_ids)
+            .scalars()
+            .all()
+        )
+        favorite_ids = set(
+            (
+                await db.execute(
+                    select(RssFavorite.article_id).where(
+                        RssFavorite.user_id == user_id,
+                        RssFavorite.article_id.in_(article_ids),
+                    )
+                )
             )
-        )).scalars().all())
+            .scalars()
+            .all()
+        )
         return read_ids, favorite_ids
 
     async def serialize_articles(db: AsyncSession, rows: list, user_id: int):
         read_ids, favorite_ids = await state_sets(db, user_id, [r.id for r in rows])
-        return [{
-            "id": r.id, "origin": r.origin, "sort": r.sort, "title": r.title,
-            "link": r.link, "pubDate": r.pub_date,
-            "description": _plain_excerpt(r.description or r.content),
-            "image": r.image, "read": r.id in read_ids, "favorite": r.id in favorite_ids,
-        } for r in rows]
+        return [
+            {
+                "id": r.id,
+                "origin": r.origin,
+                "sort": r.sort,
+                "title": r.title,
+                "link": r.link,
+                "pubDate": r.pub_date,
+                "description": _plain_excerpt(r.description or r.content),
+                "image": r.image,
+                "read": r.id in read_ids,
+                "favorite": r.id in favorite_ids,
+            }
+            for r in rows
+        ]
 
     @router.get("/articles")
     async def articles(
@@ -257,8 +323,10 @@ def create_router(ctx: "PluginContext") -> APIRouter:
         source_row = await load_source(db, source_url)
         source = _source_dict(source_row)
         target_url = (
-            sort_url if search_key and page > 1 and sort_url
-            else str(source.get("searchUrl") or "") if search_key
+            sort_url
+            if search_key and page > 1 and sort_url
+            else str(source.get("searchUrl") or "")
+            if search_key
             else sort_url
         )
         if not target_url:
@@ -275,11 +343,13 @@ def create_router(ctx: "PluginContext") -> APIRouter:
                 link = str(item.get("link") or "").strip()
                 if not link:
                     continue
-                row = await db.scalar(select(RssArticleRow).where(
-                    RssArticleRow.origin == source_url,
-                    RssArticleRow.link == link,
-                    RssArticleRow.sort == sort_name,
-                ))
+                row = await db.scalar(
+                    select(RssArticleRow).where(
+                        RssArticleRow.origin == source_url,
+                        RssArticleRow.link == link,
+                        RssArticleRow.sort == sort_name,
+                    )
+                )
                 values = {
                     "title": str(item.get("title") or ""),
                     "pub_date": str(item.get("pubDate") or ""),
@@ -291,8 +361,11 @@ def create_router(ctx: "PluginContext") -> APIRouter:
                 incoming_content = str(item.get("content") or "")
                 if row is None:
                     row = RssArticleRow(
-                        origin=source_url, sort=sort_name, link=link,
-                        content=incoming_content, **values,
+                        origin=source_url,
+                        sort=sort_name,
+                        link=link,
+                        content=incoming_content,
+                        **values,
                     )
                     db.add(row)
                 else:
@@ -306,16 +379,27 @@ def create_router(ctx: "PluginContext") -> APIRouter:
                 await db.refresh(row)
         except Exception as exc:  # noqa: BLE001 - cached articles are the offline fallback
             warning = str(exc)
-            out_rows = (await db.execute(
-                select(RssArticleRow).where(
-                    RssArticleRow.origin == source_url, RssArticleRow.sort == sort_name
-                ).order_by(RssArticleRow.position).limit(100)
-            )).scalars().all()
+            out_rows = (
+                (
+                    await db.execute(
+                        select(RssArticleRow)
+                        .where(
+                            RssArticleRow.origin == source_url,
+                            RssArticleRow.sort == sort_name,
+                        )
+                        .order_by(RssArticleRow.position)
+                        .limit(100)
+                    )
+                )
+                .scalars()
+                .all()
+            )
             if not out_rows:
                 raise HTTPException(502, f"获取订阅失败: {exc}") from exc
         return {
             "items": await serialize_articles(db, out_rows, user.id),
-            "nextUrl": next_url, "warning": warning,
+            "nextUrl": next_url,
+            "warning": warning,
         }
 
     @router.get("/articles/{article_id}/content")
@@ -330,27 +414,39 @@ def create_router(ctx: "PluginContext") -> APIRouter:
             raise HTTPException(404, "文章不存在")
         source_row = await load_source(db, row.origin, enabled=False)
         article = {
-            "origin": row.origin, "sort": row.sort, "title": row.title,
-            "link": row.link, "pubDate": row.pub_date,
-            "description": row.description, "content": row.content, "image": row.image,
+            "origin": row.origin,
+            "sort": row.sort,
+            "title": row.title,
+            "link": row.link,
+            "pubDate": row.pub_date,
+            "description": row.description,
+            "content": row.content,
+            "image": row.image,
         }
         content = await fetch_article_content(_source_dict(source_row), article)
         if content and not row.content:
             row.content = content
-        state = await db.scalar(select(RssReadState).where(
-            RssReadState.user_id == user.id, RssReadState.article_id == row.id
-        ))
+        state = await db.scalar(
+            select(RssReadState).where(
+                RssReadState.user_id == user.id, RssReadState.article_id == row.id
+            )
+        )
         if state is None:
             db.add(RssReadState(user_id=user.id, article_id=row.id))
         else:
             state.read_at = datetime.now(timezone.utc)
-        favorite = await db.scalar(select(RssFavorite).where(
-            RssFavorite.user_id == user.id, RssFavorite.article_id == row.id
-        ))
+        favorite = await db.scalar(
+            select(RssFavorite).where(
+                RssFavorite.user_id == user.id, RssFavorite.article_id == row.id
+            )
+        )
         await db.commit()
         return {
-            **article, "id": row.id, "content": safe_html(content, row.link),
-            "read": True, "favorite": favorite is not None,
+            **article,
+            "id": row.id,
+            "content": safe_html(content, row.link),
+            "read": True,
+            "favorite": favorite is not None,
         }
 
     @router.post("/articles/{article_id}/read")
@@ -362,9 +458,11 @@ def create_router(ctx: "PluginContext") -> APIRouter:
         user, _ = current
         if await db.get(RssArticleRow, article_id) is None:
             raise HTTPException(404, "文章不存在")
-        state = await db.scalar(select(RssReadState).where(
-            RssReadState.user_id == user.id, RssReadState.article_id == article_id
-        ))
+        state = await db.scalar(
+            select(RssReadState).where(
+                RssReadState.user_id == user.id, RssReadState.article_id == article_id
+            )
+        )
         if state is None:
             db.add(RssReadState(user_id=user.id, article_id=article_id))
         await db.commit()
@@ -379,9 +477,11 @@ def create_router(ctx: "PluginContext") -> APIRouter:
         user, _ = current
         if await db.get(RssArticleRow, article_id) is None:
             raise HTTPException(404, "文章不存在")
-        favorite = await db.scalar(select(RssFavorite).where(
-            RssFavorite.user_id == user.id, RssFavorite.article_id == article_id
-        ))
+        favorite = await db.scalar(
+            select(RssFavorite).where(
+                RssFavorite.user_id == user.id, RssFavorite.article_id == article_id
+            )
+        )
         enabled = favorite is None
         if favorite is None:
             db.add(RssFavorite(user_id=user.id, article_id=article_id))
@@ -396,11 +496,18 @@ def create_router(ctx: "PluginContext") -> APIRouter:
         db: AsyncSession = Depends(get_db),
     ):
         user, _ = current
-        rows = (await db.execute(
-            select(RssArticleRow).join(RssFavorite, RssFavorite.article_id == RssArticleRow.id)
-            .where(RssFavorite.user_id == user.id)
-            .order_by(RssFavorite.created_at.desc())
-        )).scalars().all()
+        rows = (
+            (
+                await db.execute(
+                    select(RssArticleRow)
+                    .join(RssFavorite, RssFavorite.article_id == RssArticleRow.id)
+                    .where(RssFavorite.user_id == user.id)
+                    .order_by(RssFavorite.created_at.desc())
+                )
+            )
+            .scalars()
+            .all()
+        )
         return {"items": await serialize_articles(db, rows, user.id)}
 
     return router

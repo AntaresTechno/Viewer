@@ -4,6 +4,7 @@ The OS invokes this file with the original URI.  It validates the scheme,
 optionally starts a local Viewer backend, and opens the authenticated Web
 confirmation page in the user's default browser.
 """
+
 from __future__ import annotations
 
 import argparse
@@ -50,8 +51,14 @@ def _start_local_viewer(config: dict) -> None:
     host = parsed.hostname or "127.0.0.1"
     port = parsed.port or (443 if parsed.scheme == "https" else 80)
     command = [
-        python, "-m", "uvicorn", "app.main:app",
-        "--host", host, "--port", str(port),
+        python,
+        "-m",
+        "uvicorn",
+        "app.main:app",
+        "--host",
+        host,
+        "--port",
+        str(port),
     ]
     kwargs = {
         "cwd": backend_dir,
@@ -78,9 +85,7 @@ def _start_local_viewer(config: dict) -> None:
 
 def open_protocol(config_path: str, uri: str) -> str:
     config = json.loads(Path(config_path).read_text(encoding="utf-8"))
-    target = bridge_url(
-        str(config["base_url"]), uri, list(config.get("schemes") or [])
-    )
+    target = bridge_url(str(config["base_url"]), uri, list(config.get("schemes") or []))
     _start_local_viewer(config)
     webbrowser.open(target, new=2)
     return target

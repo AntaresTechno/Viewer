@@ -27,6 +27,7 @@ legado 的发现页不只是「分类列表」：``exploreUrl`` 可以返回
 ``java.open('login')`` / ``java.searchBook(key)`` 在 legado 里是 Activity
 跳转，这里只能转成结构化返回，由前端决定怎么走。
 """
+
 from __future__ import annotations
 
 import json
@@ -96,16 +97,22 @@ class ExploreJavaBridge(SourceLoginBridge):
     Activity，改成往 ``signals`` 里写信号，随响应回给前端。
     """
 
-    def __init__(self, source: dict | None = None, base_url: str = "",
-                 log_sink: list[str] | None = None,
-                 signals: dict[str, Any] | None = None,
-                 on_rebuild: Any = None):
-        super().__init__(source, base_url=base_url,
-                         on_rebuild=on_rebuild, log_sink=log_sink)
+    def __init__(
+        self,
+        source: dict | None = None,
+        base_url: str = "",
+        log_sink: list[str] | None = None,
+        signals: dict[str, Any] | None = None,
+        on_rebuild: Any = None,
+    ):
+        super().__init__(
+            source, base_url=base_url, on_rebuild=on_rebuild, log_sink=log_sink
+        )
         self._signals = signals if signals is not None else {}
 
-    def open(self, name: Any = "", url: Any = None, title: Any = None,
-             origin: Any = None) -> None:
+    def open(
+        self, name: Any = "", url: Any = None, title: Any = None, origin: Any = None
+    ) -> None:
         """``java.open('login', …)``：番茄 ⚙ 按钮就是用它打开登录页。"""
         self.log("[open]", name, url, title, origin)
         if str(name or "").strip().lower() == "login":
@@ -125,9 +132,13 @@ class ExploreJavaBridge(SourceLoginBridge):
         super().refreshExplore()
 
 
-def _kind_bindings(source: dict, info: dict[str, str],
-                   info_map: InfoMapBridge, bridge: ExploreJavaBridge,
-                   long_click: bool) -> dict[str, Any]:
+def _kind_bindings(
+    source: dict,
+    info: dict[str, str],
+    info_map: InfoMapBridge,
+    bridge: ExploreJavaBridge,
+    long_click: bool,
+) -> dict[str, Any]:
     """对齐 legado ``evalButtonClick`` 的 bindings（java / infoMap / result）。
 
     ``result`` 绑登录表单数据（``SourceLoginViewModel.evaluate`` 的语义），
@@ -157,8 +168,9 @@ def current_values(source: dict) -> dict[str, str]:
         return {}
 
 
-def run_kind_action(source: dict, kind: dict | None, value: str | None = None,
-                    long_click: bool = False) -> dict[str, Any]:
+def run_kind_action(
+    source: dict, kind: dict | None, value: str | None = None, long_click: bool = False
+) -> dict[str, Any]:
     """执行一个发现页控件的 ``action``。
 
     顺序对齐 legado ``ToggleTypeItem`` / ``SelectTypeItem``：
@@ -172,24 +184,32 @@ def run_kind_action(source: dict, kind: dict | None, value: str | None = None,
     from .js_bridge import eval_js
 
     kind = kind if isinstance(kind, dict) else {}
-    signals: dict[str, Any] = {"refresh": False, "openLogin": False,
-                               "searchKey": None, "searchScope": None}
+    signals: dict[str, Any] = {
+        "refresh": False,
+        "openLogin": False,
+        "searchKey": None,
+        "searchScope": None,
+    }
     log: list[str] = []
 
     def _on_rebuild(_delta: bool) -> None:
         signals["refresh"] = True
 
     bridge = ExploreJavaBridge(
-        source, base_url=source_key(source), log_sink=log,
-        signals=signals, on_rebuild=_on_rebuild,
+        source,
+        base_url=source_key(source),
+        log_sink=log,
+        signals=signals,
+        on_rebuild=_on_rebuild,
     )
     info_map = InfoMapBridge(source)
     title = str(kind.get("title") or "").strip()
     if value is not None and title:
         info_map.put(title, value)
 
-    bindings = _kind_bindings(source, get_login_info(source), info_map,
-                              bridge, long_click)
+    bindings = _kind_bindings(
+        source, get_login_info(source), info_map, bridge, long_click
+    )
 
     action = str(kind.get("action") or "").strip()
 

@@ -27,9 +27,7 @@ export interface RowItem<T> {
 }
 
 /** 从 style 里取出布局三元组；缺字段按 legado FlexChildStyle 默认值。 */
-export function flexLayout(
-  style: Record<string, unknown> | null | undefined,
-): FlexItemLayout {
+export function flexLayout(style: Record<string, unknown> | null | undefined): FlexItemLayout {
   const s = style ?? {};
   const num = (v: unknown, d: number): number => {
     if (typeof v === "boolean") return d;
@@ -97,10 +95,7 @@ export function calculateFlexRows<T>(
   for (const item of items) {
     const style = layout(item);
     const span = spanOf(style, maxSpan);
-    if (
-      (style.wrapBefore && currentRow.length > 0) ||
-      currentSpan + span > maxSpan
-    ) {
+    if ((style.wrapBefore && currentRow.length > 0) || currentSpan + span > maxSpan) {
       fillCurrentRowTail();
       rows.push(currentRow);
       currentRow = [];

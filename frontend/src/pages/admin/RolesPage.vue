@@ -22,11 +22,18 @@ const saving = ref(false);
 const keyword = ref("");
 const permissionSearch = ref("");
 const readonly = ref(false);
-const visibleRoles = computed(() => roles.value.filter(role =>
-  `${role.name} ${role.description}`.toLowerCase().includes(keyword.value.trim().toLowerCase())));
+const visibleRoles = computed(() =>
+  roles.value.filter((role) =>
+    `${role.name} ${role.description}`.toLowerCase().includes(keyword.value.trim().toLowerCase()),
+  ),
+);
 function manageable(role: RoleItem) {
-  return !role.is_system && auth.can("roles.manage")
-    && (auth.isSuperuser || role.permissions.every(key => hasPermission(auth.user?.permissions ?? [], key)));
+  return (
+    !role.is_system &&
+    auth.can("roles.manage") &&
+    (auth.isSuperuser ||
+      role.permissions.every((key) => hasPermission(auth.user?.permissions ?? [], key)))
+  );
 }
 
 const roles = ref<RoleItem[]>([]);
@@ -49,7 +56,10 @@ async function load() {
   loading.value = true;
   error.value = "";
   try {
-    const [r, c] = await Promise.all([api.rolesList(), auth.can("roles.catalog") ? api.permCatalog() : Promise.resolve(null)]);
+    const [r, c] = await Promise.all([
+      api.rolesList(),
+      auth.can("roles.catalog") ? api.permCatalog() : Promise.resolve(null),
+    ]);
     if (!current()) return;
     roles.value = r.items;
     catalog.value = c;
@@ -64,11 +74,20 @@ async function load() {
 onMounted(load);
 
 const groups = computed(() =>
-  Object.entries(catalog.value?.grouped ?? {}).map(([ns, items]) => ({
-    ns,
-    items: items.filter(item => (readonly.value || auth.isSuperuser || hasPermission(auth.user?.permissions ?? [], item.key))
-      && `${item.key} ${item.title}`.toLowerCase().includes(permissionSearch.value.trim().toLowerCase())),
-  })).filter(group => group.items.length),
+  Object.entries(catalog.value?.grouped ?? {})
+    .map(([ns, items]) => ({
+      ns,
+      items: items.filter(
+        (item) =>
+          (readonly.value ||
+            auth.isSuperuser ||
+            hasPermission(auth.user?.permissions ?? [], item.key)) &&
+          `${item.key} ${item.title}`
+            .toLowerCase()
+            .includes(permissionSearch.value.trim().toLowerCase()),
+      ),
+    }))
+    .filter((group) => group.items.length),
 );
 
 function openCreate() {
@@ -94,22 +113,32 @@ function openEdit(r: RoleItem) {
 }
 
 function togglePerm(key: string, on: boolean) {
-  fPerms.value = selectPermissions(fPerms.value, [key], on, catalog.value?.items.map(item => item.key) ?? []);
+  fPerms.value = selectPermissions(
+    fPerms.value,
+    [key],
+    on,
+    catalog.value?.items.map((item) => item.key) ?? [],
+  );
 }
 
 function groupAllOn(ns: string) {
-  return (groups.value.find(group => group.ns === ns)?.items ?? []).every((i) => hasPerm(i.key));
+  return (groups.value.find((group) => group.ns === ns)?.items ?? []).every((i) => hasPerm(i.key));
 }
 function hasPerm(key: string) {
   return hasPermission(fPerms.value, key);
 }
 function toggleGroup(ns: string, on: boolean) {
-  const keys = (groups.value.find(group => group.ns === ns)?.items ?? []).map(item => item.key);
-  fPerms.value = selectPermissions(fPerms.value, keys, on, catalog.value?.items.map(item => item.key) ?? []);
+  const keys = (groups.value.find((group) => group.ns === ns)?.items ?? []).map((item) => item.key);
+  fPerms.value = selectPermissions(
+    fPerms.value,
+    keys,
+    on,
+    catalog.value?.items.map((item) => item.key) ?? [],
+  );
 }
 function groupPartial(ns: string) {
-  const items = groups.value.find(group => group.ns === ns)?.items ?? [];
-  return items.some(item => hasPerm(item.key)) && !groupAllOn(ns);
+  const items = groups.value.find((group) => group.ns === ns)?.items ?? [];
+  return items.some((item) => hasPerm(item.key)) && !groupAllOn(ns);
 }
 
 async function save() {
@@ -133,15 +162,21 @@ async function save() {
     await load();
   } catch (e) {
     formErr.value = errMsg(e);
-  } finally { saving.value = false; }
+  } finally {
+    saving.value = false;
+  }
 }
 
 async function remove(r: RoleItem) {
   if (batchBusy.value || saving.value || loading.value) return;
-  if (!await showConfirm(
-    `删除权限组 ${r.name}？`,
-    { title: "删除权限组", confirmText: "删除", danger: true },
-  )) return;
+  if (
+    !(await showConfirm(`删除权限组 ${r.name}？`, {
+      title: "删除权限组",
+      confirmText: "删除",
+      danger: true,
+    }))
+  )
+    return;
   batchBusy.value = true;
   try {
     await api.roleDelete(r.id);
@@ -149,15 +184,16 @@ async function remove(r: RoleItem) {
     await load();
   } catch (e) {
     await showAlert(errMsg(e));
-  } finally { batchBusy.value = false; }
+  } finally {
+    batchBusy.value = false;
+  }
 }
 
-const manageableIds = computed(() =>
-  visibleRoles.value.filter(manageable).map((role) => role.id),
-);
-const allManageableSelected = computed(() =>
-  manageableIds.value.length > 0
-  && manageableIds.value.every((id) => selectedIds.value.includes(id)),
+const manageableIds = computed(() => visibleRoles.value.filter(manageable).map((role) => role.id));
+const allManageableSelected = computed(
+  () =>
+    manageableIds.value.length > 0 &&
+    manageableIds.value.every((id) => selectedIds.value.includes(id)),
 );
 
 function toggleSelected(id: number) {
@@ -171,12 +207,16 @@ function toggleAllManageable() {
 }
 
 async function batchDelete() {
-  const ids = selectedIds.value.filter(id => manageableIds.value.includes(id));
+  const ids = selectedIds.value.filter((id) => manageableIds.value.includes(id));
   if (!ids.length || batchBusy.value) return;
-  if (!await showConfirm(
-    `删除选中的 ${ids.length} 个权限组？关联用户将解除这些权限组。`,
-    { title: "批量删除权限组", confirmText: "删除", danger: true },
-  )) return;
+  if (
+    !(await showConfirm(`删除选中的 ${ids.length} 个权限组？关联用户将解除这些权限组。`, {
+      title: "批量删除权限组",
+      confirmText: "删除",
+      danger: true,
+    }))
+  )
+    return;
   batchBusy.value = true;
   try {
     await api.rolesDelete(ids);
@@ -194,11 +234,30 @@ async function batchDelete() {
 <template>
   <section class="admin-page">
     <div class="page-head">
-      <div><h2 class="page-title">权限组</h2><p class="page-sub">按职责分配权限，系统权限组保持只读</p></div>
-      <MiuixButton v-if="auth.can('roles.manage') && auth.can('roles.catalog')" type="primary" :disabled="loading || saving || batchBusy" @click="openCreate">新建权限组</MiuixButton>
+      <div>
+        <h2 class="page-title">权限组</h2>
+        <p class="page-sub">按职责分配权限，系统权限组保持只读</p>
+      </div>
+      <MiuixButton
+        v-if="auth.can('roles.manage') && auth.can('roles.catalog')"
+        type="primary"
+        :disabled="loading || saving || batchBusy"
+        @click="openCreate"
+        >新建权限组</MiuixButton
+      >
     </div>
-    <div class="admin-toolbar"><input v-model="keyword" class="control-input search-input" aria-label="搜索权限组" placeholder="搜索权限组名称或描述" @input="selectedIds = []" /><span class="muted">{{ roles.length }} 个权限组</span></div>
-    <div v-if="error" class="feedback error" role="alert">{{ error }} <button class="linkbtn" @click="load">重试</button></div>
+    <div class="admin-toolbar">
+      <input
+        v-model="keyword"
+        class="control-input search-input"
+        aria-label="搜索权限组"
+        placeholder="搜索权限组名称或描述"
+        @input="selectedIds = []"
+      /><span class="muted">{{ roles.length }} 个权限组</span>
+    </div>
+    <div v-if="error" class="feedback error" role="alert">
+      {{ error }} <button class="linkbtn" @click="load">重试</button>
+    </div>
 
     <BatchActionBar
       v-if="auth.can('roles.manage')"
@@ -232,8 +291,15 @@ async function batchDelete() {
           · {{ r.users_count ?? 0 }} 个用户
         </div>
         <div class="ops">
-          <MiuixButton :disabled="batchBusy || saving || loading" @click="openEdit(r)">{{ manageable(r) && auth.can('roles.catalog') ? '编辑' : '查看权限' }}</MiuixButton>
-          <MiuixButton v-if="manageable(r)" :disabled="batchBusy || saving || loading" @click="remove(r)">删除</MiuixButton>
+          <MiuixButton :disabled="batchBusy || saving || loading" @click="openEdit(r)">{{
+            manageable(r) && auth.can("roles.catalog") ? "编辑" : "查看权限"
+          }}</MiuixButton>
+          <MiuixButton
+            v-if="manageable(r)"
+            :disabled="batchBusy || saving || loading"
+            @click="remove(r)"
+            >删除</MiuixButton
+          >
         </div>
       </MiuixCard>
     </div>
@@ -241,15 +307,26 @@ async function batchDelete() {
     <MiuixDialog
       :model-value="showEditor"
       :title="editingId === null ? '新建权限组' : `${readonly ? '查看' : '编辑'}：${fName}`"
-      @update:model-value="(v: boolean) => { if (!v && !saving) showEditor = false }"
+      @update:model-value="
+        (v: boolean) => {
+          if (!v && !saving) showEditor = false;
+        }
+      "
     >
       <div class="dlg">
         <div class="row2">
           <MiuixInput v-model="fName" :disabled="readonly || saving" label="名称" single-line />
           <MiuixInput v-model="fDesc" :disabled="readonly || saving" label="描述" single-line />
         </div>
-        <div class="admin-toolbar"><input v-model="permissionSearch" class="control-input search-input" aria-label="搜索权限" placeholder="搜索权限名称" /><span class="muted">已选 {{ fPerms.includes('*') ? '全部' : fPerms.length }} 项</span></div>
-        <p v-if="!catalog" class="muted">{{ fPerms.join('、') || '暂无权限' }}</p>
+        <div class="admin-toolbar">
+          <input
+            v-model="permissionSearch"
+            class="control-input search-input"
+            aria-label="搜索权限"
+            placeholder="搜索权限名称"
+          /><span class="muted">已选 {{ fPerms.includes("*") ? "全部" : fPerms.length }} 项</span>
+        </div>
+        <p v-if="!catalog" class="muted">{{ fPerms.join("、") || "暂无权限" }}</p>
         <div class="perm-scroll">
           <fieldset v-for="g in groups" :key="g.ns" class="perm-group">
             <legend>
@@ -291,8 +368,12 @@ async function batchDelete() {
         <div v-if="formErr" class="feedback error" role="alert">{{ formErr }}</div>
       </div>
       <div class="dlg-actions">
-        <MiuixButton :disabled="saving" @click="showEditor = false">{{ readonly ? '关闭' : '取消' }}</MiuixButton>
-        <MiuixButton v-if="!readonly" type="primary" :disabled="saving" @click="save">{{ saving ? '保存中…' : '保存' }}</MiuixButton>
+        <MiuixButton :disabled="saving" @click="showEditor = false">{{
+          readonly ? "关闭" : "取消"
+        }}</MiuixButton>
+        <MiuixButton v-if="!readonly" type="primary" :disabled="saving" @click="save">{{
+          saving ? "保存中…" : "保存"
+        }}</MiuixButton>
       </div>
     </MiuixDialog>
 
@@ -341,8 +422,17 @@ async function batchDelete() {
   width: 560px;
   max-width: 80vw;
 }
-.dlg > * + * { margin-top: 14px; }
-@media (max-width: 560px) { .row2 { grid-template-columns: 1fr; } .role-grid { grid-template-columns: 1fr; } }
+.dlg > * + * {
+  margin-top: 14px;
+}
+@media (max-width: 560px) {
+  .row2 {
+    grid-template-columns: 1fr;
+  }
+  .role-grid {
+    grid-template-columns: 1fr;
+  }
+}
 .row2 {
   display: grid;
   grid-template-columns: 1fr 1fr;

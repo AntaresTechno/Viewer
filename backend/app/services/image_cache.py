@@ -3,6 +3,7 @@
 Used by the cover proxy and chapter-content images so a flaky origin does not
 break already-seen pictures, and repeated views do not re-download.
 """
+
 from __future__ import annotations
 
 import asyncio
@@ -29,6 +30,7 @@ _EXT_BY_TYPE = {
     "image/avif": ".avif",
     "image/svg+xml": ".svg",
 }
+
 
 @dataclass
 class _State:
@@ -77,7 +79,15 @@ def path_for(url: str, source_key: str = "", decode_version: str = "") -> Path:
             return p
     # not cached: pick extension from the URL when it has one
     tail = url.split("?", 1)[0].rsplit(".", 1)
-    if len(tail) == 2 and tail[1].lower() in ("jpg", "jpeg", "png", "webp", "gif", "avif", "svg"):
+    if len(tail) == 2 and tail[1].lower() in (
+        "jpg",
+        "jpeg",
+        "png",
+        "webp",
+        "gif",
+        "avif",
+        "svg",
+    ):
         ext = "jpg" if tail[1].lower() == "jpeg" else tail[1].lower()
     else:
         ext = "bin"
@@ -118,11 +128,15 @@ async def _fetch_remote(
     state = _state()
     if state.client is None:
         state.client = AsyncClient(follow_redirects=True, verify=False, trust_env=False)
-    resp = await state.client.get(url, headers=headers, timeout=timeout or settings.request_timeout)
+    resp = await state.client.get(
+        url, headers=headers, timeout=timeout or settings.request_timeout
+    )
     ctype = (resp.headers.get("content-type") or "").split(";")[0].strip().lower()
     if resp.status_code != 200:
         raise ValueError(f"HTTP {resp.status_code}")
-    if ctype and not (ctype.startswith("image/") or ctype == "application/octet-stream"):
+    if ctype and not (
+        ctype.startswith("image/") or ctype == "application/octet-stream"
+    ):
         raise ValueError(f"not an image: {ctype}")
     return resp.content, ctype
 
@@ -172,10 +186,12 @@ def _schedule_eviction(state: _State) -> None:
     state.dirty = True
     if state.eviction is not None and not state.eviction.done():
         return
+
     async def run():
         while state.dirty:
             state.dirty = False
             await to_thread(_evict_locked)
+
     state.eviction = spawn(run(), background=True)
 
 
@@ -200,7 +216,11 @@ async def get_image(
     Raises on network/validation failure; caller decides on fallback.
     """
     fetcher = _fetcher or _fetch_remote
-    src_key = source_key if source_key is not None else str((source or {}).get("bookSourceUrl") or "")
+    src_key = (
+        source_key
+        if source_key is not None
+        else str((source or {}).get("bookSourceUrl") or "")
+    )
     dv = _decode_version(decode_js)
     target = await to_thread(path_for, url, src_key, dv)
     try:
@@ -211,12 +231,16 @@ async def get_image(
     key = _key_for(url, src_key, dv)
     task = state.inflight.get(key)
     if task is None:
+
         async def download():
             content, ctype = await fetcher(url, headers=headers, timeout=timeout)
             if decode_js:
                 from ..legado_rule.js_bridge import decode_image_bytes
+
                 try:
-                    content = await to_thread(decode_image_bytes, decode_js, source, book, content, url)
+                    content = await to_thread(
+                        decode_image_bytes, decode_js, source, book, content, url
+                    )
                 except Exception:  # noqa: BLE001 - preserve original image on decode failure
                     pass
                 else:
@@ -226,10 +250,13 @@ async def get_image(
             await to_thread(_write, final, content)
             _schedule_eviction(state)
             return content, ctype or _media_type_of(final)
+
         task = spawn(download())
         state.inflight[key] = task
+
         def finished(done):
             if state.inflight.get(key) is done:
                 state.inflight.pop(key, None)
+
         task.add_done_callback(finished)
     return await asyncio.shield(task)

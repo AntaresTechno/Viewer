@@ -3,6 +3,7 @@
 DB 场景与 test_toc_queue 相同约束：aiosqlite + StaticPool 绑定创建循环，
 所有步骤跑在同一个 asyncio loop 里。
 """
+
 from __future__ import annotations
 
 import asyncio
@@ -18,10 +19,18 @@ from app.models import PurifiedContent, PurifyPack, PurifyRule
 
 def _rule(pack_id: int = 1, **kw) -> PurifyRule:
     base = dict(
-        id=kw.pop("id", 1), pack_id=pack_id, name="r", order=0,
-        is_active=True, pattern="广告", replacement="", scope="",
-        regex=False, case_sensitive=True,
-        scope_content=True, scope_title=False,
+        id=kw.pop("id", 1),
+        pack_id=pack_id,
+        name="r",
+        order=0,
+        is_active=True,
+        pattern="广告",
+        replacement="",
+        scope="",
+        regex=False,
+        case_sensitive=True,
+        scope_content=True,
+        scope_title=False,
     )
     base.update(kw)
     return PurifyRule(**base)
@@ -77,7 +86,8 @@ class TestPurifyText:
 
     def test_scope_skip(self):
         out, applied = self._run(
-            "aaa", [_rule(scope="-本书", pattern="a", replacement="b")],
+            "aaa",
+            [_rule(scope="-本书", pattern="a", replacement="b")],
             book_name="本书",
         )
         assert out == "aaa" and applied == []
@@ -116,12 +126,21 @@ class TestPresets:
     def test_parse_rule_payload_new_format(self):
         from app.services.content_purify import parse_rule_payload
 
-        norm = parse_rule_payload([{
-            "name": "#05 标点", "group": "格式", "order": 5,
-            "isEnabled": True, "isRegex": True,
-            "pattern": r"[\s　]+", "replacement": " ",
-            "scopeContent": True, "scopeTitle": False,
-        }])
+        norm = parse_rule_payload(
+            [
+                {
+                    "name": "#05 标点",
+                    "group": "格式",
+                    "order": 5,
+                    "isEnabled": True,
+                    "isRegex": True,
+                    "pattern": r"[\s　]+",
+                    "replacement": " ",
+                    "scopeContent": True,
+                    "scopeTitle": False,
+                }
+            ]
+        )
         assert len(norm) == 1
         r = norm[0]
         assert r["is_active"] is True and r["regex"] is True
@@ -131,10 +150,16 @@ class TestPresets:
     def test_parse_rule_payload_legacy_format(self):
         from app.services.content_purify import parse_rule_payload
 
-        norm = parse_rule_payload({
-            "name": "去广告", "isActive": False, "regex": False,
-            "caseSensitive": False, "pattern": "广告", "replacement": "",
-        })
+        norm = parse_rule_payload(
+            {
+                "name": "去广告",
+                "isActive": False,
+                "regex": False,
+                "caseSensitive": False,
+                "pattern": "广告",
+                "replacement": "",
+            }
+        )
         assert len(norm) == 1
         r = norm[0]
         assert r["is_active"] is False and r["regex"] is False
@@ -190,7 +215,9 @@ class TestJsReplacement:
             pytest.skip("无 JS 引擎")
 
         rule = _rule(
-            name="大写化", pattern=r"[a-z]+", replacement="@js:result.toUpperCase()",
+            name="大写化",
+            pattern=r"[a-z]+",
+            replacement="@js:result.toUpperCase()",
             regex=True,
         )
         out, applied = asyncio.run(purify_text("abc END", [rule]))
@@ -259,10 +286,16 @@ def test_process_chapter_pipeline(db_env):
             pack = PurifyPack(name="测试包", origin="manual", enabled=True)
             s.add(pack)
             await s.flush()
-            s.add(PurifyRule(
-                pack_id=pack.id, name="去天才一秒", order=0,
-                pattern=r"天才一秒记住\S*", replacement="", regex=True,
-            ))
+            s.add(
+                PurifyRule(
+                    pack_id=pack.id,
+                    name="去天才一秒",
+                    order=0,
+                    pattern=r"天才一秒记住\S*",
+                    replacement="",
+                    regex=True,
+                )
+            )
             await s.commit()
 
         url = "http://s.example/c1"
@@ -270,46 +303,67 @@ def test_process_chapter_pipeline(db_env):
 
         # 1) 首次读取：回源 + 净化 + 入库
         async with factory() as s:
-            results.append(await process_chapter(
-                s, source_url="http://s.example", url=url,
-                book_url="http://s.example/b1", title="第一章",
-                fetch_raw=fetch_raw,
-            ))
+            results.append(
+                await process_chapter(
+                    s,
+                    source_url="http://s.example",
+                    url=url,
+                    book_url="http://s.example/b1",
+                    title="第一章",
+                    fetch_raw=fetch_raw,
+                )
+            )
 
         # 2) 二次读取：直接调用缓存，不再回源
         async with factory() as s:
-            results.append(await process_chapter(
-                s, source_url="http://s.example", url=url,
-                fetch_raw=fetch_raw,
-            ))
+            results.append(
+                await process_chapter(
+                    s,
+                    source_url="http://s.example",
+                    url=url,
+                    fetch_raw=fetch_raw,
+                )
+            )
 
         # 3) 规则变化：用原文本地重新净化（仍不回源）
         async with factory() as s:
-            s.add(PurifyRule(
-                pack_id=1, name="去裸域名", order=1,
-                pattern=r"(?:https?://)?www\.\S+com", replacement="", regex=True,
-            ))
+            s.add(
+                PurifyRule(
+                    pack_id=1,
+                    name="去裸域名",
+                    order=1,
+                    pattern=r"(?:https?://)?www\.\S+com",
+                    replacement="",
+                    regex=True,
+                )
+            )
             await s.commit()
-            results.append(await process_chapter(
-                s, source_url="http://s.example", url=url,
-                fetch_raw=fetch_raw,
-            ))
+            results.append(
+                await process_chapter(
+                    s,
+                    source_url="http://s.example",
+                    url=url,
+                    fetch_raw=fetch_raw,
+                )
+            )
 
         # 4) 抓取失败：兜底返回旧净化结果
         async def broken() -> str:
             raise RuntimeError("network down")
 
         async with factory() as s:
-            results.append(await process_chapter(
-                s, source_url="http://s.example", url=url,
-                fetch_raw=broken,
-            ))
+            results.append(
+                await process_chapter(
+                    s,
+                    source_url="http://s.example",
+                    url=url,
+                    fetch_raw=broken,
+                )
+            )
 
         rows = []
         async with factory() as s:
-            rows = list((await s.execute(
-                select(PurifiedContent)
-            )).scalars().all())
+            rows = list((await s.execute(select(PurifiedContent))).scalars().all())
             rules_now = await active_rules(s)
         fp = rules_fingerprint(rules_now)
         return results, rows, fp
@@ -351,14 +405,20 @@ def test_process_chapter_local_fallback(db_env):
     async def scenario() -> tuple[str, bool]:
         await db_env["make_tables"]()
         async with factory() as s:
-            s.add(models.BookChapterContent(
-                source_url="http://s.example", url="c1",
-                title="t", content="本地书库正文",
-            ))
+            s.add(
+                models.BookChapterContent(
+                    source_url="http://s.example",
+                    url="c1",
+                    title="t",
+                    content="本地书库正文",
+                )
+            )
             await s.commit()
         async with factory() as s:
             return await process_chapter(
-                s, source_url="http://s.example", url="c1",
+                s,
+                source_url="http://s.example",
+                url="c1",
                 fetch_raw=broken,
                 local_fallback=lambda: _local(s),
             )

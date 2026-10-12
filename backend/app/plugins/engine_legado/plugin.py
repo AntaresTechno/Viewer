@@ -16,6 +16,7 @@
 - POST /login/header/remove       清除登录头与域名 Cookie
 - POST /login/info/remove         退出登录（清除登录信息）
 """
+
 from typing import TYPE_CHECKING
 
 from fastapi import APIRouter
@@ -79,9 +80,9 @@ class LegadoEngine:
 
         return explore_ui.current_values(src)
 
-    def explore_kind_action(self, src: dict, kind: dict,
-                            value: str | None = None,
-                            long_click: bool = False) -> dict:
+    def explore_kind_action(
+        self, src: dict, kind: dict, value: str | None = None, long_click: bool = False
+    ) -> dict:
         """执行发现页控件的 action（legado executeAction 语义）。
 
         同步（JS 求值 + 网络），由路由放进线程池。动作请求重建发现页时
@@ -89,8 +90,7 @@ class LegadoEngine:
         """
         from ...legado_rule import explore_ui, web_book
 
-        out = explore_ui.run_kind_action(
-            src, kind, value=value, long_click=long_click)
+        out = explore_ui.run_kind_action(src, kind, value=value, long_click=long_click)
         if out.get("refresh"):
             web_book.invalidate_explore_kinds(src)
         return out
@@ -105,15 +105,21 @@ class LegadoEngine:
 
         return await web_book.book_info(src, book)
 
-    async def get_toc(self, src: dict, book: dict,
-                      toc_url: str | None = None) -> list[dict]:
+    async def get_toc(
+        self, src: dict, book: dict, toc_url: str | None = None
+    ) -> list[dict]:
         from ...legado_rule import web_book
 
         return await web_book.get_toc(src, book, toc_url)
 
-    async def get_content(self, src: dict, book: dict, chapter: dict,
-                          next_chapter_url: str | None = None,
-                          base_url: str | None = None) -> str:
+    async def get_content(
+        self,
+        src: dict,
+        book: dict,
+        chapter: dict,
+        next_chapter_url: str | None = None,
+        base_url: str | None = None,
+    ) -> str:
         from ...legado_rule import web_book
 
         return await web_book.get_content(
@@ -171,8 +177,11 @@ def create_router(ctx: "PluginContext") -> APIRouter:
         if not view_name or not isinstance(view_name, str):
             return str(row.get("name") or "")
         view_name = view_name.strip()
-        if 3 <= len(view_name) <= 19 and view_name.startswith("'") \
-                and view_name.endswith("'"):
+        if (
+            3 <= len(view_name) <= 19
+            and view_name.startswith("'")
+            and view_name.endswith("'")
+        ):
             return view_name[1:-1]
         login_js = source_login.get_login_js(source) or ""
         bridge = SourceLoginBridge(source, base_url=source_login.source_key(source))
@@ -195,11 +204,11 @@ def create_router(ctx: "PluginContext") -> APIRouter:
         key = source_login.source_key(src)
         mode = source_login.login_mode(src)
         stored = source_state.get_login_info(key)
-        info = stored if stored is not None \
-            else source_login.default_login_info(src)
+        info = stored if stored is not None else source_login.default_login_info(src)
         rows = source_login.login_rows(src, info)
         login_header = source_state.get_login_header(key)
         from ..registry import plugin_enabled
+
         return {
             "sourceUrl": key,
             "sourceName": str(src.get("bookSourceName") or ""),
@@ -279,6 +288,7 @@ def create_router(ctx: "PluginContext") -> APIRouter:
         src = await _load_source(db, body.source_url)
         target = body.url.strip() or source_login.source_key(src)
         from ..webview.service import service as webview_service
+
         await webview_service.reset(source_login.source_key(src))
         if not body.cookie.strip():
             source_state.remove_cookie(target)
@@ -311,9 +321,13 @@ def create_router(ctx: "PluginContext") -> APIRouter:
         manager=Depends(require_perm("books.sources.manage")),
     ):
         from fastapi.responses import Response
+
         try:
-            return Response(await source_browser.frame(current[0].id, session_id),
-                            media_type="image/jpeg", headers={"Cache-Control": "no-store"})
+            return Response(
+                await source_browser.frame(current[0].id, session_id),
+                media_type="image/jpeg",
+                headers={"Cache-Control": "no-store"},
+            )
         except BrowserError as exc:
             raise HTTPException(exc.status, str(exc)) from exc
 
@@ -324,7 +338,9 @@ def create_router(ctx: "PluginContext") -> APIRouter:
         manager=Depends(require_perm("books.sources.manage")),
     ):
         try:
-            return await source_browser.input(current[0].id, body.session_id, body.action)
+            return await source_browser.input(
+                current[0].id, body.session_id, body.action
+            )
         except BrowserError as exc:
             raise HTTPException(exc.status, str(exc)) from exc
 
@@ -372,6 +388,7 @@ def create_router(ctx: "PluginContext") -> APIRouter:
     ):
         src = await _load_source(db, body.source_url)
         from ..webview.service import service as webview_service
+
         await webview_service.reset(source_login.source_key(src))
         source_state.remove_login_header(source_login.source_key(src))
         return {"ok": True}

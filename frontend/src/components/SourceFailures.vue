@@ -15,17 +15,38 @@ function reason(message: string) {
     <summary>{{ errors.length }} 个书源未完成请求 · 查看原因</summary>
     <ul>
       <li v-for="(error, index) in errors" :key="index">
-        <strong>{{ error.originName || '书源' }}</strong>：{{ reason(error.message) }}
-        <details><summary>诊断信息</summary><pre>{{ error.message }}</pre></details>
+        <strong>{{ error.originName || "书源" }}</strong
+        >：{{ reason(error.message) }}
+        <details
+          ><summary>诊断信息</summary><pre>{{ error.message }}</pre>
+        </details>
       </li>
     </ul>
   </details>
 </template>
 
 <style scoped>
-.source-failures { margin: 12px 0; font-size: 13px; color: var(--m-color-on-surface); }
-summary { cursor: pointer; padding: 10px 0; }
-ul { padding-left: 20px; max-height: 280px; overflow: auto; }
-li { margin-bottom: 8px; overflow-wrap: anywhere; }
-pre { white-space: pre-wrap; overflow-wrap: anywhere; font-size: 12px; }
+.source-failures {
+  margin: 12px 0;
+  font-size: 13px;
+  color: var(--m-color-on-surface);
+}
+summary {
+  cursor: pointer;
+  padding: 10px 0;
+}
+ul {
+  padding-left: 20px;
+  max-height: 280px;
+  overflow: auto;
+}
+li {
+  margin-bottom: 8px;
+  overflow-wrap: anywhere;
+}
+pre {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  font-size: 12px;
+}
 </style>

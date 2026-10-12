@@ -8,10 +8,7 @@ export const FALLBACK_COVER_SVG =
  * 封面加载失败处理：先经代理重试一次；再失败就定格占位图。
  * 否则 img 的 @error 反复把 src 设成同一个代理地址会造成请求风暴。
  */
-export function onCoverError(
-  evt: Event,
-  originUrl: string | undefined | null,
-): void {
+export function onCoverError(evt: Event, originUrl: string | undefined | null): void {
   const el = evt.target as HTMLImageElement;
   if (el.dataset.coverFb) {
     el.onerror = null;

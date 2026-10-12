@@ -5,6 +5,7 @@
 - ``regex=False`` : 纯文本替换（大小写不敏感选项用自写扫描，避免转义坑）。
 单条规则执行有超时保护（防灾难性回溯卡死事件循环），失败/超时跳过该条。
 """
+
 from __future__ import annotations
 
 import asyncio
@@ -70,7 +71,9 @@ async def apply_rules(
         if not r.is_active or not (r.pattern or "").strip():
             continue
         if not scope_allows(
-            r.scope, book_name=book_name, source_url=source_url,
+            r.scope,
+            book_name=book_name,
+            source_url=source_url,
             source_name=source_name,
         ):
             continue
@@ -78,7 +81,9 @@ async def apply_rules(
             if r.regex:
                 flags = 0 if r.case_sensitive else re.IGNORECASE
                 text = await asyncio.wait_for(
-                    asyncio.to_thread(_regex_sub, r.pattern, r.replacement, text, flags),
+                    asyncio.to_thread(
+                        _regex_sub, r.pattern, r.replacement, text, flags
+                    ),
                     timeout=settings.replace_regex_timeout,
                 )
             elif r.case_sensitive:
@@ -121,16 +126,18 @@ def parse_legado_import(obj: object) -> list[dict]:
         pattern = str(it.get("pattern") or "").strip()
         if not pattern:
             continue
-        out.append({
-            "name": str(it.get("name") or "")[:128],
-            "group": str(it.get("group") or "")[:128],
-            "group_order": _as_int(it.get("groupOrder")),
-            "order": _as_int(it.get("order")),
-            "is_active": _as_bool(it.get("isActive"), True),
-            "pattern": pattern,
-            "replacement": str(it.get("replacement") or ""),
-            "scope": str(it.get("scope") or "")[:512],
-            "regex": _as_bool(it.get("regex"), True),
-            "case_sensitive": _as_bool(it.get("caseSensitive"), True),
-        })
+        out.append(
+            {
+                "name": str(it.get("name") or "")[:128],
+                "group": str(it.get("group") or "")[:128],
+                "group_order": _as_int(it.get("groupOrder")),
+                "order": _as_int(it.get("order")),
+                "is_active": _as_bool(it.get("isActive"), True),
+                "pattern": pattern,
+                "replacement": str(it.get("replacement") or ""),
+                "scope": str(it.get("scope") or "")[:512],
+                "regex": _as_bool(it.get("regex"), True),
+                "case_sensitive": _as_bool(it.get("caseSensitive"), True),
+            }
+        )
     return out

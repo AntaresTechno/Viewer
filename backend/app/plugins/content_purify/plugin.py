@@ -65,8 +65,9 @@ def create_router(ctx: "PluginContext") -> APIRouter:
             g = str(r.get("group") or "") if isinstance(r, dict) else ""
             groups[g or "未分组"] = groups.get(g or "未分组", 0) + 1
             rep = str((r.get("replacement") or "")) if isinstance(r, dict) else ""
-            if rep.strip().lower().startswith("@js:") or \
-                    rep.strip().lower().startswith("<js>"):
+            if rep.strip().lower().startswith("@js:") or rep.strip().lower().startswith(
+                "<js>"
+            ):
                 js_count += 1
             if isinstance(r, dict) and r.get("scopeContent", True):
                 content_rules += 1
@@ -94,13 +95,15 @@ def create_router(ctx: "PluginContext") -> APIRouter:
                 pack = await db.scalar(
                     select(PurifyPack).where(PurifyPack.origin == origin)
                 )
-                item.update({
-                    "installed": pack is not None,
-                    "packId": pack.id if pack else None,
-                    "packEnabled": bool(pack.enabled) if pack else False,
-                    "ruleCount": len(wuyun_rows),
-                    **summary,
-                })
+                item.update(
+                    {
+                        "installed": pack is not None,
+                        "packId": pack.id if pack else None,
+                        "packEnabled": bool(pack.enabled) if pack else False,
+                        "ruleCount": len(wuyun_rows),
+                        **summary,
+                    }
+                )
             items.append(item)
         return {"items": items}
 
@@ -145,8 +148,11 @@ def create_router(ctx: "PluginContext") -> APIRouter:
             db.add(PurifyRule(pack_id=pack.id, **it))
         await db.commit()
         return {
-            "ok": True, "installed": True, "packId": pack.id,
-            "rules": len(norm), "note": "已安装并停用，请开启后生效",
+            "ok": True,
+            "installed": True,
+            "packId": pack.id,
+            "rules": len(norm),
+            "note": "已安装并停用，请开启后生效",
         }
 
     # --------------------------------------------------------------- packs
@@ -156,17 +162,25 @@ def create_router(ctx: "PluginContext") -> APIRouter:
         db: AsyncSession = Depends(get_db),
     ):
         counts = {
-            pid: cnt for pid, cnt in (await db.execute(
-                select(PurifyRule.pack_id, func.count(PurifyRule.id))
-                .group_by(PurifyRule.pack_id)
-            )).all()
+            pid: cnt
+            for pid, cnt in (
+                await db.execute(
+                    select(PurifyRule.pack_id, func.count(PurifyRule.id)).group_by(
+                        PurifyRule.pack_id
+                    )
+                )
+            ).all()
         }
-        rows = (await db.execute(
-            select(PurifyPack).order_by(PurifyPack.order, PurifyPack.id)
-        )).scalars().all()
-        return {
-            "items": [pipeline.pack_dict(p, counts.get(p.id, 0)) for p in rows]
-        }
+        rows = (
+            (
+                await db.execute(
+                    select(PurifyPack).order_by(PurifyPack.order, PurifyPack.id)
+                )
+            )
+            .scalars()
+            .all()
+        )
+        return {"items": [pipeline.pack_dict(p, counts.get(p.id, 0)) for p in rows]}
 
     class PackCreateBody(BaseModel):
         name: str = Field(min_length=1, max_length=128)
@@ -180,8 +194,11 @@ def create_router(ctx: "PluginContext") -> APIRouter:
         db: AsyncSession = Depends(get_db),
     ):
         pack = PurifyPack(
-            name=body.name, description=body.description,
-            origin="manual", enabled=True, order=body.order,
+            name=body.name,
+            description=body.description,
+            origin="manual",
+            enabled=True,
+            order=body.order,
         )
         db.add(pack)
         await db.commit()
@@ -205,7 +222,8 @@ def create_router(ctx: "PluginContext") -> APIRouter:
         pack = PurifyPack(
             name=(name or first_group or "导入的净化规则")[:128],
             description=f"导入规则包，共 {len(norm)} 条",
-            origin=origin, enabled=True,
+            origin=origin,
+            enabled=True,
             order=0,
         )
         db.add(pack)
@@ -219,7 +237,9 @@ def create_router(ctx: "PluginContext") -> APIRouter:
         return pack.id, len(norm)
 
     class PackImportBody(BaseModel):
-        data: str = Field(description="替换规则 JSON：对象或数组（支持新旧两种导出格式）")
+        data: str = Field(
+            description="替换规则 JSON：对象或数组（支持新旧两种导出格式）"
+        )
         name: str = ""
 
     @router.post("/packs/import", status_code=201)
@@ -287,9 +307,7 @@ def create_router(ctx: "PluginContext") -> APIRouter:
         except Exception as exc:  # noqa: BLE001
             raise HTTPException(400, f"JSON 解析失败: {exc}") from exc
         stem = (file.filename or "").rsplit(".", 1)[0]
-        pack_id, count = await _import_rows_into_pack(
-            db, obj, name or stem, "import"
-        )
+        pack_id, count = await _import_rows_into_pack(db, obj, name or stem, "import")
         return {"ok": True, "packId": pack_id, "imported": count}
 
     class PackUpdate(BaseModel):
@@ -337,9 +355,7 @@ def create_router(ctx: "PluginContext") -> APIRouter:
         db: AsyncSession = Depends(get_db),
     ):
         pack = await _load_pack(db, pack_id)
-        await db.execute(
-            delete(PurifyRule).where(PurifyRule.pack_id == pack_id)
-        )
+        await db.execute(delete(PurifyRule).where(PurifyRule.pack_id == pack_id))
         await db.delete(pack)
         await db.commit()
         return {"ok": True}
@@ -352,10 +368,17 @@ def create_router(ctx: "PluginContext") -> APIRouter:
         db: AsyncSession = Depends(get_db),
     ):
         await _load_pack(db, pack_id)
-        rows = (await db.execute(
-            select(PurifyRule).where(PurifyRule.pack_id == pack_id)
-            .order_by(PurifyRule.order, PurifyRule.id)
-        )).scalars().all()
+        rows = (
+            (
+                await db.execute(
+                    select(PurifyRule)
+                    .where(PurifyRule.pack_id == pack_id)
+                    .order_by(PurifyRule.order, PurifyRule.id)
+                )
+            )
+            .scalars()
+            .all()
+        )
         return {"items": [pipeline.rule_dict(r) for r in rows]}
 
     class RuleBody(BaseModel):
@@ -378,11 +401,16 @@ def create_router(ctx: "PluginContext") -> APIRouter:
     ):
         await _load_pack(db, pack_id)
         rule = PurifyRule(
-            pack_id=pack_id, name=body.name[:128], order=body.order,
-            pattern=body.pattern, replacement=body.replacement,
-            scope=body.scope[:512], regex=body.regex,
+            pack_id=pack_id,
+            name=body.name[:128],
+            order=body.order,
+            pattern=body.pattern,
+            replacement=body.replacement,
+            scope=body.scope[:512],
+            regex=body.regex,
             case_sensitive=body.caseSensitive,
-            scope_content=body.scopeContent, scope_title=body.scopeTitle,
+            scope_content=body.scopeContent,
+            scope_title=body.scopeTitle,
         )
         db.add(rule)
         await db.commit()
@@ -470,12 +498,17 @@ def create_router(ctx: "PluginContext") -> APIRouter:
     ):
         rules = await pipeline.active_rules(db)
         out, applied = await pipeline.purify_text(
-            body.text, rules,
-            book_name=body.bookName, source_url=body.sourceUrl,
+            body.text,
+            rules,
+            book_name=body.bookName,
+            source_url=body.sourceUrl,
             source_name=body.sourceName,
         )
-        return {"content": out, "applied": applied,
-                "fingerprint": pipeline.rules_fingerprint(rules)}
+        return {
+            "content": out,
+            "applied": applied,
+            "fingerprint": pipeline.rules_fingerprint(rules),
+        }
 
     # ------------------------------------------------------------- content
     @router.get("/content")
@@ -507,15 +540,17 @@ def create_router(ctx: "PluginContext") -> APIRouter:
         chapter = {"url": url, "title": title, "isVolume": False}
 
         async def _fetch_raw() -> str:
-            return await eng.get_content(
-                src, {}, chapter, None, base_url=base or None
-            )
+            return await eng.get_content(src, {}, chapter, None, base_url=base or None)
 
         try:
             text, cached = await pipeline.process_chapter(
                 db,
-                source_url=source_url, url=url, book_url=book_url,
-                title=title, book_name=name, source_name=row.source_name,
+                source_url=source_url,
+                url=url,
+                book_url=book_url,
+                title=title,
+                book_name=name,
+                source_name=row.source_name,
                 fetch_raw=_fetch_raw,
             )
         except FetchError as exc:
@@ -535,31 +570,43 @@ def create_router(ctx: "PluginContext") -> APIRouter:
         db: AsyncSession = Depends(get_db),
     ):
         total = await db.scalar(select(func.count(PurifiedContent.id))) or 0
-        sizes = (await db.execute(
-            select(func.sum(func.length(PurifiedContent.raw)),
-                   func.sum(func.length(PurifiedContent.content)))
-        )).first()
+        sizes = (
+            await db.execute(
+                select(
+                    func.sum(func.length(PurifiedContent.raw)),
+                    func.sum(func.length(PurifiedContent.content)),
+                )
+            )
+        ).first()
         raw_bytes, content_bytes = (sizes[0] or 0, sizes[1] or 0)
 
         per_book = {
-            (s, b): c for s, b, c in (await db.execute(
-                select(PurifiedContent.source_url, PurifiedContent.book_url,
-                       func.count(PurifiedContent.id))
-                .where(PurifiedContent.book_url != "")
-                .group_by(PurifiedContent.source_url, PurifiedContent.book_url)
-            )).all()
+            (s, b): c
+            for s, b, c in (
+                await db.execute(
+                    select(
+                        PurifiedContent.source_url,
+                        PurifiedContent.book_url,
+                        func.count(PurifiedContent.id),
+                    )
+                    .where(PurifiedContent.book_url != "")
+                    .group_by(PurifiedContent.source_url, PurifiedContent.book_url)
+                )
+            ).all()
         }
         refs = (await db.execute(select(BookRef))).scalars().all()
         ref_by = {(r.source_url, r.book_url): r for r in refs}
         books = []
         for (s, b), cnt in sorted(per_book.items(), key=lambda kv: -kv[1]):
             ref = ref_by.get((s, b))
-            books.append({
-                "sourceUrl": s,
-                "bookUrl": b,
-                "name": (ref.name if ref else "") or b,
-                "chapters": cnt,
-            })
+            books.append(
+                {
+                    "sourceUrl": s,
+                    "bookUrl": b,
+                    "name": (ref.name if ref else "") or b,
+                    "chapters": cnt,
+                }
+            )
         return {
             "chapters": int(total),
             "rawBytes": int(raw_bytes),

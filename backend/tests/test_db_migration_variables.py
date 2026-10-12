@@ -5,6 +5,7 @@
 - shelf_items.variable_map（legado Book.variableMap）
 - book_chapters.variable_map / update_time / is_pay
 """
+
 import pytest
 from sqlalchemy import text
 from sqlalchemy.ext.asyncio import create_async_engine
@@ -65,12 +66,16 @@ async def test_migrate_sqlite_adds_variable_columns_to_legacy_db():
         await _migrate_sqlite(conn)
 
         shelf_cols = {
-            row[1] for row in (await conn.execute(
-                text("PRAGMA table_info(shelf_items)"))).fetchall()
+            row[1]
+            for row in (
+                await conn.execute(text("PRAGMA table_info(shelf_items)"))
+            ).fetchall()
         }
         chapter_cols = {
-            row[1] for row in (await conn.execute(
-                text("PRAGMA table_info(book_chapters)"))).fetchall()
+            row[1]
+            for row in (
+                await conn.execute(text("PRAGMA table_info(book_chapters)"))
+            ).fetchall()
         }
 
     assert "variable_map" in shelf_cols

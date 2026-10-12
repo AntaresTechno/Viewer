@@ -1,4 +1,5 @@
 """Per-user native protocol registration for Windows, macOS and Linux."""
+
 from __future__ import annotations
 
 import json
@@ -50,8 +51,18 @@ def _paths(system: str | None = None) -> tuple[Path, Path]:
         state = home / "Library" / "Application Support" / "Viewer" / "ProtocolBridge"
         target = home / "Applications" / f"{_APP_NAME}.app"
     else:
-        state = Path(os.environ.get("XDG_CONFIG_HOME") or home / ".config") / "viewer" / "protocol-bridge"
-        target = home / ".local" / "share" / "applications" / "viewer-protocol-bridge.desktop"
+        state = (
+            Path(os.environ.get("XDG_CONFIG_HOME") or home / ".config")
+            / "viewer"
+            / "protocol-bridge"
+        )
+        target = (
+            home
+            / ".local"
+            / "share"
+            / "applications"
+            / "viewer-protocol-bridge.desktop"
+        )
     return state, target
 
 
@@ -100,9 +111,7 @@ def _read_windows_registration(scheme: str) -> dict[str, str]:
             except FileNotFoundError:
                 pass
             try:
-                result["urlProtocol"] = str(
-                    winreg.QueryValueEx(key, "URL Protocol")[0]
-                )
+                result["urlProtocol"] = str(winreg.QueryValueEx(key, "URL Protocol")[0])
             except FileNotFoundError:
                 pass
         with winreg.OpenKey(
@@ -116,8 +125,10 @@ def _read_windows_registration(scheme: str) -> dict[str, str]:
 
 def _windows_is_ours(scheme: str, config_path: Path) -> bool:
     command = _read_windows_registration(scheme).get("command", "")
-    return str(_launcher()).lower() in command.lower() \
+    return (
+        str(_launcher()).lower() in command.lower()
         and str(config_path).lower() in command.lower()
+    )
 
 
 def _restore_windows_registration(scheme: str, previous: dict[str, str]) -> None:
@@ -128,11 +139,17 @@ def _restore_windows_registration(scheme: str, previous: dict[str, str]) -> None
     root_path = r"Software\Classes" + "\\" + scheme
     with winreg.CreateKey(winreg.HKEY_CURRENT_USER, root_path) as key:
         winreg.SetValueEx(
-            key, "", 0, winreg.REG_SZ,
+            key,
+            "",
+            0,
+            winreg.REG_SZ,
             previous.get("description", f"URL:{scheme} Protocol"),
         )
         winreg.SetValueEx(
-            key, "URL Protocol", 0, winreg.REG_SZ,
+            key,
+            "URL Protocol",
+            0,
+            winreg.REG_SZ,
             previous.get("urlProtocol", ""),
         )
     with winreg.CreateKey(
@@ -145,14 +162,23 @@ def _install_windows(config_path: Path, schemes: list[str]) -> None:
     import winreg
 
     prefix = r"Software\Classes"
-    command = subprocess.list2cmdline([
-        str(_windows_python()), str(_launcher()),
-        "--config", str(config_path),
-    ]) + ' "%1"'
+    command = (
+        subprocess.list2cmdline(
+            [
+                str(_windows_python()),
+                str(_launcher()),
+                "--config",
+                str(config_path),
+            ]
+        )
+        + ' "%1"'
+    )
     for scheme in schemes:
         key_path = prefix + "\\" + scheme
         with winreg.CreateKey(winreg.HKEY_CURRENT_USER, key_path) as key:
-            winreg.SetValueEx(key, "", 0, winreg.REG_SZ, f"URL:Viewer {scheme} Protocol")
+            winreg.SetValueEx(
+                key, "", 0, winreg.REG_SZ, f"URL:Viewer {scheme} Protocol"
+            )
             winreg.SetValueEx(key, "URL Protocol", 0, winreg.REG_SZ, "")
         with winreg.CreateKey(
             winreg.HKEY_CURRENT_USER, key_path + r"\shell\open\command"
@@ -187,33 +213,45 @@ def _install_macos(config_path: Path, target: Path, schemes: list[str]) -> None:
     target.parent.mkdir(parents=True, exist_ok=True)
     if target.exists():
         shutil.rmtree(target)
-    command_prefix = " ".join(shlex.quote(item) for item in [
-        sys.executable, str(_launcher()), "--config", str(config_path),
-    ])
+    command_prefix = " ".join(
+        shlex.quote(item)
+        for item in [
+            sys.executable,
+            str(_launcher()),
+            "--config",
+            str(config_path),
+        ]
+    )
     script = (
         "on open location protocol_url\n"
         f"do shell script {json.dumps(command_prefix + ' ')} & "
-        "quoted form of protocol_url & \" >/dev/null 2>&1 &\"\n"
+        'quoted form of protocol_url & " >/dev/null 2>&1 &"\n'
         "end open location"
     )
     result = subprocess.run(
         [compiler, "-o", str(target), "-e", script],
-        capture_output=True, text=True, check=False,
+        capture_output=True,
+        text=True,
+        check=False,
     )
     if result.returncode:
         raise NativeRegistrationError("创建 macOS 协议应用失败")
     plist_path = target / "Contents" / "Info.plist"
     with plist_path.open("rb") as file:
         info = plistlib.load(file)
-    info.update({
-        "CFBundleIdentifier": _APP_ID,
-        "CFBundleName": _APP_NAME,
-        "LSBackgroundOnly": True,
-        "CFBundleURLTypes": [{
-            "CFBundleURLName": _APP_ID,
-            "CFBundleURLSchemes": schemes,
-        }],
-    })
+    info.update(
+        {
+            "CFBundleIdentifier": _APP_ID,
+            "CFBundleName": _APP_NAME,
+            "LSBackgroundOnly": True,
+            "CFBundleURLTypes": [
+                {
+                    "CFBundleURLName": _APP_ID,
+                    "CFBundleURLSchemes": schemes,
+                }
+            ],
+        }
+    )
     with plist_path.open("wb") as file:
         plistlib.dump(info, file)
     codesign = shutil.which("codesign")
@@ -242,7 +280,9 @@ def _linux_default_handlers(schemes: list[str]) -> dict[str, str]:
     for scheme in schemes:
         query = subprocess.run(
             [xdg_mime, "query", "default", f"x-scheme-handler/{scheme}"],
-            capture_output=True, text=True, check=False,
+            capture_output=True,
+            text=True,
+            check=False,
         )
         value = query.stdout.strip()
         if query.returncode == 0 and value:
@@ -253,11 +293,15 @@ def _linux_default_handlers(schemes: list[str]) -> dict[str, str]:
 def _install_linux(config_path: Path, target: Path, schemes: list[str]) -> None:
     target.parent.mkdir(parents=True, exist_ok=True)
     mime_types = "".join(f"x-scheme-handler/{scheme};" for scheme in schemes)
-    command = " ".join([
-        _desktop_quote(sys.executable),
-        _desktop_quote(str(_launcher())),
-        "--config", _desktop_quote(str(config_path)), "%u",
-    ])
+    command = " ".join(
+        [
+            _desktop_quote(sys.executable),
+            _desktop_quote(str(_launcher())),
+            "--config",
+            _desktop_quote(str(config_path)),
+            "%u",
+        ]
+    )
     target.write_text(
         "[Desktop Entry]\n"
         "Type=Application\n"
@@ -338,8 +382,7 @@ def install_native_bridge(base_url: str, schemes: list[str]) -> dict:
         config["previous_handlers"] = previous
     elif system == "linux":
         config["previous_handlers"] = (
-            old_previous if target.exists()
-            else _linux_default_handlers(normalized)
+            old_previous if target.exists() else _linux_default_handlers(normalized)
         )
     config_path = _write_config(state, config)
     try:
@@ -385,10 +428,15 @@ def uninstall_native_bridge() -> dict:
         if xdg_mime and isinstance(previous, dict):
             for scheme, desktop_name in previous.items():
                 if desktop_name:
-                    subprocess.run([
-                        xdg_mime, "default", str(desktop_name),
-                        f"x-scheme-handler/{scheme}",
-                    ], check=False)
+                    subprocess.run(
+                        [
+                            xdg_mime,
+                            "default",
+                            str(desktop_name),
+                            f"x-scheme-handler/{scheme}",
+                        ],
+                        check=False,
+                    )
         update_db = shutil.which("update-desktop-database")
         if update_db:
             subprocess.run([update_db, str(target.parent)], check=False)

@@ -3,7 +3,12 @@ import axios from "axios";
 import { readSSE } from "@/utils/sse";
 import { applyCapabilities } from "@/services/pluginAvailability";
 import { readStorage, writeStorage } from "@/utils/storage";
-import { interactionClient, interactionEnabled, beginRuleRequest, endRuleRequest } from "@/services/ruleInteraction";
+import {
+  interactionClient,
+  interactionEnabled,
+  beginRuleRequest,
+  endRuleRequest,
+} from "@/services/ruleInteraction";
 
 export interface UserPublic {
   id: number;
@@ -85,11 +90,14 @@ export interface ProtocolImportResult {
     audio: number;
     video: number;
   };
-  categories?: Record<string, {
-    added: number;
-    updated: number;
-    skipped: number;
-  }>;
+  categories?: Record<
+    string,
+    {
+      added: number;
+      updated: number;
+      skipped: number;
+    }
+  >;
   warnings?: string[];
 }
 
@@ -594,7 +602,10 @@ http.interceptors.request.use((cfg) => {
 });
 
 http.interceptors.response.use(
-  (r) => { endRuleRequest(r.config); return r; },
+  (r) => {
+    endRuleRequest(r.config);
+    return r;
+  },
   (err) => {
     endRuleRequest(err?.config);
     if (err?.response?.status === 401) handleUnauthorized();
@@ -610,13 +621,26 @@ function handleUnauthorized() {
   location.href = `/login?next=${encodeURIComponent(next)}`;
 }
 
-export interface SearchMetadata { sourceCount: number; totalSources: number; sourceLimit: number }
+export interface SearchMetadata {
+  sourceCount: number;
+  totalSources: number;
+  sourceLimit: number;
+}
 export interface SearchResult extends SearchMetadata {
-  items: BookResult[]; errors: { message: string; originName?: string }[];
+  items: BookResult[];
+  errors: { message: string; originName?: string }[];
 }
 export type SearchEvent =
   | { event: "start"; data: SearchMetadata }
-  | { event: "source"; data: { index: number; completed: number; items: BookResult[]; errors: SearchResult["errors"] } }
+  | {
+      event: "source";
+      data: {
+        index: number;
+        completed: number;
+        items: BookResult[];
+        errors: SearchResult["errors"];
+      };
+    }
   | { event: "done"; data: SearchResult };
 
 export function errMsg(e: unknown): string {
@@ -761,34 +785,45 @@ export const api = {
   /** 后端连通性自检（公开、无鉴权、轻量）：读不到即视为离线。 */
   health: async () => {
     const r = await http.get("/health");
-    return r.data as { status: string; app?: string; plugins?: Record<string, boolean>; permissions?: Record<string, boolean> };
+    return r.data as {
+      status: string;
+      app?: string;
+      plugins?: Record<string, boolean>;
+      permissions?: Record<string, boolean>;
+    };
   },
   login: async (username: string, password: string) => {
-    const r = await http.post<{ token: string; user: UserPublic }>(
-      "/auth/login",
-      { username, password },
-    );
+    const r = await http.post<{ token: string; user: UserPublic }>("/auth/login", {
+      username,
+      password,
+    });
     return r.data;
   },
   register: async (username: string, password: string, display_name = "") => {
-    const r = await http.post<{ token: string; user: UserPublic }>(
-      "/auth/register",
-      { username, password, display_name },
-    );
+    const r = await http.post<{ token: string; user: UserPublic }>("/auth/register", {
+      username,
+      password,
+      display_name,
+    });
     return r.data;
   },
   me: async () => (await http.get<UserPublic>("/auth/me")).data,
-  updateProfile: async (patch: Partial<Pick<UserPublic,
-    "display_name" | "email" | "bio" | "avatar_hue">>) => {
+  updateProfile: async (
+    patch: Partial<Pick<UserPublic, "display_name" | "email" | "bio" | "avatar_hue">>,
+  ) => {
     return (await http.patch<UserPublic>("/auth/me/profile", patch)).data;
   },
   changePassword: async (old_password: string, new_password: string) => {
-    return (await http.post<{ ok: boolean; token: string }>("/auth/me/password", { old_password, new_password })).data;
+    return (
+      await http.post<{ ok: boolean; token: string }>("/auth/me/password", {
+        old_password,
+        new_password,
+      })
+    ).data;
   },
 
   /* ------------------------------------------------------------- admin */
-  dashboard: async () =>
-    (await http.get<DashboardSummary>("/dashboard")).data,
+  dashboard: async () => (await http.get<DashboardSummary>("/dashboard")).data,
 
   usersList: async (keyword = "", page = 1, size = 20, active?: boolean) => {
     const r = await http.get("/users", { params: { keyword, page, size, active } });
@@ -806,9 +841,8 @@ export const api = {
     await http.delete(`/users/${id}`);
   },
   usersSetActive: async (ids: number[], active: boolean) =>
-    (await http.post<{ updated: number; active: boolean }>(
-      "/users/batch-active", { ids, active },
-    )).data,
+    (await http.post<{ updated: number; active: boolean }>("/users/batch-active", { ids, active }))
+      .data,
   usersDelete: async (ids: number[]) =>
     (await http.post<{ deleted: number }>("/users/batch-delete", { ids })).data,
   userResetPassword: async (id: number, new_password: string) => {
@@ -819,19 +853,23 @@ export const api = {
     const r = await http.get("/roles");
     return r.data as { items: RoleItem[] };
   },
-  roleCreate: async (b: Pick<RoleItem, "name" | "description"> & {
-    permissions: string[];
-  }) => (await http.post<RoleItem>("/roles", b)).data,
-  roleUpdate: async (id: number, b: Pick<RoleItem, "name" | "description"> & {
-    permissions: string[];
-  }) => (await http.patch<RoleItem>(`/roles/${id}`, b)).data,
+  roleCreate: async (
+    b: Pick<RoleItem, "name" | "description"> & {
+      permissions: string[];
+    },
+  ) => (await http.post<RoleItem>("/roles", b)).data,
+  roleUpdate: async (
+    id: number,
+    b: Pick<RoleItem, "name" | "description"> & {
+      permissions: string[];
+    },
+  ) => (await http.patch<RoleItem>(`/roles/${id}`, b)).data,
   roleDelete: async (id: number) => {
     await http.delete(`/roles/${id}`);
   },
   rolesDelete: async (ids: number[]) =>
     (await http.post<{ deleted: number }>("/roles/batch-delete", { ids })).data,
-  permCatalog: async () =>
-    (await http.get<PermissionCatalog>("/roles/permissions/catalog")).data,
+  permCatalog: async () => (await http.get<PermissionCatalog>("/roles/permissions/catalog")).data,
 
   pluginsList: async () => {
     const r = await http.get("/plugins");
@@ -845,21 +883,19 @@ export const api = {
   pluginInstall: async (file: File) => {
     const fd = new FormData();
     fd.append("file", file);
-    const r = await http.post<{ ok: boolean; name: string; title?: string; version?: string; kind?: PluginItem["kind"]; note?: string }>(
-      "/plugins/install",
-      fd,
-      { timeout: 120_000 },
-    );
+    const r = await http.post<{
+      ok: boolean;
+      name: string;
+      title?: string;
+      version?: string;
+      kind?: PluginItem["kind"];
+      note?: string;
+    }>("/plugins/install", fd, { timeout: 120_000 });
     return r.data;
   },
   pluginUi: async (name: string) =>
     (await http.get<PluginUiPayload>(`/plugins/${encodeURIComponent(name)}/ui`)).data,
-  pluginUiRequest: async (
-    apiBase: string | null,
-    method: string,
-    path: string,
-    body?: unknown,
-  ) => {
+  pluginUiRequest: async (apiBase: string | null, method: string, path: string, body?: unknown) => {
     const verb = method.toUpperCase();
     if (!apiBase || !/^\/[a-z0-9-]+$/i.test(apiBase)) {
       throw new Error("该插件没有可调用的 API");
@@ -870,11 +906,13 @@ export const api = {
     if (!["GET", "POST", "PUT", "PATCH", "DELETE"].includes(verb)) {
       throw new Error("插件请求方法无效");
     }
-    return (await http.request({
-      url: apiBase + path,
-      method: verb,
-      data: body,
-    })).data;
+    return (
+      await http.request({
+        url: apiBase + path,
+        method: verb,
+        data: body,
+      })
+    ).data;
   },
 
   /* ----------------------------------------------- custom protocol bridge */
@@ -887,7 +925,12 @@ export const api = {
       throw new Error("协议插件返回了无效执行地址");
     }
     const path = action.executePath.slice(4);
-    return (await http.post<ProtocolImportResult>(path, { ...action.payload, ...(data === undefined ? {} : { data }) })).data;
+    return (
+      await http.post<ProtocolImportResult>(path, {
+        ...action.payload,
+        ...(data === undefined ? {} : { data }),
+      })
+    ).data;
   },
   /* ------------------------------------------------- legado 书源登录 */
   verificationPending: async () =>
@@ -898,7 +941,11 @@ export const api = {
   webviewOpen: async (sourceUrl: string, url?: string) =>
     (await http.post<WebViewSession>("/webview/sessions", { source_url: sourceUrl, url })).data,
   webviewFrame: async (id: string) =>
-    (await http.get<{ image: string; url: string; title: string; loading?: boolean }>(`/webview/sessions/${id}/frame`)).data,
+    (
+      await http.get<{ image: string; url: string; title: string; loading?: boolean }>(
+        `/webview/sessions/${id}/frame`,
+      )
+    ).data,
   webviewInput: async (id: string, event: WebViewInput) => {
     await http.post(`/webview/sessions/${id}/input`, event);
   },
@@ -906,17 +953,37 @@ export const api = {
     await http.delete(`/webview/sessions/${id}`);
   },
   legadoBrowserStart: async (sourceUrl: string, targetUrl = "") =>
-    (await http.post<BrowserLoginSession>("/legado/login/browser/start", {
-      source_url: sourceUrl, target_url: targetUrl,
-    }, { timeout: 0 })).data,
+    (
+      await http.post<BrowserLoginSession>(
+        "/legado/login/browser/start",
+        {
+          source_url: sourceUrl,
+          target_url: targetUrl,
+        },
+        { timeout: 0 },
+      )
+    ).data,
   legadoBrowserFrame: async (sessionId: string, signal?: AbortSignal) =>
-    (await http.get<Blob>("/legado/login/browser/frame", { params: { session_id: sessionId }, responseType: "blob", signal })).data,
+    (
+      await http.get<Blob>("/legado/login/browser/frame", {
+        params: { session_id: sessionId },
+        responseType: "blob",
+        signal,
+      })
+    ).data,
   legadoBrowserInput: async (sessionId: string, action: Record<string, unknown>) =>
-    (await http.post<{ ok: boolean; url: string }>("/legado/login/browser/input", { session_id: sessionId, action })).data,
+    (
+      await http.post<{ ok: boolean; url: string }>("/legado/login/browser/input", {
+        session_id: sessionId,
+        action,
+      })
+    ).data,
   legadoBrowserSync: async (sessionId: string) =>
-    (await http.post<{ ok: boolean; cookieDomains: number }>("/legado/login/browser/sync", {
-      session_id: sessionId,
-    })).data,
+    (
+      await http.post<{ ok: boolean; cookieDomains: number }>("/legado/login/browser/sync", {
+        session_id: sessionId,
+      })
+    ).data,
   legadoBrowserClose: async (sessionId: string) => {
     await http.post("/legado/login/browser/close", { session_id: sessionId });
   },
@@ -967,7 +1034,8 @@ export const api = {
   },
   rssImport: async (body: { data?: string; url?: string }) => {
     const r = await http.post<{ added: number; updated: number; skipped: number }>(
-      "/rss/sources/import", body,
+      "/rss/sources/import",
+      body,
     );
     return r.data;
   },
@@ -978,14 +1046,19 @@ export const api = {
     return (await http.post<{ enabled: boolean }>(`/rss/sources/${id}/toggle`)).data;
   },
   rssSetEnabled: async (ids: number[], enabled: boolean) => {
-    return (await http.post<{ updated: number; enabled: boolean }>(
-      "/rss/sources/batch-enabled", { ids, enabled },
-    )).data;
+    return (
+      await http.post<{ updated: number; enabled: boolean }>("/rss/sources/batch-enabled", {
+        ids,
+        enabled,
+      })
+    ).data;
   },
   rssSorts: async (sourceUrl: string) => {
-    return (await http.get<{ items: RssSort[] }>("/rss/sorts", {
-      params: { source_url: sourceUrl },
-    })).data;
+    return (
+      await http.get<{ items: RssSort[] }>("/rss/sorts", {
+        params: { source_url: sourceUrl },
+      })
+    ).data;
   },
   rssArticles: async (params: {
     sourceUrl: string;
@@ -996,13 +1069,15 @@ export const api = {
   }) => {
     const r = await http.get<{ items: RssArticle[]; nextUrl: string | null; warning: string }>(
       "/rss/articles",
-      { params: {
-        source_url: params.sourceUrl,
-        sort_name: params.sortName ?? "",
-        sort_url: params.sortUrl ?? "",
-        page: params.page ?? 1,
-        search_key: params.searchKey ?? "",
-      } },
+      {
+        params: {
+          source_url: params.sourceUrl,
+          sort_name: params.sortName ?? "",
+          sort_url: params.sortUrl ?? "",
+          page: params.page ?? 1,
+          search_key: params.searchKey ?? "",
+        },
+      },
     );
     return r.data;
   },
@@ -1013,8 +1088,7 @@ export const api = {
   },
   rssToggleFavorite: async (id: number) =>
     (await http.post<{ favorite: boolean }>(`/rss/articles/${id}/favorite`)).data,
-  rssFavorites: async () =>
-    (await http.get<{ items: RssArticle[] }>("/rss/favorites")).data,
+  rssFavorites: async () => (await http.get<{ items: RssArticle[] }>("/rss/favorites")).data,
 
   /* ------------------------------------------------------------ books */
   sourcesList: async () => {
@@ -1051,21 +1125,37 @@ export const api = {
     page: number,
     sourceIds?: number[],
     signal?: AbortSignal,
-  ): Promise<{ items: BookResult[]; errors: { message: string; originName?: string }[]; sourceCount?: number; totalSources?: number; sourceLimit?: number }> => {
-    const r = await http.post("/books/search", {
-      key,
-      page,
-      source_ids: sourceIds,
-    }, { signal });
+  ): Promise<{
+    items: BookResult[];
+    errors: { message: string; originName?: string }[];
+    sourceCount?: number;
+    totalSources?: number;
+    sourceLimit?: number;
+  }> => {
+    const r = await http.post(
+      "/books/search",
+      {
+        key,
+        page,
+        source_ids: sourceIds,
+      },
+      { signal },
+    );
     return r.data;
   },
   searchBooksStream: async (
-    key: string, page: number, sourceIds: number[] | undefined,
-    signal: AbortSignal, receive: (event: SearchEvent) => void,
+    key: string,
+    page: number,
+    sourceIds: number[] | undefined,
+    signal: AbortSignal,
+    receive: (event: SearchEvent) => void,
   ) => {
     const request = {};
     const token = readStorage("viewer_token");
-    const headers: Record<string, string> = { "Content-Type": "application/json", Accept: "text/event-stream" };
+    const headers: Record<string, string> = {
+      "Content-Type": "application/json",
+      Accept: "text/event-stream",
+    };
     if (token) headers.Authorization = `Bearer ${token}`;
     if (token && interactionEnabled) {
       headers["X-Viewer-Interaction"] = interactionClient;
@@ -1073,13 +1163,17 @@ export const api = {
     }
     try {
       const response = await fetch("/api/books/search/stream", {
-        method: "POST", headers, signal,
+        method: "POST",
+        headers,
+        signal,
         body: JSON.stringify({ key, page, source_ids: sourceIds }),
       });
       if (response.status === 401) handleUnauthorized();
       if (!response.ok) {
         const data = await response.json().catch(() => ({}));
-        throw new Error(typeof data.detail === "string" ? data.detail : `搜索失败（HTTP ${response.status}）`);
+        throw new Error(
+          typeof data.detail === "string" ? data.detail : `搜索失败（HTTP ${response.status}）`,
+        );
       }
       await readSSE(response, (event, data) => {
         if (["start", "source", "done"].includes(event)) receive({ event, data } as SearchEvent);
@@ -1088,13 +1182,7 @@ export const api = {
       endRuleRequest(request);
     }
   },
-  bookInfo: async (
-    sourceUrl: string,
-    bookUrl: string,
-    name = "",
-    author = "",
-    cover = "",
-  ) => {
+  bookInfo: async (sourceUrl: string, bookUrl: string, name = "", author = "", cover = "") => {
     const params = new URLSearchParams({
       source_url: sourceUrl,
       book_url: bookUrl,
@@ -1118,8 +1206,8 @@ export const api = {
     data.append("file", file);
     const result = await http.post<LocalBookImportResult>("/books/library/import", data, {
       timeout: 0,
-      onUploadProgress: event => {
-        if (event.total) onProgress?.(Math.round(event.loaded / event.total * 100));
+      onUploadProgress: (event) => {
+        if (event.total) onProgress?.(Math.round((event.loaded / event.total) * 100));
       },
     });
     return result.data;
@@ -1162,25 +1250,25 @@ export const api = {
   },
   /** 预下载作业进度。 */
   libraryDownloadStatus: async () => {
-    const r = await http.get<{ jobs: Array<{
-      key: string;
-      sourceUrl: string;
-      bookUrl: string;
-      name: string;
-      status: string;
-      total: number;
-      done: number;
-      current: string;
-      error: string;
-    }> }>("/books/library/download/status");
+    const r = await http.get<{
+      jobs: Array<{
+        key: string;
+        sourceUrl: string;
+        bookUrl: string;
+        name: string;
+        status: string;
+        total: number;
+        done: number;
+        current: string;
+        error: string;
+      }>;
+    }>("/books/library/download/status");
     return r.data;
   },
   /** 清除某本书的所有已下载章节。 */
   libraryClear: async (sourceUrl: string, bookUrl: string) => {
     const params = new URLSearchParams({ source_url: sourceUrl, book_url: bookUrl });
-    const r = await http.delete<{ deleted: number }>(
-      `/books/library?${params.toString()}`,
-    );
+    const r = await http.delete<{ deleted: number }>(`/books/library?${params.toString()}`);
     return r.data;
   },
   exploreKinds: async (sourceUrl: string, signal?: AbortSignal) => {
@@ -1198,11 +1286,15 @@ export const api = {
     value?: string | null,
     signal?: AbortSignal,
   ): Promise<ExploreActionResult> => {
-    const r = await http.post<ExploreActionResult>("/books/explore/action", {
-      source_url: sourceUrl,
-      kind,
-      value: value ?? null,
-    }, { signal });
+    const r = await http.post<ExploreActionResult>(
+      "/books/explore/action",
+      {
+        source_url: sourceUrl,
+        kind,
+        value: value ?? null,
+      },
+      { signal },
+    );
     return r.data;
   },
   exploreBooks: async (sourceUrl: string, url: string, page: number, signal?: AbortSignal) => {
@@ -1324,10 +1416,10 @@ export const api = {
   },
   /** 目录缓存未命中时，排队一次后台抓取（阅读器轮询直到完成）。 */
   chaptersRefresh: async (sourceUrl: string, bookUrl: string) => {
-    const r = await http.post<{ ok: boolean; message?: string }>(
-      "/books/chapters/refresh",
-      { source_url: sourceUrl, book_url: bookUrl },
-    );
+    const r = await http.post<{ ok: boolean; message?: string }>("/books/chapters/refresh", {
+      source_url: sourceUrl,
+      book_url: bookUrl,
+    });
     return r.data;
   },
   tocStatus: async (sourceUrl: string, bookUrl: string) => {
@@ -1370,10 +1462,11 @@ export const api = {
     await http.post("/books/replace/delete", { ids });
   },
   replaceTest: async (text: string, bookName = "", sourceUrl = "") => {
-    const r = await http.post<{ content: string; applied: string[] }>(
-      "/books/replace/test",
-      { text, bookName, sourceUrl },
-    );
+    const r = await http.post<{ content: string; applied: string[] }>("/books/replace/test", {
+      text,
+      bookName,
+      sourceUrl,
+    });
     return r.data;
   },
 
@@ -1397,10 +1490,10 @@ export const api = {
     return r.data as { items: PurifyPack[] };
   },
   purifyCreatePack: async (name: string, description = "") => {
-    const r = await http.post<{ ok: boolean; id: number }>(
-      "/purify/packs/create",
-      { name, description },
-    );
+    const r = await http.post<{ ok: boolean; id: number }>("/purify/packs/create", {
+      name,
+      description,
+    });
     return r.data;
   },
   /** 导入 legado 替换规则 JSON 为一个净化规则包（粘贴）。 */
@@ -1452,10 +1545,7 @@ export const api = {
     packId: number,
     body: Omit<PurifyRuleItem, "id" | "packId" | "isActive">,
   ) => {
-    const r = await http.post<{ ok: boolean; id: number }>(
-      `/purify/packs/${packId}/rules`,
-      body,
-    );
+    const r = await http.post<{ ok: boolean; id: number }>(`/purify/packs/${packId}/rules`, body);
     return r.data;
   },
   purifyUpdateRule: async (id: number, patch: Partial<PurifyRuleItem>) => {
@@ -1503,9 +1593,7 @@ export const api = {
   },
   purifyClearCache: async (sourceUrl = "", bookUrl = "") => {
     const params = new URLSearchParams({ source_url: sourceUrl, book_url: bookUrl });
-    const r = await http.delete<{ deleted: number }>(
-      `/purify/cache?${params.toString()}`,
-    );
+    const r = await http.delete<{ deleted: number }>(`/purify/cache?${params.toString()}`);
     return r.data;
   },
 
@@ -1537,10 +1625,7 @@ export const api = {
     autoBackup: boolean;
     enabled: boolean;
   }) => {
-    const r = await http.put<{ ok: boolean } & WebDavConfigInfo>(
-      "/webdav/config",
-      body,
-    );
+    const r = await http.put<{ ok: boolean } & WebDavConfigInfo>("/webdav/config", body);
     return r.data;
   },
   webdavTest: async () => {
@@ -1581,16 +1666,11 @@ export const api = {
     return r.data;
   },
   webdavSaveServer: async (enabled: boolean) => {
-    const r = await http.put<{ ok: boolean; enabled: boolean }>(
-      "/webdav/server",
-      { enabled },
-    );
+    const r = await http.put<{ ok: boolean; enabled: boolean }>("/webdav/server", { enabled });
     return r.data;
   },
   webdavResetServerSecret: async () => {
-    const r = await http.post<{ ok: boolean; secret: string }>(
-      "/webdav/server/secret",
-    );
+    const r = await http.post<{ ok: boolean; secret: string }>("/webdav/server/secret");
     return r.data.secret;
   },
   webdavServerPending: async () => {
@@ -1606,10 +1686,7 @@ export const api = {
     return r.data;
   },
   webdavLegadoSave: async (body: { enabled: boolean; directory: string }) => {
-    const r = await http.put<{ ok: boolean } & WebDavConfigInfo>(
-      "/webdav/legado",
-      body,
-    );
+    const r = await http.put<{ ok: boolean } & WebDavConfigInfo>("/webdav/legado", body);
     return r.data;
   },
   webdavLegadoSync: async (direction: "both" | "pull" | "push") => {
@@ -1637,11 +1714,7 @@ export const api = {
     });
     return r.data.items;
   },
-  mediaImportSources: async (body: {
-    data?: string;
-    mediaKind?: string;
-    url?: string;
-  }) => {
+  mediaImportSources: async (body: { data?: string; mediaKind?: string; url?: string }) => {
     const r = await http.post<MediaImportResult>("/media/sources/import", body);
     return r.data;
   },
@@ -1655,15 +1728,15 @@ export const api = {
   },
   mediaSetSourcesEnabled: async (ids: number[], enabled: boolean) => {
     const r = await http.post<{ updated: number; enabled: boolean }>(
-      "/media/sources/batch-enabled", { ids, enabled },
+      "/media/sources/batch-enabled",
+      { ids, enabled },
     );
     return r.data;
   },
   mediaSetSourceKind: async (id: number, mediaKind: string) => {
-    const r = await http.post<{ id: number; mediaKind: string }>(
-      `/media/sources/${id}/kind`,
-      { mediaKind },
-    );
+    const r = await http.post<{ id: number; mediaKind: string }>(`/media/sources/${id}/kind`, {
+      mediaKind,
+    });
     return r.data;
   },
   mediaExportSources: async (ids?: number[]) => {
@@ -1701,11 +1774,7 @@ export const api = {
     const r = await http.get<MediaOverview>("/media/overview");
     return r.data;
   },
-  mediaLibrary: async (opts?: {
-    kind?: MediaKind | "";
-    sort?: string;
-    order?: string;
-  }) => {
+  mediaLibrary: async (opts?: { kind?: MediaKind | ""; sort?: string; order?: string }) => {
     const r = await http.get<{ items: MediaLibraryItem[] }>("/media/library", {
       params: {
         kind: opts?.kind || "",
@@ -1732,9 +1801,7 @@ export const api = {
     return r.data;
   },
   mediaLibraryRefresh: async (id: number) => {
-    const r = await http.post<{ changed: boolean; units: number }>(
-      `/media/library/${id}/refresh`,
-    );
+    const r = await http.post<{ changed: boolean; units: number }>(`/media/library/${id}/refresh`);
     return r.data;
   },
   mediaLibraryUnits: async (id: number) => {
@@ -1754,20 +1821,11 @@ export const api = {
     return r.data.progress;
   },
   mediaProgressPut: async (id: number, body: Partial<MediaProgressDto>) => {
-    const r = await http.put<{ progress: MediaProgressDto }>(
-      `/media/library/${id}/progress`,
-      body,
-    );
+    const r = await http.put<{ progress: MediaProgressDto }>(`/media/library/${id}/progress`, body);
     return r.data.progress;
   },
-  mediaLegacyDoc: async (
-    id: number,
-    opts?: { itemKey?: string; itemUrl?: string },
-  ) => {
-    const r = await http.post<MediaLegacyDoc>(
-      `/media/library/${id}/legacy-document`,
-      opts || {},
-    );
+  mediaLegacyDoc: async (id: number, opts?: { itemKey?: string; itemUrl?: string }) => {
+    const r = await http.post<MediaLegacyDoc>(`/media/library/${id}/legacy-document`, opts || {});
     return r.data;
   },
 };

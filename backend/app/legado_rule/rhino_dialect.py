@@ -19,6 +19,7 @@ QuickJS in two ways that real sources depend on:
 :func:`normalize_js_lib` fixes (1) for the source ``jsLib``;
 :func:`normalize_eval_leak` fixes (2) at run time.
 """
+
 from __future__ import annotations
 
 import json
@@ -30,9 +31,7 @@ _WITH_RE = re.compile(r"^([ \t]*)with[ \t]*\(", re.MULTILINE)
 # indentation. Anything deeper (a nested block/function body) is left alone
 # because Rhino's block scoping genuinely differs there and rewriting could
 # change behaviour.
-_DECL_RE = re.compile(
-    r"^([ \t]*)(const|let)([ \t]+)([A-Za-z_$][\w$]*)([ \t]*=)"
-)
+_DECL_RE = re.compile(r"^([ \t]*)(const|let)([ \t]+)([A-Za-z_$][\w$]*)([ \t]*=)")
 # `eval(...)` call with a non-trivial argument.
 _EVAL_RE = re.compile(r"(?<![.\w$])eval\s*\(")
 # `eval("...")` / `eval('...')` — string-literal argument, rewritten statically.
@@ -50,10 +49,19 @@ def _unescape_single(s: str) -> str:
         ch = s[i]
         if ch == "\\" and i + 1 < n:
             nxt = s[i + 1]
-            out.append({
-                "n": "\n", "t": "\t", "r": "\r", "b": "\b", "f": "\f",
-                "0": "\0", "\\": "\\", "'": "'", '"': '"',
-            }.get(nxt, nxt))
+            out.append(
+                {
+                    "n": "\n",
+                    "t": "\t",
+                    "r": "\r",
+                    "b": "\b",
+                    "f": "\f",
+                    "0": "\0",
+                    "\\": "\\",
+                    "'": "'",
+                    '"': '"',
+                }.get(nxt, nxt)
+            )
             i += 2
             continue
         out.append(ch)
@@ -154,8 +162,11 @@ def _find_paren_end(text: str, open_idx: int) -> int:
             prefix = text[:i].rstrip()
             # Parentheses inside a RegExp are pattern characters, not JS call
             # delimiters. Keep division operators in the ordinary code path.
-            if not prefix or prefix[-1] in "(,=:[!&|?{;" or re.search(
-                    r"\b(?:return|throw|case|yield)\s*$", prefix):
+            if (
+                not prefix
+                or prefix[-1] in "(,=:[!&|?{;"
+                or re.search(r"\b(?:return|throw|case|yield)\s*$", prefix)
+            ):
                 i += 1
                 in_class = False
                 while i < n:
@@ -226,7 +237,7 @@ def normalize_js_lib(code: str) -> str:
             if dm and dm.group(1) == base_indent:
                 rebuilt.append(
                     f"{dm.group(1)}var{dm.group(3)}{dm.group(4)}{dm.group(5)}"
-                    + ln[dm.end():]
+                    + ln[dm.end() :]
                 )
                 changed = True
             else:
@@ -300,8 +311,12 @@ def _leak_declarations(src: str) -> str:
     Only replaces when the keyword starts a declaration, so occurrences inside
     strings, comments, or as property/argument names are left alone.
     """
-    if "let " not in src and "let\n" not in src \
-            and "const " not in src and "const\n" not in src:
+    if (
+        "let " not in src
+        and "let\n" not in src
+        and "const " not in src
+        and "const\n" not in src
+    ):
         return src
     return _TOPLEVEL_DECL_RE.sub(_leak_decl_sub, src)
 
@@ -347,30 +362,28 @@ def normalize_eval_leak(code: str, declared: set[str] | None = None) -> str:
 
     out: list[str] = []
     pos = 0
-    pending: list[int] = []             # end offsets of evals awaiting rewrite
+    pending: list[int] = []  # end offsets of evals awaiting rewrite
     for m in _EVAL_RE.finditer(code):
         # Skip evals nested inside an outer eval's argument: those are ordinary
         # dynamic statements (番茄: eval('i=$$$.' + e)), and rewriting them
         # changes their meaning.
         if any(m.start() < e for e in pending):
             continue
-        open_idx = m.end() - 1          # index of '('
+        open_idx = m.end() - 1  # index of '('
         close = _find_paren_end(code, open_idx)
         if close == -1:
             continue
         pending.append(close)
         # close-1 is the ')' that belongs to this eval call.
-        arg = code[open_idx + 1: close - 1]
-        out.append(code[pos:m.start()])
+        arg = code[open_idx + 1 : close - 1]
+        out.append(code[pos : m.start()])
         # 关键：必须是「直接 eval」—— 包进函数会变成 indirect eval，
         # 连 var/function 都不再泄漏（Rhino 之所以能注入状态正是靠直接
         # eval）。所以只改写**实参**：__rhinoLeak 把顶层 let/const 换成
         # globalThis 赋值。skip 里的名字是外层自己也声明了的（番茄 intro
         # 规则 eval(loginUrl) 后紧接 `let ck`），改它们要么撞 redeclaration，
         # 要么被外层 let 的 TDZ 拦成 "ck is not initialized"。
-        out.append(
-            f"eval(__rhinoLeak({arg}, {json.dumps(sorted(skip))}))"
-        )
+        out.append(f"eval(__rhinoLeak({arg}, {json.dumps(sorted(skip))}))")
         pos = close
     if not out:
         return code

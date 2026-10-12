@@ -90,19 +90,47 @@ def create_router(ctx: "PluginContext") -> APIRouter:
 
     async def local_access_guard(request: Request, current=Depends(get_current_user)):
         # 本地书籍与章节沿用现有接口，但其地址限定在当前用户命名空间。
-        address_fields = {"source_url", "sourceUrl", "book_url", "bookUrl", "toc_url", "tocUrl", "url", "src", "coverUrl"}
-        values = [value for key, value in request.query_params.items() if key in address_fields]
+        address_fields = {
+            "source_url",
+            "sourceUrl",
+            "book_url",
+            "bookUrl",
+            "toc_url",
+            "tocUrl",
+            "url",
+            "src",
+            "coverUrl",
+        }
+        values = [
+            value
+            for key, value in request.query_params.items()
+            if key in address_fields
+        ]
         if request.headers.get("content-type", "").startswith("application/json"):
             try:
                 body = await request.json()
             except ValueError:
                 body = None
+
             def collect(value):
                 if isinstance(value, dict):
-                    values.extend(item for key, item in value.items() if key in address_fields and isinstance(item, str))
-                    for item in value.get("items", []) if isinstance(value.get("items"), list) else []:
+                    values.extend(
+                        item
+                        for key, item in value.items()
+                        if key in address_fields and isinstance(item, str)
+                    )
+                    for item in (
+                        value.get("items", [])
+                        if isinstance(value.get("items"), list)
+                        else []
+                    ):
                         if isinstance(item, dict):
-                            values.extend(v for k, v in item.items() if k in address_fields and isinstance(v, str))
+                            values.extend(
+                                v
+                                for k, v in item.items()
+                                if k in address_fields and isinstance(v, str)
+                            )
+
             collect(body)
         check_local_access(current, *values)
 
@@ -130,8 +158,12 @@ def create_router(ctx: "PluginContext") -> APIRouter:
             raise HTTPException(400, str(exc)) from exc
 
     async def _load_book_state(
-        db: AsyncSession, source_url: str, book_url: str,
-        name: str = "", author: str = "", cover: str = "",
+        db: AsyncSession,
+        source_url: str,
+        book_url: str,
+        name: str = "",
+        author: str = "",
+        cover: str = "",
     ) -> dict:
         """按「源+书」装配书籍级状态（legado Book 实体）。
 
@@ -141,10 +173,12 @@ def create_router(ctx: "PluginContext") -> APIRouter:
         if not book_url:
             return {}
         shelf = await db.scalar(
-            select(ShelfItem).where(
+            select(ShelfItem)
+            .where(
                 ShelfItem.source_url == source_url,
                 ShelfItem.book_url == book_url,
-            ).limit(1)
+            )
+            .limit(1)
         )
         book: dict = {
             "bookUrl": book_url,
@@ -176,8 +210,10 @@ def create_router(ctx: "PluginContext") -> APIRouter:
             stmt = stmt.where(BookSourceRow.source_group == group)
         rows = (await db.execute(stmt)).scalars().all()
         groups = (
-            await db.execute(select(func.distinct(BookSourceRow.source_group)))
-        ).scalars().all()
+            (await db.execute(select(func.distinct(BookSourceRow.source_group))))
+            .scalars()
+            .all()
+        )
         return {
             "items": [
                 {
@@ -198,7 +234,8 @@ def create_router(ctx: "PluginContext") -> APIRouter:
         data: str | None = Field(default=None, description="JSON 字符串：对象或数组")
         url: str | None = None
         engine: str | None = Field(
-            default=None, description="解析引擎 key（缺省 legado；源内 viewEngine 字段优先）"
+            default=None,
+            description="解析引擎 key（缺省 legado；源内 viewEngine 字段优先）",
         )
 
     async def source_import_values(body: ImportBody):
@@ -206,7 +243,9 @@ def create_router(ctx: "PluginContext") -> APIRouter:
         if body.url:
             resp = await net_fetch(body.url)
             if resp.error or resp.status >= 400:
-                raise HTTPException(400, f"拉取失败: {resp.error or f'HTTP {resp.status}'}")
+                raise HTTPException(
+                    400, f"拉取失败: {resp.error or f'HTTP {resp.status}'}"
+                )
             text = resp.body
         try:
             return parse_book_source_json(text or "")
@@ -260,9 +299,13 @@ def create_router(ctx: "PluginContext") -> APIRouter:
         from ...plugins.registry import all_engines
 
         counts: dict[str | None, int] = {}
-        rows = (await db.execute(
-            select(BookSourceRow.engine, func.count()).group_by(BookSourceRow.engine)
-        )).all()
+        rows = (
+            await db.execute(
+                select(BookSourceRow.engine, func.count()).group_by(
+                    BookSourceRow.engine
+                )
+            )
+        ).all()
         for eng, cnt in rows:
             counts[eng] = cnt
         return {
@@ -340,7 +383,9 @@ def create_router(ctx: "PluginContext") -> APIRouter:
         row = await db.get(BookSourceRow, source_id)
         if not row:
             raise HTTPException(404, "书源不存在")
-        row.enabled = bool(body.enabled) if body.enabled is not None else not row.enabled
+        row.enabled = (
+            bool(body.enabled) if body.enabled is not None else not row.enabled
+        )
         await db.commit()
         return {"ok": True, "enabled": row.enabled}
 
@@ -351,10 +396,14 @@ def create_router(ctx: "PluginContext") -> APIRouter:
         db: AsyncSession = Depends(get_db),
     ):
         rows = (
-            await db.execute(
-                select(BookSourceRow).where(BookSourceRow.id.in_(body.ids))
+            (
+                await db.execute(
+                    select(BookSourceRow).where(BookSourceRow.id.in_(body.ids))
+                )
             )
-        ).scalars().all()
+            .scalars()
+            .all()
+        )
         for row in rows:
             row.enabled = body.enabled
         await db.commit()
@@ -389,29 +438,60 @@ def create_router(ctx: "PluginContext") -> APIRouter:
         if body.source_ids is not None:
             stmt = stmt.where(BookSourceRow.id.in_(body.source_ids))
         total = await db.scalar(select(func.count()).select_from(stmt.subquery()))
-        rows = (await db.execute(stmt.order_by(BookSourceRow.custom_order, BookSourceRow.id).limit(60))).scalars().all()
-        snapshots = [{"raw": row.raw_json, "engine": getattr(row, "engine", None),
-                      "url": row.source_url, "name": row.source_name} for row in rows]
+        rows = (
+            (
+                await db.execute(
+                    stmt.order_by(BookSourceRow.custom_order, BookSourceRow.id).limit(
+                        60
+                    )
+                )
+            )
+            .scalars()
+            .all()
+        )
+        snapshots = [
+            {
+                "raw": row.raw_json,
+                "engine": getattr(row, "engine", None),
+                "url": row.source_url,
+                "name": row.source_name,
+            }
+            for row in rows
+        ]
         await db.commit()
-        return snapshots, {"sourceCount": len(rows), "totalSources": total, "sourceLimit": 60}
+        return snapshots, {
+            "sourceCount": len(rows),
+            "totalSources": total,
+            "sourceLimit": 60,
+        }
 
     @router.post("/search")
-    async def search(body: SearchBody, request: Request, current=Depends(require_perm("books.search")), db: AsyncSession = Depends(get_db)):
+    async def search(
+        body: SearchBody,
+        request: Request,
+        current=Depends(require_perm("books.search")),
+        db: AsyncSession = Depends(get_db),
+    ):
         from contextlib import aclosing
 
         from ...services.search import events
+
         rows, metadata = await _search_rows(body, db)
+
         async def collect():
-            async with aclosing(events(rows, metadata, body.key, body.page, _engine_for)) as iterator:
+            async with aclosing(
+                events(rows, metadata, body.key, body.page, _engine_for)
+            ) as iterator:
                 async for event, data in iterator:
                     if event == "done":
                         return data
+
         task = asyncio.create_task(collect())
         try:
             while not task.done():
                 if await request.is_disconnected():
                     raise HTTPException(499, "客户端已取消搜索")
-                await asyncio.wait({task}, timeout=.2)
+                await asyncio.wait({task}, timeout=0.2)
             return await task
         finally:
             if not task.done():
@@ -419,11 +499,17 @@ def create_router(ctx: "PluginContext") -> APIRouter:
             await asyncio.gather(task, return_exceptions=True)
 
     @router.post("/search/stream")
-    async def search_stream(body: SearchBody, current=Depends(require_perm("books.search")), db: AsyncSession = Depends(get_db)):
+    async def search_stream(
+        body: SearchBody,
+        current=Depends(require_perm("books.search")),
+        db: AsyncSession = Depends(get_db),
+    ):
         from fastapi.responses import StreamingResponse
 
         from ...services.search import events
+
         rows, metadata = await _search_rows(body, db)
+
         async def stream():
             iterator = events(rows, metadata, body.key, body.page, _engine_for)
             pending = None
@@ -446,8 +532,12 @@ def create_router(ctx: "PluginContext") -> APIRouter:
                     pending.cancel()
                     await asyncio.gather(pending, return_exceptions=True)
                 await iterator.aclose()
-        return StreamingResponse(stream(), media_type="text/event-stream",
-                                 headers={"Cache-Control": "no-store", "X-Accel-Buffering": "no"})
+
+        return StreamingResponse(
+            stream(),
+            media_type="text/event-stream",
+            headers={"Cache-Control": "no-store", "X-Accel-Buffering": "no"},
+        )
 
     # --------------------------------------------------------------- explore
     @router.get("/explore/kinds")
@@ -471,8 +561,9 @@ def create_router(ctx: "PluginContext") -> APIRouter:
 
     class ExploreActionBody(BaseModel):
         source_url: str
-        kind: dict = Field(default_factory=dict,
-                           description="ExploreKind 原对象（含 action/chars）")
+        kind: dict = Field(
+            default_factory=dict, description="ExploreKind 原对象（含 action/chars）"
+        )
         value: str | None = Field(
             default=None,
             description="select/toggle/text 的新值；先写入 infoMap 再执行 action",
@@ -524,7 +615,9 @@ def create_router(ctx: "PluginContext") -> APIRouter:
         except HTTPException:
             raise
         except Exception as exc:  # noqa: BLE001
-            raise HTTPException(502, f"书源解析失败：{type(exc).__name__}: {exc}") from exc
+            raise HTTPException(
+                502, f"书源解析失败：{type(exc).__name__}: {exc}"
+            ) from exc
 
     @router.get("/info")
     async def info_route(
@@ -537,7 +630,11 @@ def create_router(ctx: "PluginContext") -> APIRouter:
         db: AsyncSession = Depends(get_db),
     ):
         if is_local(source_url):
-            ref = await db.scalar(select(BookRef).where(BookRef.source_url == source_url, BookRef.book_url == book_url))
+            ref = await db.scalar(
+                select(BookRef).where(
+                    BookRef.source_url == source_url, BookRef.book_url == book_url
+                )
+            )
             if ref is None:
                 raise HTTPException(404, "本地书籍不存在")
             return {**_ref_dict(ref), "origin": source_url, "bookUrl": book_url}
@@ -547,9 +644,19 @@ def create_router(ctx: "PluginContext") -> APIRouter:
         # 搜索阶段已知的字段作为起点：书源 ruleBookInfo 缺项时（如封面规则为空）
         # 保留已知值，与 legado 的 Book 实体行为一致。书架行的 variableMap
         # 一并载入（详情规则可读上次写入的书籍变量）。
-        return await _fetch(eng.book_info(src, await _load_book_state(
-            db, source_url, book_url, name=name, author=author, cover=cover,
-        )))
+        return await _fetch(
+            eng.book_info(
+                src,
+                await _load_book_state(
+                    db,
+                    source_url,
+                    book_url,
+                    name=name,
+                    author=author,
+                    cover=cover,
+                ),
+            )
+        )
 
     @router.get("/toc")
     async def toc_route(
@@ -562,10 +669,26 @@ def create_router(ctx: "PluginContext") -> APIRouter:
         db: AsyncSession = Depends(get_db),
     ):
         if is_local(source_url):
-            rows = (await db.execute(select(BookChapter).where(
-                BookChapter.source_url == source_url, BookChapter.book_url == (book_url or toc_url),
-            ).order_by(BookChapter.idx))).scalars().all()
-            return {"chapters": chapters_to_dicts(list(reversed(rows)) if reverse_toc else rows), "cached": True}
+            rows = (
+                (
+                    await db.execute(
+                        select(BookChapter)
+                        .where(
+                            BookChapter.source_url == source_url,
+                            BookChapter.book_url == (book_url or toc_url),
+                        )
+                        .order_by(BookChapter.idx)
+                    )
+                )
+                .scalars()
+                .all()
+            )
+            return {
+                "chapters": chapters_to_dicts(
+                    list(reversed(rows)) if reverse_toc else rows
+                ),
+                "cached": True,
+            }
         row = await _load_source_row(db, source_url)
         src = json.loads(row.raw_json)
         eng = _engine_for(getattr(row, "engine", None))
@@ -599,9 +722,12 @@ def create_router(ctx: "PluginContext") -> APIRouter:
         db: AsyncSession = Depends(get_db),
     ):
         if is_local(source_url):
-            local_row = await db.scalar(select(BookChapterContent).where(
-                BookChapterContent.source_url == source_url, BookChapterContent.url == url,
-            ))
+            local_row = await db.scalar(
+                select(BookChapterContent).where(
+                    BookChapterContent.source_url == source_url,
+                    BookChapterContent.url == url,
+                )
+            )
             if local_row is None:
                 raise HTTPException(404, "本地章节不存在，请重新导入原文件")
             return {"content": local_row.content, "cached": True, "imageStyle": ""}
@@ -610,11 +736,21 @@ def create_router(ctx: "PluginContext") -> APIRouter:
         eng = _engine_for(getattr(row, "engine", None))
         book = await _load_book_state(db, source_url, book_url, name=name)
         chapter = await chapter_state.load(
-            source_url, book_url, url, title=title, isVolume=is_volume,
+            source_url,
+            book_url,
+            url,
+            title=title,
+            isVolume=is_volume,
         )
         key = content_cache.cache_key(
-            source_url, url, base=base, title=title,
-            next_chapter_url=next_chapter_url, is_volume=is_volume, book_url=book_url, source=src,
+            source_url,
+            url,
+            base=base,
+            title=title,
+            next_chapter_url=next_chapter_url,
+            is_volume=is_volume,
+            book_url=book_url,
+            source=src,
         )
 
         # 阅读器展示提示：ruleContent.imageStyle（DEFAULT/FULL/TEXT/SINGLE，
@@ -631,7 +767,14 @@ def create_router(ctx: "PluginContext") -> APIRouter:
             from ...services import content_purify
 
             async def _fetch_engine() -> str:
-                text = await chapter_state.fetch(eng, src, book, chapter, next_chapter_url or None, base_url=base or None)
+                text = await chapter_state.fetch(
+                    eng,
+                    src,
+                    book,
+                    chapter,
+                    next_chapter_url or None,
+                    base_url=base or None,
+                )
                 return text
 
             async def _fetch_raw() -> str:
@@ -652,8 +795,11 @@ def create_router(ctx: "PluginContext") -> APIRouter:
             try:
                 text, cached = await content_purify.process_chapter(
                     db,
-                    source_url=source_url, url=url, book_url=book_url or "",
-                    title=title, book_name=name,
+                    source_url=source_url,
+                    url=url,
+                    book_url=book_url or "",
+                    title=title,
+                    book_name=name,
                     source_name=row.source_name,
                     fetch_raw=_fetch_raw,
                     local_fallback=_local_fallback,
@@ -675,16 +821,25 @@ def create_router(ctx: "PluginContext") -> APIRouter:
                 )
             )
             if local_row is None:
-                db.add(BookChapterContent(
-                    source_url=source_url, book_url=book_url,
-                    url=url, title=title, content=text,
-                ))
+                db.add(
+                    BookChapterContent(
+                        source_url=source_url,
+                        book_url=book_url,
+                        url=url,
+                        title=title,
+                        content=text,
+                    )
+                )
                 await db.commit()
             elif (local_row.content or "") != text:
                 local_row.content = text
                 await db.commit()
-            return {"content": text, "cached": cached, "purified": True,
-                    "imageStyle": image_style}
+            return {
+                "content": text,
+                "cached": cached,
+                "purified": True,
+                "imageStyle": image_style,
+            }
 
         # 阅读器展示提示已在上方计算（image_style）。
 
@@ -696,11 +851,16 @@ def create_router(ctx: "PluginContext") -> APIRouter:
             )
         )
         if cached_row is not None and cached_row.content:
-            return {"content": cached_row.content, "cached": True,
-                    "imageStyle": image_style}
+            return {
+                "content": cached_row.content,
+                "cached": True,
+                "imageStyle": image_style,
+            }
 
         async def _fetch_raw() -> str:
-            text = await chapter_state.fetch(eng, src, book, chapter, next_chapter_url or None, base_url=base or None)
+            text = await chapter_state.fetch(
+                eng, src, book, chapter, next_chapter_url or None, base_url=base or None
+            )
             return text
 
         await db.commit()  # Release the read transaction before network work.
@@ -709,25 +869,37 @@ def create_router(ctx: "PluginContext") -> APIRouter:
         except FetchError as exc:
             raise HTTPException(502, f"书源连接失败：{exc}") from exc
         except Exception as exc:  # noqa: BLE001
-            raise HTTPException(502, f"书源解析失败：{type(exc).__name__}: {exc}") from exc
+            raise HTTPException(
+                502, f"书源解析失败：{type(exc).__name__}: {exc}"
+            ) from exc
 
         # 全局净化/替换规则（书源自身的 ruleContent.replaceRegex 已在引擎内生效）
-        rules = (await db.execute(
-            select(ReplaceRule).where(ReplaceRule.is_active)
-        )).scalars().all()
+        rules = (
+            (await db.execute(select(ReplaceRule).where(ReplaceRule.is_active)))
+            .scalars()
+            .all()
+        )
         if rules:
             src_name = row.source_name
             text, _applied = await apply_rules(
-                text, list(rules),
-                book_name=name, source_url=source_url, source_name=src_name,
+                text,
+                list(rules),
+                book_name=name,
+                source_url=source_url,
+                source_name=src_name,
             )
 
         # 下载入库：正文拉进数据库，构建本地书库
         if not cached_row:
-            db.add(BookChapterContent(
-                source_url=source_url, book_url=book_url,
-                url=url, title=title, content=text,
-            ))
+            db.add(
+                BookChapterContent(
+                    source_url=source_url,
+                    book_url=book_url,
+                    url=url,
+                    title=title,
+                    content=text,
+                )
+            )
             await db.commit()
         return {"content": text, "cached": False, "imageStyle": image_style}
 
@@ -762,9 +934,16 @@ def create_router(ctx: "PluginContext") -> APIRouter:
         row = await _load_source_row(db, body.source_url)
         src = json.loads(row.raw_json)
         eng = _engine_for(getattr(row, "engine", None))
-        book = await _load_book_state(
-            db, body.source_url, body.book_url, name=body.book_name,
-        ) if body.book_url else {}
+        book = (
+            await _load_book_state(
+                db,
+                body.source_url,
+                body.book_url,
+                name=body.book_name,
+            )
+            if body.book_url
+            else {}
+        )
         queued = 0
         for i, it in enumerate(body.items):
             nxt = body.items[i + 1].url if i + 1 < len(body.items) else ""
@@ -774,18 +953,35 @@ def create_router(ctx: "PluginContext") -> APIRouter:
             if it.pointer:
                 continue
             key = content_cache.cache_key(
-                body.source_url, it.url, base=it.base, title=it.title,
-                next_chapter_url=nxt, is_volume=it.isVolume, book_url=body.book_url, source=src,
+                body.source_url,
+                it.url,
+                base=it.base,
+                title=it.title,
+                next_chapter_url=nxt,
+                is_volume=it.isVolume,
+                book_url=body.book_url,
+                source=src,
             )
 
             async def _factory(it=it, nxt=nxt) -> str:
-                chapter = await chapter_state.load(
-                    body.source_url, body.book_url, it.url,
-                    title=it.title, isVolume=it.isVolume,
-                ) if body.book_url else {
-                    "url": it.url, "title": it.title, "isVolume": it.isVolume,
-                }
-                return await chapter_state.fetch(eng, src, book, chapter, nxt or None, base_url=it.base or None)
+                chapter = (
+                    await chapter_state.load(
+                        body.source_url,
+                        body.book_url,
+                        it.url,
+                        title=it.title,
+                        isVolume=it.isVolume,
+                    )
+                    if body.book_url
+                    else {
+                        "url": it.url,
+                        "title": it.title,
+                        "isVolume": it.isVolume,
+                    }
+                )
+                return await chapter_state.fetch(
+                    eng, src, book, chapter, nxt or None, base_url=it.base or None
+                )
 
             if await content_cache.spawn_prefetch(key, _factory):
                 queued += 1
@@ -836,10 +1032,15 @@ def create_router(ctx: "PluginContext") -> APIRouter:
         )
         if ref is None:
             ref = BookRef(
-                source_url=body.sourceUrl, book_url=body.bookUrl,
-                name=body.name, author=body.author, cover_url=body.coverUrl,
-                intro=body.intro, kind=body.kind,
-                last_chapter=body.lastChapter, toc_url=body.tocUrl,
+                source_url=body.sourceUrl,
+                book_url=body.bookUrl,
+                name=body.name,
+                author=body.author,
+                cover_url=body.coverUrl,
+                intro=body.intro,
+                kind=body.kind,
+                last_chapter=body.lastChapter,
+                toc_url=body.tocUrl,
             )
             db.add(ref)
         else:
@@ -929,8 +1130,11 @@ def create_router(ctx: "PluginContext") -> APIRouter:
             )
         )
         if j is None:
-            return {"status": "done" if count else "none", "error": "",
-                    "chapters": int(count or 0)}
+            return {
+                "status": "done" if count else "none",
+                "error": "",
+                "chapters": int(count or 0),
+            }
         return {
             "status": j.status,
             "error": j.error if j.status == "error" else "",
@@ -946,12 +1150,20 @@ def create_router(ctx: "PluginContext") -> APIRouter:
         db: AsyncSession = Depends(get_db),
     ):
         """目录缓存优先；未命中时可选地实时抓一次并落库。"""
-        rows = (await db.execute(
-            select(BookChapter)
-            .where(BookChapter.source_url == source_url,
-                   BookChapter.book_url == book_url)
-            .order_by(BookChapter.idx, BookChapter.id)
-        )).scalars().all()
+        rows = (
+            (
+                await db.execute(
+                    select(BookChapter)
+                    .where(
+                        BookChapter.source_url == source_url,
+                        BookChapter.book_url == book_url,
+                    )
+                    .order_by(BookChapter.idx, BookChapter.id)
+                )
+            )
+            .scalars()
+            .all()
+        )
         if rows:
             return {"chapters": chapters_to_dicts(rows), "cached": True}
 
@@ -965,25 +1177,29 @@ def create_router(ctx: "PluginContext") -> APIRouter:
         eng = _engine_for(getattr(row, "engine", None))
         # 起始地址优先用书架上已解析出的目录页（比书详情页更完整）
         toc_start = await db.scalar(
-            select(ShelfItem.toc_url).where(
+            select(ShelfItem.toc_url)
+            .where(
                 ShelfItem.source_url == source_url,
                 ShelfItem.book_url == book_url,
                 ShelfItem.toc_url != "",
-            ).limit(1)
+            )
+            .limit(1)
         )
         start_url = toc_start or book_url
         chapters = await _fetch(eng.get_toc(src, {"reverseToc": False}, start_url))
         for i, ch in enumerate(chapters):
-            db.add(BookChapter(
-                source_url=source_url,
-                book_url=book_url,
-                idx=int(ch.get("index", i)),
-                title=str(ch.get("title") or ""),
-                url=str(ch.get("url") or ""),
-                base_url=str(ch.get("baseUrl") or start_url),
-                is_volume=bool(ch.get("isVolume")),
-                is_vip=bool(ch.get("isVip")),
-            ))
+            db.add(
+                BookChapter(
+                    source_url=source_url,
+                    book_url=book_url,
+                    idx=int(ch.get("index", i)),
+                    title=str(ch.get("title") or ""),
+                    url=str(ch.get("url") or ""),
+                    base_url=str(ch.get("baseUrl") or start_url),
+                    is_volume=bool(ch.get("isVolume")),
+                    is_vip=bool(ch.get("isVip")),
+                )
+            )
         await db.commit()
         return {"chapters": chapters, "cached": False}
 
@@ -1040,7 +1256,9 @@ def create_router(ctx: "PluginContext") -> APIRouter:
         """
         user, perms = current
         allowed = (
-            user.is_superuser or "*" in perms or "books.*" in perms
+            user.is_superuser
+            or "*" in perms
+            or "books.*" in perms
             or "books.shelf.read" in perms
         )
         if not allowed:
@@ -1049,23 +1267,33 @@ def create_router(ctx: "PluginContext") -> APIRouter:
         base_stmt = select(ShelfItem).where(ShelfItem.user_id == user.id)
         if sort == "updated":
             rows = (
-                await db.execute(
-                    base_stmt.order_by(
-                        ShelfItem.updated_at.desc(), ShelfItem.id.desc()
+                (
+                    await db.execute(
+                        base_stmt.order_by(
+                            ShelfItem.updated_at.desc(), ShelfItem.id.desc()
+                        )
                     )
                 )
-            ).scalars().all()
+                .scalars()
+                .all()
+            )
         elif sort == "read":
             # 最后阅读排序：进度新的在前，从未读过的按加入时间垫底
             prog_rows = (
-                await db.execute(
-                    select(ReadProgress).where(ReadProgress.user_id == user.id)
+                (
+                    await db.execute(
+                        select(ReadProgress).where(ReadProgress.user_id == user.id)
+                    )
                 )
-            ).scalars().all()
+                .scalars()
+                .all()
+            )
             read_at = {p.book_url: p.updated_at for p in prog_rows}
             rows = (
-                await db.execute(base_stmt.order_by(ShelfItem.id.desc()))
-            ).scalars().all()
+                (await db.execute(base_stmt.order_by(ShelfItem.id.desc())))
+                .scalars()
+                .all()
+            )
             rows = sorted(
                 rows,
                 key=lambda r: (
@@ -1076,20 +1304,30 @@ def create_router(ctx: "PluginContext") -> APIRouter:
             )
         else:
             rows = (
-                await db.execute(
-                    base_stmt.order_by(ShelfItem.created_at.desc(), ShelfItem.id.desc())
+                (
+                    await db.execute(
+                        base_stmt.order_by(
+                            ShelfItem.created_at.desc(), ShelfItem.id.desc()
+                        )
+                    )
                 )
-            ).scalars().all()
+                .scalars()
+                .all()
+            )
 
         # 正序：把默认的倒序结果整组翻转（各排序键的并列规则保持一致）
         if order == "asc":
             rows.reverse()
 
         prog_rows = (
-            await db.execute(
-                select(ReadProgress).where(ReadProgress.user_id == user.id)
+            (
+                await db.execute(
+                    select(ReadProgress).where(ReadProgress.user_id == user.id)
+                )
             )
-        ).scalars().all()
+            .scalars()
+            .all()
+        )
         prog_map = {p.book_url: p for p in prog_rows}
         shelf_pairs = {(it.source_url, it.book_url) for it in rows}
         jobs = await latest_job_map(db, shelf_pairs)
@@ -1101,7 +1339,13 @@ def create_router(ctx: "PluginContext") -> APIRouter:
                         BookChapter.source_url,
                         BookChapter.book_url,
                         func.count(BookChapter.id),
-                    ).where(tuple_(BookChapter.source_url, BookChapter.book_url).in_(shelf_pairs)).group_by(BookChapter.source_url, BookChapter.book_url)
+                    )
+                    .where(
+                        tuple_(BookChapter.source_url, BookChapter.book_url).in_(
+                            shelf_pairs
+                        )
+                    )
+                    .group_by(BookChapter.source_url, BookChapter.book_url)
                 )
             ).all()
         }
@@ -1175,9 +1419,14 @@ def create_router(ctx: "PluginContext") -> APIRouter:
                 toc_queue.enqueue(job.id)
             return {"ok": True, "id": exists.id, "existed": True}
         item = ShelfItem(
-            user_id=user.id, book_url=body.bookUrl, toc_url=body.tocUrl,
-            name=body.name, author=body.author, cover_url=body.coverUrl,
-            intro=body.intro, last_chapter=body.lastChapter,
+            user_id=user.id,
+            book_url=body.bookUrl,
+            toc_url=body.tocUrl,
+            name=body.name,
+            author=body.author,
+            cover_url=body.coverUrl,
+            intro=body.intro,
+            last_chapter=body.lastChapter,
             source_url=body.sourceUrl,
         )
         db.add(item)
@@ -1204,7 +1453,7 @@ def create_router(ctx: "PluginContext") -> APIRouter:
         row = await db.get(ShelfItem, item_id)
         if not row or row.user_id != current[0].id:
             raise HTTPException(404, "书架条目不存在")
-        source_url = (body.source_url if body and body.source_url else row.source_url)
+        source_url = body.source_url if body and body.source_url else row.source_url
         if is_local(row.source_url):
             return {"ok": True, "message": "本地书籍无需在线刷新目录"}
         job = await toc_queue.create_job(db, source_url, row.book_url)
@@ -1300,7 +1549,9 @@ def create_router(ctx: "PluginContext") -> APIRouter:
         if is_local(url):
             check_local_access(resolved, url)
             async with factory() as session:
-                asset = await session.scalar(select(BookAsset).where(BookAsset.url == url))
+                asset = await session.scalar(
+                    select(BookAsset).where(BookAsset.url == url)
+                )
             if asset is None:
                 return Response(content=_COVER_PLACEHOLDER, media_type="image/svg+xml")
             return Response(content=asset.blob, media_type=asset.mime)
@@ -1347,7 +1598,9 @@ def create_router(ctx: "PluginContext") -> APIRouter:
                 )
                 if ref is not None:
                     srow = await s.scalar(
-                        select(BookSourceRow).where(BookSourceRow.source_url == ref.source_url)
+                        select(BookSourceRow).where(
+                            BookSourceRow.source_url == ref.source_url
+                        )
                     )
                     if srow is not None:
                         _absorb_source(srow)
@@ -1357,8 +1610,10 @@ def create_router(ctx: "PluginContext") -> APIRouter:
         if decode_js:
             key = hashlib.sha256(
                 f"{url}|{ref.source_url if ref else ''}|"
-                f"{hashlib.md5(decode_js.encode('utf-8')).hexdigest()[:12]}"
-                .encode("utf-8")).hexdigest()[:32]
+                f"{hashlib.md5(decode_js.encode('utf-8')).hexdigest()[:12]}".encode(
+                    "utf-8"
+                )
+            ).hexdigest()[:32]
         else:
             key = hashlib.sha256(url.encode("utf-8")).hexdigest()[:32]
 
@@ -1369,7 +1624,8 @@ def create_router(ctx: "PluginContext") -> APIRouter:
             hit = None
         if hit is not None and hit.is_file():
             return Response(
-                content=hit.read_bytes(), media_type=_mime_for_cover(hit.suffix),
+                content=hit.read_bytes(),
+                media_type=_mime_for_cover(hit.suffix),
                 headers={"Cache-Control": "public, max-age=86400"},
             )
 
@@ -1377,24 +1633,35 @@ def create_router(ctx: "PluginContext") -> APIRouter:
         # Referer 会被部分 CDN 偶发 403（封面「很少能加载」）。仍失败再不带
         # Referer 重试一次，之后才落占位图——CDN 偶发拒绝时也能自愈。
         try:
-            sp = urlsplit(str(ref.source_url).split(",")[0]) if ref and ref.source_url else None
+            sp = (
+                urlsplit(str(ref.source_url).split(",")[0])
+                if ref and ref.source_url
+                else None
+            )
         except ValueError:
             sp = None
         parts = urlsplit(url)
-        referer = (f"{sp.scheme}://{sp.netloc}/" if sp and sp.netloc
-                   else f"{parts.scheme}://{parts.netloc}/")
+        referer = (
+            f"{sp.scheme}://{sp.netloc}/"
+            if sp and sp.netloc
+            else f"{parts.scheme}://{parts.netloc}/"
+        )
         base_headers = {"User-Agent": ua if ua else settings.default_user_agent}
         try:
             content, media_type = await get_image(
-                url, headers={**base_headers, "Referer": referer},
-                decode_js=decode_js or None, source=owning_source or None,
+                url,
+                headers={**base_headers, "Referer": referer},
+                decode_js=decode_js or None,
+                source=owning_source or None,
                 source_key=str(ref.source_url) if ref else None,
             )
         except Exception:  # noqa: BLE001 — 带 Referer 失败：去 Referer 重试一次
             try:
                 content, media_type = await get_image(
-                    url, headers=base_headers,
-                    decode_js=decode_js or None, source=owning_source or None,
+                    url,
+                    headers=base_headers,
+                    decode_js=decode_js or None,
+                    source=owning_source or None,
                     source_key=str(ref.source_url) if ref else None,
                 )
             except Exception:  # noqa: BLE001 — 上游不可达/超时都走占位图
@@ -1410,28 +1677,43 @@ def create_router(ctx: "PluginContext") -> APIRouter:
         dest = covers / f"{key}{_ext_for_cover(media_type, url)}"
         dest.write_bytes(content)
         return Response(
-            content=content, media_type=media_type,
+            content=content,
+            media_type=media_type,
             headers={"Cache-Control": "public, max-age=86400"},
         )
 
     def _ext_for_cover(media_type: str, url: str) -> str:
         mapping = {
-            "image/jpeg": ".jpg", "image/png": ".png", "image/webp": ".webp",
-            "image/gif": ".gif", "image/avif": ".avif", "image/svg+xml": ".svg",
+            "image/jpeg": ".jpg",
+            "image/png": ".png",
+            "image/webp": ".webp",
+            "image/gif": ".gif",
+            "image/avif": ".avif",
+            "image/svg+xml": ".svg",
         }
         if media_type in mapping:
             return mapping[media_type]
         tail = url.split("?", 1)[0].rsplit(".", 1)
         if len(tail) == 2 and tail[1].lower() in (
-            "jpg", "jpeg", "png", "webp", "gif", "avif", "svg"
+            "jpg",
+            "jpeg",
+            "png",
+            "webp",
+            "gif",
+            "avif",
+            "svg",
         ):
             return "." + ("jpg" if tail[1].lower() == "jpeg" else tail[1].lower())
         return ".bin"
 
     def _mime_for_cover(suffix: str) -> str:
         return {
-            ".jpg": "image/jpeg", ".jpeg": "image/jpeg", ".png": "image/png",
-            ".webp": "image/webp", ".gif": "image/gif", ".avif": "image/avif",
+            ".jpg": "image/jpeg",
+            ".jpeg": "image/jpeg",
+            ".png": "image/png",
+            ".webp": "image/webp",
+            ".gif": "image/gif",
+            ".avif": "image/avif",
             ".svg": "image/svg+xml",
         }.get(suffix.lower(), "application/octet-stream")
 
@@ -1444,7 +1726,13 @@ def create_router(ctx: "PluginContext") -> APIRouter:
     ):
         """返回单个书源的信息与规则快照（详情页「详情」选项卡展示用）。"""
         if is_local(source_url):
-            return {"name": "本地导入", "type": "TXT / EPUB", "url": source_url, "enabled": True, "rules": {}}
+            return {
+                "name": "本地导入",
+                "type": "TXT / EPUB",
+                "url": source_url,
+                "enabled": True,
+                "rules": {},
+            }
         row = await db.scalar(
             select(BookSourceRow).where(BookSourceRow.source_url == source_url)
         )
@@ -1489,6 +1777,7 @@ def create_router(ctx: "PluginContext") -> APIRouter:
     async def _run_download(job: dict) -> None:
         """后台预下载整本：目录章节按可调并发逐章抓取正文写入本地书库。"""
         from ...services import chapter_state as chapter_state_service
+
         factory = get_session_factory()
         src_url, book_url = job["sourceUrl"], job["bookUrl"]
         job["status"] = "running"
@@ -1503,17 +1792,29 @@ def create_router(ctx: "PluginContext") -> APIRouter:
                 eng = _engine_for(getattr(row, "engine", None))
                 src_name = row.source_name
 
-                chapters = (await s.execute(
-                    select(BookChapter).where(
-                        BookChapter.source_url == src_url,
-                        BookChapter.book_url == book_url,
-                    ).order_by(BookChapter.idx)
-                )).scalars().all()
+                chapters = (
+                    (
+                        await s.execute(
+                            select(BookChapter)
+                            .where(
+                                BookChapter.source_url == src_url,
+                                BookChapter.book_url == book_url,
+                            )
+                            .order_by(BookChapter.idx)
+                        )
+                    )
+                    .scalars()
+                    .all()
+                )
                 # 书籍级状态：书架行的 variableMap + 已知字段（正文 JS 的
                 # book 变量依赖它；旧库无该列时为空变量包，不影响流程）。
                 book = await _load_book_state(
-                    s, src_url, book_url, name=job["name"],
-                    author=job["author"], cover=job["cover"],
+                    s,
+                    src_url,
+                    book_url,
+                    name=job["name"],
+                    author=job["author"],
+                    cover=job["cover"],
                 )
             if not chapters:
                 try:
@@ -1525,7 +1826,8 @@ def create_router(ctx: "PluginContext") -> APIRouter:
                 parsed = await eng.get_toc(src, info, toc_url)
                 chapters = [
                     BookChapter(
-                        source_url=src_url, book_url=book_url,
+                        source_url=src_url,
+                        book_url=book_url,
                         idx=int(ch.get("index", i)),
                         title=str(ch.get("title") or ""),
                         url=str(ch.get("url") or ""),
@@ -1543,9 +1845,11 @@ def create_router(ctx: "PluginContext") -> APIRouter:
                     await toc_session.commit()
 
             async with factory() as s:
-                rules = (await s.execute(
-                    select(ReplaceRule).where(ReplaceRule.is_active)
-                )).scalars().all()
+                rules = (
+                    (await s.execute(select(ReplaceRule).where(ReplaceRule.is_active)))
+                    .scalars()
+                    .all()
+                )
 
                 # 正文净化插件启用时：预下载同样走净化规则包（与阅读一致）
                 purify_on = plugin_enabled("content_purify")
@@ -1557,7 +1861,12 @@ def create_router(ctx: "PluginContext") -> APIRouter:
 
             job["total"] = len(chapters)
             try:
-                concurrency = max(1, int(job.get("concurrency") or settings.library_download_concurrency))
+                concurrency = max(
+                    1,
+                    int(
+                        job.get("concurrency") or settings.library_download_concurrency
+                    ),
+                )
             except (TypeError, ValueError):  # noqa: BLE001
                 concurrency = settings.library_download_concurrency
             job["concurrency"] = concurrency
@@ -1566,18 +1875,22 @@ def create_router(ctx: "PluginContext") -> APIRouter:
             async def _one(ch: BookChapter, nxt: str | None) -> None:
                 async with sem:
                     async with factory() as chk:
-                        have = await chk.scalar(select(BookChapterContent).where(
-                            BookChapterContent.source_url == src_url,
-                            BookChapterContent.url == ch.url,
-                        ))
+                        have = await chk.scalar(
+                            select(BookChapterContent).where(
+                                BookChapterContent.source_url == src_url,
+                                BookChapterContent.url == ch.url,
+                            )
+                        )
                         if have is not None and have.content:
                             job["done"] = job["done"] + 1
                             return
                     job["current"] = ch.title or ""
                     try:
                         chapter_state = {
-                            "url": ch.url, "title": ch.title or "",
-                            "bookUrl": book_url, "index": ch.idx,
+                            "url": ch.url,
+                            "title": ch.title or "",
+                            "bookUrl": book_url,
+                            "index": ch.idx,
                             "isVolume": bool(ch.is_volume),
                         }
                         if ch.variable_map:
@@ -1586,33 +1899,56 @@ def create_router(ctx: "PluginContext") -> APIRouter:
                             chapter_state["isPay"] = True
                         if ch.update_time:
                             chapter_state["updateTime"] = ch.update_time
-                        raw = await chapter_state_service.fetch(eng, src, book, chapter_state, nxt, base_url=ch.base_url or None)
+                        raw = await chapter_state_service.fetch(
+                            eng,
+                            src,
+                            book,
+                            chapter_state,
+                            nxt,
+                            base_url=ch.base_url or None,
+                        )
                     except Exception as exc:  # noqa: BLE001 - 单章失败不中断整本
-                        job["error"] = f"第{job['done'] + 1}章「{ch.title}」失败：{type(exc).__name__}"
+                        job["error"] = (
+                            f"第{job['done'] + 1}章「{ch.title}」失败：{type(exc).__name__}"
+                        )
                         return
                     text = raw
                     if purify_on and purify_rules:
                         text, _ = await _cp.purify_text(
-                            raw, purify_rules,
-                            book_name=job["name"], source_url=src_url,
+                            raw,
+                            purify_rules,
+                            book_name=job["name"],
+                            source_url=src_url,
                             source_name=src_name,
                         )
                     elif rules:
                         text, _ = await apply_rules(
-                            raw, list(rules),
-                            book_name=job["name"], source_url=src_url, source_name=src_name,
+                            raw,
+                            list(rules),
+                            book_name=job["name"],
+                            source_url=src_url,
+                            source_name=src_name,
                         )
-                    saved_state = await chapter_state_service.load(src_url, book_url, ch.url)
+                    saved_state = await chapter_state_service.load(
+                        src_url, book_url, ch.url
+                    )
                     async with factory() as s2:
-                        have = await s2.scalar(select(BookChapterContent).where(
-                            BookChapterContent.source_url == src_url,
-                            BookChapterContent.url == ch.url,
-                        ))
+                        have = await s2.scalar(
+                            select(BookChapterContent).where(
+                                BookChapterContent.source_url == src_url,
+                                BookChapterContent.url == ch.url,
+                            )
+                        )
                         if have is None:
-                            s2.add(BookChapterContent(
-                                source_url=src_url, book_url=book_url,
-                                url=ch.url, title=saved_state.get("title", ch.title) or "", content=text,
-                            ))
+                            s2.add(
+                                BookChapterContent(
+                                    source_url=src_url,
+                                    book_url=book_url,
+                                    url=ch.url,
+                                    title=saved_state.get("title", ch.title) or "",
+                                    content=text,
+                                )
+                            )
                         else:
                             have.title = saved_state.get("title", ch.title) or ""
                             have.content = text
@@ -1621,10 +1957,12 @@ def create_router(ctx: "PluginContext") -> APIRouter:
 
             # 真正并发抓取，并发数由 semaphore 卡上限；同时传入下一章 url
             # 让 get_content 的分页在章节边界处停下，避免串章。
-            await asyncio.gather(*(
-                _one(ch, chapters[i + 1].url if i + 1 < len(chapters) else None)
-                for i, ch in enumerate(chapters)
-            ))
+            await asyncio.gather(
+                *(
+                    _one(ch, chapters[i + 1].url if i + 1 < len(chapters) else None)
+                    for i, ch in enumerate(chapters)
+                )
+            )
             job["status"] = "error" if job["error"] else "done"
             job["current"] = ""
         except asyncio.CancelledError:
@@ -1635,16 +1973,30 @@ def create_router(ctx: "PluginContext") -> APIRouter:
             job["status"] = "error"
             job["error"] = f"{type(exc).__name__}: {exc}"
 
-    async def _spawn_download(source_url: str, book_url: str, name="", author="", cover="",
-                              concurrency: int | None = None) -> dict:
+    async def _spawn_download(
+        source_url: str,
+        book_url: str,
+        name="",
+        author="",
+        cover="",
+        concurrency: int | None = None,
+    ) -> dict:
         key = f"{source_url}\x1f{book_url}"
         existing = _DL_JOBS.get(key)
         if existing and existing.get("status") in ("queued", "running"):
             return existing
         job = {
-            "key": key, "sourceUrl": source_url, "bookUrl": book_url,
-            "name": name or book_url, "author": author, "cover": cover,
-            "status": "queued", "total": 0, "done": 0, "current": "", "error": "",
+            "key": key,
+            "sourceUrl": source_url,
+            "bookUrl": book_url,
+            "name": name or book_url,
+            "author": author,
+            "cover": cover,
+            "status": "queued",
+            "total": 0,
+            "done": 0,
+            "current": "",
+            "error": "",
             "concurrency": None,
         }
         if concurrency and concurrency > 0:
@@ -1665,8 +2017,11 @@ def create_router(ctx: "PluginContext") -> APIRouter:
         if is_local(body.sourceUrl):
             raise HTTPException(400, "本地导入书籍已保存，无需预下载")
         return await _spawn_download(
-            body.sourceUrl, body.bookUrl,
-            body.name, body.author, body.cover,
+            body.sourceUrl,
+            body.bookUrl,
+            body.name,
+            body.author,
+            body.cover,
             body.concurrency,
         )
 
@@ -1682,52 +2037,87 @@ def create_router(ctx: "PluginContext") -> APIRouter:
         db: AsyncSession = Depends(get_db),
     ):
         """本地书库概览：总章节数、图片数、每本书已下载/总数。"""
-        def visible(column):
-            return or_(~column.like("local://%"), column == f"local://{current[0].id}", column.like(f"local://{current[0].id}/%"))
 
-        chapters_total = await db.scalar(select(func.count(BookChapterContent.id)).where(visible(BookChapterContent.source_url))) or 0
-        asset_rows = (await db.execute(
-            select(BookAsset.url).where(visible(BookAsset.url)).group_by(BookAsset.url)
-        )).all()
+        def visible(column):
+            return or_(
+                ~column.like("local://%"),
+                column == f"local://{current[0].id}",
+                column.like(f"local://{current[0].id}/%"),
+            )
+
+        chapters_total = (
+            await db.scalar(
+                select(func.count(BookChapterContent.id)).where(
+                    visible(BookChapterContent.source_url)
+                )
+            )
+            or 0
+        )
+        asset_rows = (
+            await db.execute(
+                select(BookAsset.url)
+                .where(visible(BookAsset.url))
+                .group_by(BookAsset.url)
+            )
+        ).all()
         images_total = len(asset_rows)
         covers_total = len([u for u in asset_rows if "cover" in u[0].lower()])
 
         content_map = {
-            (s, b): c for s, b, c in (await db.execute(
-                select(BookChapterContent.source_url,
-                       BookChapterContent.book_url,
-                       func.count(BookChapterContent.id))
-                .where(BookChapterContent.book_url != "", visible(BookChapterContent.source_url))
-                .group_by(BookChapterContent.source_url,
-                          BookChapterContent.book_url)
-            )).all()
+            (s, b): c
+            for s, b, c in (
+                await db.execute(
+                    select(
+                        BookChapterContent.source_url,
+                        BookChapterContent.book_url,
+                        func.count(BookChapterContent.id),
+                    )
+                    .where(
+                        BookChapterContent.book_url != "",
+                        visible(BookChapterContent.source_url),
+                    )
+                    .group_by(
+                        BookChapterContent.source_url, BookChapterContent.book_url
+                    )
+                )
+            ).all()
         }
         chapter_map = {
-            (s, b): c for s, b, c in (await db.execute(
-                select(BookChapter.source_url, BookChapter.book_url,
-                       func.count(BookChapter.id))
-                .where(visible(BookChapter.source_url))
-                .group_by(BookChapter.source_url, BookChapter.book_url)
-            )).all()
+            (s, b): c
+            for s, b, c in (
+                await db.execute(
+                    select(
+                        BookChapter.source_url,
+                        BookChapter.book_url,
+                        func.count(BookChapter.id),
+                    )
+                    .where(visible(BookChapter.source_url))
+                    .group_by(BookChapter.source_url, BookChapter.book_url)
+                )
+            ).all()
         }
-        refs = (await db.execute(
-            select(BookRef).order_by(BookRef.id.desc())
-        )).scalars().all()
+        refs = (
+            (await db.execute(select(BookRef).order_by(BookRef.id.desc())))
+            .scalars()
+            .all()
+        )
         ref_by = {(r.source_url, r.book_url): r for r in refs}
 
         books = []
         for (s, b), cnt in sorted(content_map.items(), key=lambda kv: -kv[1]):
             ref = ref_by.get((s, b))
-            books.append({
-                "sourceUrl": s,
-                "bookUrl": b,
-                "name": (ref.name if ref else "") or b,
-                "author": (ref.author if ref else "") or "",
-                "coverUrl": (ref.cover_url if ref else "") or "",
-                "intro": (ref.intro if ref else "") or "",
-                "storedChapters": cnt,
-                "totalChapters": chapter_map.get((s, b), 0),
-            })
+            books.append(
+                {
+                    "sourceUrl": s,
+                    "bookUrl": b,
+                    "name": (ref.name if ref else "") or b,
+                    "author": (ref.author if ref else "") or "",
+                    "coverUrl": (ref.cover_url if ref else "") or "",
+                    "intro": (ref.intro if ref else "") or "",
+                    "storedChapters": cnt,
+                    "totalChapters": chapter_map.get((s, b), 0),
+                }
+            )
         return {
             "chapters": chapters_total,
             "images": images_total,
@@ -1758,11 +2148,17 @@ def create_router(ctx: "PluginContext") -> APIRouter:
         current=Depends(require_perm("books.replace.read")),
         db: AsyncSession = Depends(get_db),
     ):
-        rows = (await db.execute(
-            select(ReplaceRule).order_by(
-                ReplaceRule.group_order, ReplaceRule.order, ReplaceRule.id
+        rows = (
+            (
+                await db.execute(
+                    select(ReplaceRule).order_by(
+                        ReplaceRule.group_order, ReplaceRule.order, ReplaceRule.id
+                    )
+                )
             )
-        )).scalars().all()
+            .scalars()
+            .all()
+        )
         return {
             "items": [
                 {
@@ -1826,10 +2222,16 @@ def create_router(ctx: "PluginContext") -> APIRouter:
         if not row:
             raise HTTPException(404, "规则不存在")
         mapping = {
-            "name": "name", "group": "group", "groupOrder": "group_order",
-            "order": "order", "isActive": "is_active", "pattern": "pattern",
-            "replacement": "replacement", "scope": "scope",
-            "regex": "regex", "caseSensitive": "case_sensitive",
+            "name": "name",
+            "group": "group",
+            "groupOrder": "group_order",
+            "order": "order",
+            "isActive": "is_active",
+            "pattern": "pattern",
+            "replacement": "replacement",
+            "scope": "scope",
+            "regex": "regex",
+            "caseSensitive": "case_sensitive",
         }
         for k, col in mapping.items():
             v = getattr(body, k)
@@ -1875,12 +2277,16 @@ def create_router(ctx: "PluginContext") -> APIRouter:
         current=Depends(require_perm("books.replace.read")),
         db: AsyncSession = Depends(get_db),
     ):
-        rules = (await db.execute(
-            select(ReplaceRule).where(ReplaceRule.is_active)
-        )).scalars().all()
+        rules = (
+            (await db.execute(select(ReplaceRule).where(ReplaceRule.is_active)))
+            .scalars()
+            .all()
+        )
         out, applied = await apply_rules(
-            body.text, list(rules),
-            book_name=body.bookName, source_url=body.sourceUrl,
+            body.text,
+            list(rules),
+            book_name=body.bookName,
+            source_url=body.sourceUrl,
         )
         return {"content": out, "applied": applied}
 

@@ -1,4 +1,5 @@
 """XPath analyzer backed by lxml (JsoupXpath dialect subset)."""
+
 from __future__ import annotations
 
 from typing import Any

@@ -96,7 +96,9 @@ def create_router(ctx: "PluginContext") -> APIRouter:
             await db.rollback()
             raise HTTPException(409, "用户名已存在") from None
         await db.refresh(user)
-        token = create_access_token(user.id, user.username, user.is_superuser, user.token_version)
+        token = create_access_token(
+            user.id, user.username, user.is_superuser, user.token_version
+        )
         return {
             "token": token,
             "user": user_public(user, await permissions_for(db, user)),
@@ -104,7 +106,9 @@ def create_router(ctx: "PluginContext") -> APIRouter:
 
     @router.post("/login")
     async def login(body: LoginBody, db: AsyncSession = Depends(get_db)):
-        user = await db.scalar(select(User).where(User.username == body.username.strip()))
+        user = await db.scalar(
+            select(User).where(User.username == body.username.strip())
+        )
         if not user or not verify_password(body.password, user.password_hash):
             raise HTTPException(401, "用户名或密码错误")
         if not user.is_active:
@@ -112,7 +116,9 @@ def create_router(ctx: "PluginContext") -> APIRouter:
         user.last_login_at = datetime.now(timezone.utc)
         await db.commit()
         perms = await permissions_for(db, user)
-        token = create_access_token(user.id, user.username, user.is_superuser, user.token_version)
+        token = create_access_token(
+            user.id, user.username, user.is_superuser, user.token_version
+        )
         return {"token": token, "user": user_public(user, perms)}
 
     @router.get("/me")
@@ -121,9 +127,9 @@ def create_router(ctx: "PluginContext") -> APIRouter:
 
         user, perms = current
         shelf_count = await db.scalar(
-            select(func.count()).select_from(ShelfItem).where(
-                ShelfItem.user_id == user.id
-            )
+            select(func.count())
+            .select_from(ShelfItem)
+            .where(ShelfItem.user_id == user.id)
         )
         data = user_public(user, perms)
         data["shelf_count"] = shelf_count or 0
@@ -159,8 +165,14 @@ def create_router(ctx: "PluginContext") -> APIRouter:
         user.password_hash = hash_password(body.new_password)
         user.token_version += 1
         await db.commit()
-        return {"ok": True, "token": create_access_token(
-            user.id, user.username, user.is_superuser, user.token_version,
-        )}
+        return {
+            "ok": True,
+            "token": create_access_token(
+                user.id,
+                user.username,
+                user.is_superuser,
+                user.token_version,
+            ),
+        }
 
     return router

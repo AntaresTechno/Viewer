@@ -1,4 +1,5 @@
 """Loop-local chapter LRU and cancellation-safe shared fetches."""
+
 from __future__ import annotations
 
 import asyncio
@@ -20,7 +21,9 @@ _cache: OrderedDict[str, str] = OrderedDict()
 class _State:
     cache: OrderedDict = field(default_factory=OrderedDict)
     inflight: dict = field(default_factory=dict)
-    slots: asyncio.Semaphore = field(default_factory=lambda: asyncio.Semaphore(max(1, settings.prefetch_concurrency)))
+    slots: asyncio.Semaphore = field(
+        default_factory=lambda: asyncio.Semaphore(max(1, settings.prefetch_concurrency))
+    )
 
 
 _states: WeakKeyDictionary = WeakKeyDictionary()
@@ -39,15 +42,37 @@ def _state() -> _State:
     return state
 
 
-def cache_key(source_url: str, url: str, *, base: str = "", title: str = "",
-              next_chapter_url: str = "", is_volume: bool = False,
-              book_url: str = "", source: dict | None = None) -> str:
-    fingerprint = hashlib.sha256(json.dumps(source or {}, sort_keys=True, ensure_ascii=False).encode()).hexdigest()
-    return "\x1f".join([source_url, url, base, title, next_chapter_url,
-                         "1" if is_volume else "0", book_url, fingerprint])
+def cache_key(
+    source_url: str,
+    url: str,
+    *,
+    base: str = "",
+    title: str = "",
+    next_chapter_url: str = "",
+    is_volume: bool = False,
+    book_url: str = "",
+    source: dict | None = None,
+) -> str:
+    fingerprint = hashlib.sha256(
+        json.dumps(source or {}, sort_keys=True, ensure_ascii=False).encode()
+    ).hexdigest()
+    return "\x1f".join(
+        [
+            source_url,
+            url,
+            base,
+            title,
+            next_chapter_url,
+            "1" if is_volume else "0",
+            book_url,
+            fingerprint,
+        ]
+    )
 
 
-def _fetch(state: _State, key: str, factory: Callable[[], Awaitable[str]], *, prefetch: bool) -> asyncio.Task:
+def _fetch(
+    state: _State, key: str, factory: Callable[[], Awaitable[str]], *, prefetch: bool
+) -> asyncio.Task:
     async def run() -> str:
         if prefetch:
             async with state.slots:
@@ -71,7 +96,9 @@ def _fetch(state: _State, key: str, factory: Callable[[], Awaitable[str]], *, pr
     return task
 
 
-async def get_or_fetch(key: str, factory: Callable[[], Awaitable[str]]) -> tuple[str, bool]:
+async def get_or_fetch(
+    key: str, factory: Callable[[], Awaitable[str]]
+) -> tuple[str, bool]:
     state = _state()
     if key in state.cache:
         state.cache.move_to_end(key)

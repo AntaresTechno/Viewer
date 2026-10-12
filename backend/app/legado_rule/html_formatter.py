@@ -1,4 +1,5 @@
 """Plain-text formatting from MD3 HtmlFormatter.format (without display heuristics)."""
+
 import re
 
 

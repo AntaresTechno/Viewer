@@ -44,9 +44,29 @@ defineEmits<{
 </template>
 
 <style scoped>
-.manage-body { display: grid; gap: 20px; }
-.source-name { margin: 0 0 6px; font-weight: 600; overflow-wrap: anywhere; }
-.source-url { font-size: 12px; color: var(--m-color-on-surface-secondary); overflow-wrap: anywhere; }
-.enabled-row { display: flex; align-items: center; justify-content: space-between; gap: 16px; }
-.manage-tools { display: flex; flex-wrap: wrap; gap: 8px; }
+.manage-body {
+  display: grid;
+  gap: 20px;
+}
+.source-name {
+  margin: 0 0 6px;
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+.source-url {
+  font-size: 12px;
+  color: var(--m-color-on-surface-secondary);
+  overflow-wrap: anywhere;
+}
+.enabled-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+}
+.manage-tools {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
 </style>

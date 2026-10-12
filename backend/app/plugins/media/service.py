@@ -1,4 +1,5 @@
 """Media library / catalog / progress / overview business logic."""
+
 from __future__ import annotations
 
 import logging
@@ -22,7 +23,9 @@ from .source_service import normalize_source_dict, source_dict
 log = logging.getLogger("viewer.media")
 
 
-async def get_source(db: AsyncSession, source_id: int, enabled: bool = True) -> MediaSourceRow:
+async def get_source(
+    db: AsyncSession, source_id: int, enabled: bool = True
+) -> MediaSourceRow:
     row = await db.get(MediaSourceRow, source_id)
     if row is None:
         raise HTTPException(404, "媒体源不存在")
@@ -44,14 +47,20 @@ class CatalogService:
     async def page(self, sort: dict, page: int) -> dict:
         result = await self.adapter.list_items(sort, max(1, page))
         items = _attach_source(result.items, self.row)
-        return {"items": [i.to_dict() for i in items], "nextUrl": result.next_url,
-                "warning": result.warning}
+        return {
+            "items": [i.to_dict() for i in items],
+            "nextUrl": result.next_url,
+            "warning": result.warning,
+        }
 
     async def search(self, keyword: str, page: int) -> dict:
         result = await self.adapter.search_items(keyword, max(1, page))
         items = _attach_source(result.items, self.row)
-        return {"items": [i.to_dict() for i in items], "nextUrl": result.next_url,
-                "warning": result.warning}
+        return {
+            "items": [i.to_dict() for i in items],
+            "nextUrl": result.next_url,
+            "warning": result.warning,
+        }
 
     async def detail(self, item: dict) -> dict:
         if self.row.source_format == "book":
@@ -72,12 +81,18 @@ def _attach_source(items: list, source_row: MediaSourceRow) -> list:
 
 # ------------------------------------------------------------- library
 async def add_to_library(
-    db: AsyncSession, user_id: int, source_id: int, item: dict, media_kind: str | None = None
+    db: AsyncSession,
+    user_id: int,
+    source_id: int,
+    item: dict,
+    media_kind: str | None = None,
 ) -> tuple[MediaLibraryItem, bool]:
     source = await get_source(db, source_id)
     key = str(
-        item.get("item_key") or item.get("itemKey")
-        or item.get("item_url") or item.get("itemUrl")
+        item.get("item_key")
+        or item.get("itemKey")
+        or item.get("item_url")
+        or item.get("itemUrl")
         or ""
     ).strip()
     if not key:
@@ -91,15 +106,19 @@ async def add_to_library(
     tags = item.get("tags") or item.get("tags_json") or []
     latest_unit = str(item.get("latest_unit") or item.get("latestUnit") or "")
     total_units = int(item.get("total_units") or item.get("totalUnits") or 0)
-    row = await db.scalar(select(MediaLibraryItem).where(
-        MediaLibraryItem.user_id == user_id,
-        MediaLibraryItem.source_id == source_id,
-        MediaLibraryItem.item_key == key,
-    ))
+    row = await db.scalar(
+        select(MediaLibraryItem).where(
+            MediaLibraryItem.user_id == user_id,
+            MediaLibraryItem.source_id == source_id,
+            MediaLibraryItem.item_key == key,
+        )
+    )
     existed = row is not None
     if row is None:
         row = MediaLibraryItem(
-            user_id=user_id, source_id=source_id, item_key=key,
+            user_id=user_id,
+            source_id=source_id,
+            item_key=key,
             media_kind=kind,
             item_url=item_url,
             title=title,
@@ -112,9 +131,13 @@ async def add_to_library(
         )
         db.add(row)
     else:
-        for field, val in (("title", title), ("creator", creator),
-                           ("cover_url", cover_url), ("intro", intro),
-                           ("latest_unit", latest_unit)):
+        for field, val in (
+            ("title", title),
+            ("creator", creator),
+            ("cover_url", cover_url),
+            ("intro", intro),
+            ("latest_unit", latest_unit),
+        ):
             if val:
                 setattr(row, field, val)
         if tags:
@@ -124,15 +147,20 @@ async def add_to_library(
     return row, existed
 
 
-async def library_item(db: AsyncSession, user_id: int, library_id: int) -> MediaLibraryItem:
+async def library_item(
+    db: AsyncSession, user_id: int, library_id: int
+) -> MediaLibraryItem:
     row = await db.get(MediaLibraryItem, library_id)
     if row is None or row.user_id != user_id:
         raise HTTPException(404, "媒体条目不存在")
     return row
 
 
-def lib_item_json(row: MediaLibraryItem, progress: MediaProgress | None = None,
-                  source: MediaSourceRow | None = None) -> dict:
+def lib_item_json(
+    row: MediaLibraryItem,
+    progress: MediaProgress | None = None,
+    source: MediaSourceRow | None = None,
+) -> dict:
     return {
         "id": row.id,
         "sourceId": row.source_id,
@@ -158,8 +186,9 @@ def _iso(value) -> str | None:
     return value.isoformat() if value else None
 
 
-async def list_library(db: AsyncSession, user_id: int, kind: str | None,
-                       sort: str, order: str) -> list[dict]:
+async def list_library(
+    db: AsyncSession, user_id: int, kind: str | None, sort: str, order: str
+) -> list[dict]:
     stmt = select(MediaLibraryItem).where(MediaLibraryItem.user_id == user_id)
     if kind and schemas.valid_kind(kind):
         stmt = stmt.where(MediaLibraryItem.media_kind == kind)
@@ -169,27 +198,43 @@ async def list_library(db: AsyncSession, user_id: int, kind: str | None,
         "added": MediaLibraryItem.created_at,
     }.get(sort or "added", MediaLibraryItem.created_at)
     if sort == "viewed":
-        stmt = stmt.outerjoin(MediaProgress,
-                              MediaProgress.library_item_id == MediaLibraryItem.id)
+        stmt = stmt.outerjoin(
+            MediaProgress, MediaProgress.library_item_id == MediaLibraryItem.id
+        )
     ord_d = col.desc() if order != "asc" else col.asc()
     stmt = stmt.order_by(ord_d, MediaLibraryItem.id)
     rows = (await db.execute(stmt)).scalars().all()
 
     source_ids = {r.source_id for r in rows}
-    sources = {
-        s.id: s for s in (await db.execute(
-            select(MediaSourceRow).where(MediaSourceRow.id.in_(source_ids))
-        )).scalars().all()
-    } if source_ids else {}
+    sources = (
+        {
+            s.id: s
+            for s in (
+                await db.execute(
+                    select(MediaSourceRow).where(MediaSourceRow.id.in_(source_ids))
+                )
+            )
+            .scalars()
+            .all()
+        }
+        if source_ids
+        else {}
+    )
     ids = [r.id for r in rows]
     progresses = {}
     if ids:
-        prog_rows = (await db.execute(
-            select(MediaProgress).where(
-                MediaProgress.user_id == user_id,
-                MediaProgress.library_item_id.in_(ids),
+        prog_rows = (
+            (
+                await db.execute(
+                    select(MediaProgress).where(
+                        MediaProgress.user_id == user_id,
+                        MediaProgress.library_item_id.in_(ids),
+                    )
+                )
             )
-        )).scalars().all()
+            .scalars()
+            .all()
+        )
         progresses = {p.library_item_id: p for p in prog_rows}
     out = []
     for r in rows:
@@ -204,10 +249,12 @@ async def list_library(db: AsyncSession, user_id: int, kind: str | None,
 async def delete_library(db: AsyncSession, user_id: int, library_id: int) -> int:
     row = await library_item(db, user_id, library_id)
     # 同一事务删除自己的进度；共享 media_units 保留
-    await db.execute(delete(MediaProgress).where(
-        MediaProgress.user_id == user_id,
-        MediaProgress.library_item_id == row.id,
-    ))
+    await db.execute(
+        delete(MediaProgress).where(
+            MediaProgress.user_id == user_id,
+            MediaProgress.library_item_id == row.id,
+        )
+    )
     await db.delete(row)
     return row.id
 
@@ -231,7 +278,9 @@ async def refresh_library(db: AsyncSession, user_id: int, library_id: int) -> di
         latest = units[-1].title if units else row.latest_unit
         if latest and latest != row.latest_unit:
             row.latest_unit = latest
-            row.has_update = not await _progress_on_latest(db, user_id, row.id, units[-1])
+            row.has_update = not await _progress_on_latest(
+                db, user_id, row.id, units[-1]
+            )
             changed = True
         if len(units) != row.total_units:
             row.total_units = len(units)
@@ -242,7 +291,9 @@ async def refresh_library(db: AsyncSession, user_id: int, library_id: int) -> di
         try:
             doc = await adapter.render_legacy_document(item_adapter)
             if doc and doc.html:
-                fp = fingerprint_legacy_document(source_dict(source), item_adapter, doc.html)
+                fp = fingerprint_legacy_document(
+                    source_dict(source), item_adapter, doc.html
+                )
                 if fp and fp != row.content_fingerprint:
                     row.content_fingerprint = fp
                     row.has_update = True
@@ -254,7 +305,9 @@ async def refresh_library(db: AsyncSession, user_id: int, library_id: int) -> di
     return {"changed": changed, "units": len(units), "warning": warning}
 
 
-async def _progress_on_latest(db: AsyncSession, user_id: int, lib_id: int, unit) -> bool:
+async def _progress_on_latest(
+    db: AsyncSession, user_id: int, lib_id: int, unit
+) -> bool:
     p = await progress_get(db, user_id, lib_id)
     return bool(p and p.unit_key == unit.unit_key and p.completed)
 
@@ -262,40 +315,64 @@ async def _progress_on_latest(db: AsyncSession, user_id: int, lib_id: int, unit)
 def _lib_item_to_adapter(row: MediaLibraryItem, source: MediaSourceRow) -> dict:
     return {
         **(row.rule_data_json or {}),
-        "id": row.id, "item_key": row.item_key, "item_url": row.item_url,
+        "id": row.id,
+        "item_key": row.item_key,
+        "item_url": row.item_url,
         # legado Book 外形：规则 JS 的 book.name / book.bookUrl 绑定可读
-        "name": row.title, "bookUrl": row.item_url,
-        "title": row.title, "creator": row.creator, "cover_url": row.cover_url,
-        "intro": row.intro, "tags": row.tags_json or [], "source_id": row.source_id,
-        "latest_unit": row.latest_unit, "total_units": row.total_units,
+        "name": row.title,
+        "bookUrl": row.item_url,
+        "title": row.title,
+        "creator": row.creator,
+        "cover_url": row.cover_url,
+        "intro": row.intro,
+        "tags": row.tags_json or [],
+        "source_id": row.source_id,
+        "latest_unit": row.latest_unit,
+        "total_units": row.total_units,
     }
 
 
 def _save_rule_data(row: MediaLibraryItem, item: dict) -> None:
     # Rule context stays server-side, never in public media DTOs.
-    row.rule_data_json = {key: item[key] for key in
-                         ("tocUrl", "variableMap", "reverseToc", "_mediaDetailReady", "type")
-                         if key in item}
+    row.rule_data_json = {
+        key: item[key]
+        for key in ("tocUrl", "variableMap", "reverseToc", "_mediaDetailReady", "type")
+        if key in item
+    }
 
 
-async def _sync_units(db: AsyncSession, source_id: int, item_key: str,
-                      units: list[schemas.MediaUnitDto]) -> None:
+async def _sync_units(
+    db: AsyncSession, source_id: int, item_key: str, units: list[schemas.MediaUnitDto]
+) -> None:
     # 保留 DB 中已有但本次缺失的单元（多页/搜索合并），maintain by upsert
     existing = {
-        u.unit_key: u for u in (await db.execute(
-            select(MediaUnit).where(
-                MediaUnit.source_id == source_id, MediaUnit.item_key == item_key)
-        )).scalars().all()
+        u.unit_key: u
+        for u in (
+            await db.execute(
+                select(MediaUnit).where(
+                    MediaUnit.source_id == source_id, MediaUnit.item_key == item_key
+                )
+            )
+        )
+        .scalars()
+        .all()
     }
     for unit in units:
         prev = existing.get(unit.unit_key)
         if prev is None:
-            db.add(MediaUnit(
-                source_id=source_id, item_key=item_key, unit_key=unit.unit_key,
-                unit_index=unit.index, title=unit.title, locator=unit.locator,
-                duration_ms=unit.duration_ms, locked=unit.locked,
-                rule_data_json=unit.rule_data,
-            ))
+            db.add(
+                MediaUnit(
+                    source_id=source_id,
+                    item_key=item_key,
+                    unit_key=unit.unit_key,
+                    unit_index=unit.index,
+                    title=unit.title,
+                    locator=unit.locator,
+                    duration_ms=unit.duration_ms,
+                    locked=unit.locked,
+                    rule_data_json=unit.rule_data,
+                )
+            )
         else:
             prev.unit_index = unit.index
             prev.title = unit.title
@@ -305,19 +382,30 @@ async def _sync_units(db: AsyncSession, source_id: int, item_key: str,
 
 
 async def get_units(db: AsyncSession, source_id: int, item_key: str) -> list[MediaUnit]:
-    return (await db.execute(
-        select(MediaUnit).where(
-            MediaUnit.source_id == source_id, MediaUnit.item_key == item_key
-        ).order_by(MediaUnit.unit_index)
-    )).scalars().all()
+    return (
+        (
+            await db.execute(
+                select(MediaUnit)
+                .where(MediaUnit.source_id == source_id, MediaUnit.item_key == item_key)
+                .order_by(MediaUnit.unit_index)
+            )
+        )
+        .scalars()
+        .all()
+    )
 
 
-async def load_library_units(db: AsyncSession, user_id: int, library_id: int) -> list[MediaUnit]:
+async def load_library_units(
+    db: AsyncSession, user_id: int, library_id: int
+) -> list[MediaUnit]:
     """Populate a newly collected item's catalog on its first read."""
     row = await library_item(db, user_id, library_id)
     units = await get_units(db, row.source_id, row.item_key)
     source = await get_source(db, row.source_id, enabled=False)
-    if units and (source.source_format != "book" or (row.rule_data_json or {}).get("_mediaDetailReady")):
+    if units and (
+        source.source_format != "book"
+        or (row.rule_data_json or {}).get("_mediaDetailReady")
+    ):
         return units
     adapter = adapter_for(normalize_source_dict(source))
     item = _lib_item_to_adapter(row, source)
@@ -338,27 +426,39 @@ async def load_library_units(db: AsyncSession, user_id: int, library_id: int) ->
 
 
 # ------------------------------------------------------------- progress
-async def progress_get(db: AsyncSession, user_id: int, library_id: int) -> MediaProgress | None:
-    return await db.scalar(select(MediaProgress).where(
-        MediaProgress.user_id == user_id,
-        MediaProgress.library_item_id == library_id,
-    ))
+async def progress_get(
+    db: AsyncSession, user_id: int, library_id: int
+) -> MediaProgress | None:
+    return await db.scalar(
+        select(MediaProgress).where(
+            MediaProgress.user_id == user_id,
+            MediaProgress.library_item_id == library_id,
+        )
+    )
 
 
 def _progress_json(p: MediaProgress | None, kind: str) -> dict | None:
     if p is None:
         return None
     return {
-        "unitKey": p.unit_key, "unitIndex": p.unit_index, "unitTitle": p.unit_title,
-        "positionMs": p.position_ms, "durationMs": p.duration_ms,
-        "pageIndex": p.page_index, "pageCount": p.page_count,
-        "completed": p.completed, "legacyState": p.legacy_state_json or {},
+        "unitKey": p.unit_key,
+        "unitIndex": p.unit_index,
+        "unitTitle": p.unit_title,
+        "positionMs": p.position_ms,
+        "durationMs": p.duration_ms,
+        "pageIndex": p.page_index,
+        "pageCount": p.page_count,
+        "completed": p.completed,
+        "legacyState": p.legacy_state_json or {},
         "updatedAt": _iso(p.updated_at),
     }
 
 
 async def upsert_progress(
-    db: AsyncSession, user_id: int, library_id: int, body: dict,
+    db: AsyncSession,
+    user_id: int,
+    library_id: int,
+    body: dict,
 ) -> MediaProgress:
     row = await library_item(db, user_id, library_id)
     p = await progress_get(db, user_id, library_id)
@@ -391,8 +491,14 @@ async def upsert_progress(
         p.legacy_state_json = sanitize_legacy_state(body["legacyState"])
     p.updated_at = datetime.now(timezone.utc)
     # 进度到达最新一集后清除「有更新」
-    if p.completed and unit_key and row.latest_unit and (
-        unit_key in row.latest_unit or (p.unit_index and p.unit_index >= row.total_units - 1)
+    if (
+        p.completed
+        and unit_key
+        and row.latest_unit
+        and (
+            unit_key in row.latest_unit
+            or (p.unit_index and p.unit_index >= row.total_units - 1)
+        )
     ):
         row.has_update = False
     await db.commit()
@@ -400,15 +506,30 @@ async def upsert_progress(
 
 
 # ------------------------------------------------------------- resolve
-async def resolve_unit(db: AsyncSession, user_id: int, library_id: int, unit_key: str,
-                       *, refresh: bool = False):
+async def resolve_unit(
+    db: AsyncSession,
+    user_id: int,
+    library_id: int,
+    unit_key: str,
+    *,
+    refresh: bool = False,
+):
     row = await library_item(db, user_id, library_id)
     source = await get_source(db, row.source_id, enabled=False)
     units = await load_library_units(db, user_id, library_id)
     unit = next((u for u in units if u.unit_key == unit_key), None)
-    ax_unit = {"url": unit.locator, "locator": unit.locator, "title": unit.title,
-               "index": unit.unit_index, "unit_key": unit.unit_key,
-               "rule_data": unit.rule_data_json or {}} if unit else {"url": ""}
+    ax_unit = (
+        {
+            "url": unit.locator,
+            "locator": unit.locator,
+            "title": unit.title,
+            "index": unit.unit_index,
+            "unit_key": unit.unit_key,
+            "rule_data": unit.rule_data_json or {},
+        }
+        if unit
+        else {"url": ""}
+    )
     item = _lib_item_to_adapter(row, source)
     # 书籍级书源变量：书架行持有详情/目录规则写入的 variableMap，媒体流
     # 的正文/媒体规则可能读取同一批变量（media 源与书源共享书架状态）。
@@ -416,23 +537,41 @@ async def resolve_unit(db: AsyncSession, user_id: int, library_id: int, unit_key
     if source_url and row.item_url:
         from ...models import ShelfItem
 
-        shelf = await db.scalar(select(ShelfItem).where(
-            ShelfItem.user_id == user_id,
-            ShelfItem.source_url == source_url,
-            ShelfItem.book_url == row.item_url,
-        ).limit(1))
+        shelf = await db.scalar(
+            select(ShelfItem)
+            .where(
+                ShelfItem.user_id == user_id,
+                ShelfItem.source_url == source_url,
+                ShelfItem.book_url == row.item_url,
+            )
+            .limit(1)
+        )
         if shelf is not None and shelf.variable_map:
             item["variableMap"] = shelf.variable_map
     try:
         import json
 
         from .resolve_cache import resolve_cached
-        key = (row.id, source.id, str(source.updated_at), row.item_url, unit_key,
-               ax_unit.get("locator"), ax_unit.get("title"), ax_unit.get("index"),
-               json.dumps(row.rule_data_json or {}, sort_keys=True),
-               json.dumps(ax_unit.get("rule_data") or {}, sort_keys=True))
-        resolved = await resolve_cached(key, lambda: adapter_for(
-            normalize_source_dict(source)).resolve_unit(item, ax_unit), refresh=refresh)
+
+        key = (
+            row.id,
+            source.id,
+            str(source.updated_at),
+            row.item_url,
+            unit_key,
+            ax_unit.get("locator"),
+            ax_unit.get("title"),
+            ax_unit.get("index"),
+            json.dumps(row.rule_data_json or {}, sort_keys=True),
+            json.dumps(ax_unit.get("rule_data") or {}, sort_keys=True),
+        )
+        resolved = await resolve_cached(
+            key,
+            lambda: adapter_for(normalize_source_dict(source)).resolve_unit(
+                item, ax_unit
+            ),
+            refresh=refresh,
+        )
     except MediaNotResolvable as exc:
         raise HTTPException(409, "该源条目需使用兼容播放器") from exc
     return resolved, row, source
@@ -440,8 +579,15 @@ async def resolve_unit(db: AsyncSession, user_id: int, library_id: int, unit_key
 
 # ------------------------------------------------------------- overview
 async def overview(db: AsyncSession, user_id: int) -> dict:
-    lib_rows = (await db.execute(select(MediaLibraryItem).where(
-        MediaLibraryItem.user_id == user_id))).scalars().all()
+    lib_rows = (
+        (
+            await db.execute(
+                select(MediaLibraryItem).where(MediaLibraryItem.user_id == user_id)
+            )
+        )
+        .scalars()
+        .all()
+    )
     counts = {"comic": 0, "audio": 0, "video": 0, "total": len(lib_rows)}
     for r in lib_rows:
         if r.media_kind in counts:
@@ -450,21 +596,39 @@ async def overview(db: AsyncSession, user_id: int) -> dict:
     ids = [r.id for r in lib_rows]
     progresses = {}
     if ids:
-        pr = (await db.execute(select(MediaProgress).where(
-            MediaProgress.user_id == user_id,
-            MediaProgress.library_item_id.in_(ids),
-        ))).scalars().all()
+        pr = (
+            (
+                await db.execute(
+                    select(MediaProgress).where(
+                        MediaProgress.user_id == user_id,
+                        MediaProgress.library_item_id.in_(ids),
+                    )
+                )
+            )
+            .scalars()
+            .all()
+        )
         progresses = {p.library_item_id: p for p in pr}
 
     source_ids = {r.source_id for r in lib_rows}
-    sources = {
-        s.id: s for s in (await db.execute(
-            select(MediaSourceRow).where(MediaSourceRow.id.in_(source_ids))
-        )).scalars().all()
-    } if source_ids else {}
+    sources = (
+        {
+            s.id: s
+            for s in (
+                await db.execute(
+                    select(MediaSourceRow).where(MediaSourceRow.id.in_(source_ids))
+                )
+            )
+            .scalars()
+            .all()
+        }
+        if source_ids
+        else {}
+    )
 
     recent = sorted(
-        lib_rows, key=lambda r: progresses[r.id].updated_at if r.id in progresses else _epoch(),
+        lib_rows,
+        key=lambda r: progresses[r.id].updated_at if r.id in progresses else _epoch(),
         reverse=True,
     )
     update_items = [r for r in lib_rows if r.has_update]

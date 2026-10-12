@@ -141,7 +141,9 @@ function subText(it: ShelfEntry): string {
       </div>
       <div class="head-actions">
         <MiuixButton @click="$router.push('/search')">去搜索添加</MiuixButton>
-        <MiuixButton v-if="auth.can('books.shelf.write')" type="primary" @click="showImport = true">导入 TXT / EPUB</MiuixButton>
+        <MiuixButton v-if="auth.can('books.shelf.write')" type="primary" @click="showImport = true"
+          >导入 TXT / EPUB</MiuixButton
+        >
       </div>
     </div>
 
@@ -158,25 +160,33 @@ function subText(it: ShelfEntry): string {
           :aria-selected="sortKey === s.key"
           :title="s.hint"
           @click="sortKey = s.key"
-        >{{ s.label }}</button>
+          >{{ s.label }}</button
+        >
       </div>
       <button
         type="button"
         class="chip small sort-chip dir-chip"
-        :aria-label="sortDir === 'asc'
-          ? '当前正序：旧的在前，点击切换为倒序'
-          : '当前倒序：新的在前，点击切换为正序'"
+        :aria-label="
+          sortDir === 'asc'
+            ? '当前正序：旧的在前，点击切换为倒序'
+            : '当前倒序：新的在前，点击切换为正序'
+        "
         @click="sortDir = sortDir === 'asc' ? 'desc' : 'asc'"
       >
         <svg
           class="dir-arrow"
           :class="{ up: sortDir === 'asc' }"
-          viewBox="0 0 24 24" fill="none" stroke="currentColor"
-          stroke-width="2" stroke-linecap="round" stroke-linejoin="round"
+          viewBox="0 0 24 24"
+          fill="none"
+          stroke="currentColor"
+          stroke-width="2"
+          stroke-linecap="round"
+          stroke-linejoin="round"
           aria-hidden="true"
         >
-          <path d="M12 5v14"/><path d="m19 12-7 7-7-7"/>
-        </svg>{{ sortDir === "asc" ? "正序" : "倒序" }}
+          <path d="M12 5v14" />
+          <path d="m19 12-7 7-7-7" /></svg
+        >{{ sortDir === "asc" ? "正序" : "倒序" }}
       </button>
     </div>
 
@@ -185,10 +195,20 @@ function subText(it: ShelfEntry): string {
 
     <div v-else-if="!items.length" class="empty-state">
       <span class="es-icon">
-        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.4"
-             stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-          <path d="M5.5 20V7.5"/><path d="M10 20V4.5"/><path d="M14.5 20V7.5"/>
-          <path d="m18.9 18.6-2.2-11"/><path d="M3.8 20h16.4"/>
+        <svg
+          viewBox="0 0 24 24"
+          fill="none"
+          stroke="currentColor"
+          stroke-width="1.4"
+          stroke-linecap="round"
+          stroke-linejoin="round"
+          aria-hidden="true"
+        >
+          <path d="M5.5 20V7.5" />
+          <path d="M10 20V4.5" />
+          <path d="M14.5 20V7.5" />
+          <path d="m18.9 18.6-2.2-11" />
+          <path d="M3.8 20h16.4" />
         </svg>
       </span>
       <span class="es-title">书架还是空的</span>
@@ -201,12 +221,7 @@ function subText(it: ShelfEntry): string {
     <!-- 封面优先的瓷砖网格：点击即续读；详情/删除固定在卡片底部操作排。
          排序/换方向时网格不重挂载 —— 用 TransitionGroup 对被复用的节点做
          FLIP 平滑位移（见 .shelf-flip-move），不再闪加载条、也不重放入场错帧。 -->
-    <TransitionGroup
-      v-else
-      name="shelf-flip"
-      tag="div"
-      class="cover-grid"
-    >
+    <TransitionGroup v-else name="shelf-flip" tag="div" class="cover-grid">
       <div
         v-for="it in items"
         :key="it.id"
@@ -221,32 +236,26 @@ function subText(it: ShelfEntry): string {
             :src="it.coverUrl ? coverProxyUrl(it.coverUrl) : FALLBACK_COVER_SVG"
             @error="onCoverError($event, it.coverUrl)"
           />
-          <span
-            v-if="it.hasUpdate"
-            class="ctile-badge upd-badge"
-            title="目录刷新检测到新章节"
-          >有更新</span>
-          <span
-            v-else-if="it.toc && it.toc.status === 'running'"
-            class="ctile-badge"
-          >目录抓取中…</span>
-          <span
-            v-else-if="it.toc && it.toc.status === 'queued'"
-            class="ctile-badge"
-          >排队中…</span>
+          <span v-if="it.hasUpdate" class="ctile-badge upd-badge" title="目录刷新检测到新章节"
+            >有更新</span
+          >
+          <span v-else-if="it.toc && it.toc.status === 'running'" class="ctile-badge"
+            >目录抓取中…</span
+          >
+          <span v-else-if="it.toc && it.toc.status === 'queued'" class="ctile-badge">排队中…</span>
           <span
             v-else-if="it.toc && it.toc.status === 'error'"
             class="ctile-badge err"
             :title="it.toc.error"
-          >目录失败</span>
+            >目录失败</span
+          >
         </span>
 
         <span class="ctile-name">{{ it.name }}</span>
         <span class="ctile-sub">{{ subText(it) }}</span>
-        <span
-          class="ctile-progress"
-          :class="{ idle: percent(it) == null }"
-        ><i :style="{ width: `${percent(it) ?? 0}%` }" /></span>
+        <span class="ctile-progress" :class="{ idle: percent(it) == null }"
+          ><i :style="{ width: `${percent(it) ?? 0}%` }"
+        /></span>
         <span class="ctile-meta">{{ it.author || "佚名" }}</span>
 
         <span class="tile-ops">
@@ -257,18 +266,11 @@ function subText(it: ShelfEntry): string {
               class="tbtn"
               title="上次目录抓取失败，点击重试"
               @click.stop="refreshToc(it)"
-            >重试目录</button>
-            <button
-              type="button"
-              class="tbtn"
-              @click.stop="openDetails(it)"
-            >详情</button>
+              >重试目录</button
+            >
+            <button type="button" class="tbtn" @click.stop="openDetails(it)">详情</button>
           </span>
-          <button
-            type="button"
-            class="tbtn danger"
-            @click.stop="askRemove(it)"
-          >删除</button>
+          <button type="button" class="tbtn danger" @click.stop="askRemove(it)">删除</button>
         </span>
       </div>
     </TransitionGroup>
@@ -278,7 +280,11 @@ function subText(it: ShelfEntry): string {
       :model-value="!!delTarget"
       title="删除这本书？"
       :close-on-click-modal="!removing"
-      @update:model-value="(v: boolean) => { if (!v && !removing) delTarget = null }"
+      @update:model-value="
+        (v: boolean) => {
+          if (!v && !removing) delTarget = null;
+        }
+      "
     >
       <div class="dlg">
         <p class="dlg-text">
@@ -295,7 +301,11 @@ function subText(it: ShelfEntry): string {
     <MiuixDialog
       :model-value="!!notice"
       title="提示"
-      @update:model-value="(v: boolean) => { if (!v) notice = '' }"
+      @update:model-value="
+        (v: boolean) => {
+          if (!v) notice = '';
+        }
+      "
     >
       <div class="dlg">
         <p class="dlg-text">{{ notice }}</p>
@@ -309,8 +319,18 @@ function subText(it: ShelfEntry): string {
 </template>
 
 <style scoped>
-.head-actions { display:flex; flex-wrap:wrap; gap:8px; }
-@media(max-width:600px) { .page-head { align-items:flex-start; flex-direction:column; gap:12px; } }
+.head-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+@media (max-width: 600px) {
+  .page-head {
+    align-items: flex-start;
+    flex-direction: column;
+    gap: 12px;
+  }
+}
 .sort-row {
   display: flex;
   flex-wrap: wrap;

@@ -18,6 +18,7 @@
 queryTTF 的注册表：同进程内复用句柄；跨进程由桥层缓存 handle 字符串，
 句柄失效时由桥层按输入重新解析。
 """
+
 from __future__ import annotations
 
 import binascii
@@ -69,7 +70,7 @@ class _Reader:
         return value
 
     def read_bytes(self, length: int) -> bytes:
-        data = self._buf[self._pos:self._pos + length]
+        data = self._buf[self._pos : self._pos + length]
         self._pos += length
         return data
 
@@ -83,10 +84,22 @@ class _Reader:
         return [self.read_int16() for _ in range(length)]
 
 
-_BLANK_UNICODE = frozenset({
-    0x0009, 0x0020, 0x00A0, 0x2002, 0x2003, 0x2007, 0x200A, 0x200B,
-    0x200C, 0x200D, 0x202F, 0x205F,
-})
+_BLANK_UNICODE = frozenset(
+    {
+        0x0009,
+        0x0020,
+        0x00A0,
+        0x2002,
+        0x2003,
+        0x2007,
+        0x200A,
+        0x200B,
+        0x200C,
+        0x200D,
+        0x202F,
+        0x205F,
+    }
+)
 
 
 class QueryTTF:
@@ -98,8 +111,7 @@ class QueryTTF:
         if not buffer or len(buffer) < 12:
             raise TtfParseError("字体数据为空或过短")
         if buffer[:4] not in (b"\x00\x01\x00\x00", b"true", b"OTTO"):
-            raise TtfParseError(
-                f"非 TTF 字体数据（sfnt 标识 {buffer[:4].hex()}）")
+            raise TtfParseError(f"非 TTF 字体数据（sfnt 标识 {buffer[:4].hex()}）")
         self._buf = buffer
         self._directories: dict[str, tuple[int, int]] = {}
         self._loca: list[int] = []
@@ -115,14 +127,14 @@ class QueryTTF:
 
     def _parse(self) -> None:
         reader = _Reader(self._buf)
-        reader.read_uint32()          # sfntVersion
+        reader.read_uint32()  # sfntVersion
         num_tables = reader.read_uint16()
-        reader.read_uint16()          # searchRange
-        reader.read_uint16()          # entrySelector
-        reader.read_uint16()          # rangeShift
+        reader.read_uint16()  # searchRange
+        reader.read_uint16()  # entrySelector
+        reader.read_uint16()  # rangeShift
         for _ in range(num_tables):
             tag = reader.read_bytes(4).decode("ascii", "replace")
-            reader.read_uint32()      # checkSum
+            reader.read_uint32()  # checkSum
             offset = reader.read_uint32()
             length = reader.read_uint32()
             self._directories[tag] = (offset, length)
@@ -171,7 +183,7 @@ class QueryTTF:
     def _read_cmap(self) -> None:
         cmap_offset, _ = self._table("cmap")
         reader = _Reader(self._buf, cmap_offset)
-        reader.read_uint16()          # version
+        reader.read_uint16()  # version
         num_tables = reader.read_uint16()
         records: list[tuple[int, int, int]] = []
         for _ in range(num_tables):
@@ -189,7 +201,7 @@ class QueryTTF:
             reader.set_position(cmap_offset + sub_offset)
             fmt = reader.read_uint16()
             length = reader.read_uint16()
-            reader.read_uint16()      # language
+            reader.read_uint16()  # language
             if fmt == 0:
                 glyph_ids = reader.read_uint8_array(length - 6)
                 for unicode, gid in enumerate(glyph_ids):
@@ -213,8 +225,13 @@ class QueryTTF:
                         if id_range_offsets[seg] == 0:
                             gid = (unicode + id_delta[seg]) & 0xFFFF
                         else:
-                            g_index = (id_range_offsets[seg] // 2) + unicode \
-                                - start_code[seg] + seg - seg_count
+                            g_index = (
+                                (id_range_offsets[seg] // 2)
+                                + unicode
+                                - start_code[seg]
+                                + seg
+                                - seg_count
+                            )
                             if g_index < glyph_array_len:
                                 gid = glyph_ids[g_index] + id_delta[seg]
                             else:
@@ -244,8 +261,9 @@ class QueryTTF:
         start, end = self._loca[glyf_id], self._loca[glyf_id + 1]
         if start == end:
             return None
-        return self._buf[self._glyf_table_offset + start:
-                         self._glyf_table_offset + end]
+        return self._buf[
+            self._glyf_table_offset + start : self._glyf_table_offset + end
+        ]
 
     def get_glyf_by_id(self, glyf_id: int) -> str | None:
         """MD3 getGlyfById：轮廓数据字符串键；不存在返回 None。"""
@@ -258,10 +276,10 @@ class QueryTTF:
         number_of_contours = reader.read_int16()
         if number_of_contours == 0:
             return None
-        reader.read_int16()           # xMin
-        reader.read_int16()           # yMin
-        reader.read_int16()           # xMax
-        reader.read_int16()           # yMax
+        reader.read_int16()  # xMin
+        reader.read_int16()  # yMin
+        reader.read_int16()  # xMax
+        reader.read_int16()  # yMax
         if number_of_contours > 0:
             # 简单字形：与 MD3 一致，键 = "x,y|x,y|..."
             end_points = reader.read_uint16_array(number_of_contours)
@@ -327,7 +345,8 @@ class QueryTTF:
             parts.append(
                 f"{{flags:{flags},glyphIndex:{glyph_index},"
                 f"arg1:{arg1},arg2:{arg2},xScale:{x_scale},"
-                f"scale01:{scale01},scale10:{scale10},yScale:{y_scale}}}")
+                f"scale01:{scale01},scale10:{scale10},yScale:{y_scale}}}"
+            )
             if not flags & 0x20:
                 break
         return "[" + ",".join(parts) + "]"
@@ -420,9 +439,12 @@ def _fetch_font_bytes(bridge, url: str) -> bytes:
     return fetch_url_bytes(bridge, url)
 
 
-def replace_font(text: str, error_ttf: QueryTTF | None,
-                 correct_ttf: QueryTTF | None,
-                 do_filter: bool = False) -> str:
+def replace_font(
+    text: str,
+    error_ttf: QueryTTF | None,
+    correct_ttf: QueryTTF | None,
+    do_filter: bool = False,
+) -> str:
     """MD3 replaceFont：错字体轮廓 → 正字体反查 Unicode；空白忽略；
     filter=True 删除错字体中无轮廓的字符。Python str 逐字符即码点迭代，
     等价参考的 toStringArray 语义。"""

@@ -1,4 +1,5 @@
 """Bounded, short-lived chapter snapshots shared by concurrent image requests."""
+
 from __future__ import annotations
 
 import asyncio
@@ -18,6 +19,7 @@ async def resolve_cached(key: tuple, loader, *, refresh: bool = False):
         return cached[1]
     task = _pending.get(key)
     if task is None:
+
         async def load():
             value = await loader()
             if value.images or value.streams:
@@ -28,12 +30,15 @@ async def resolve_cached(key: tuple, loader, *, refresh: bool = False):
                     _cache.pop(next(iter(_cache)))
                 _cache[key] = (time.monotonic() + TTL_SECONDS, value)
             return value
+
         task = asyncio.create_task(load())
         _pending[key] = task
+
         def finished(done):
             if _pending.get(key) is done:
                 _pending.pop(key, None)
             if not done.cancelled():
                 done.exception()
+
         task.add_done_callback(finished)
     return await asyncio.shield(task)

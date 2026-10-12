@@ -1,4 +1,5 @@
 """Request-scoped human interaction; background rules have no UI authority."""
+
 from __future__ import annotations
 
 import asyncio
@@ -20,18 +21,28 @@ class Interaction:
     operation_closed: threading.Event = field(default_factory=threading.Event)
 
     def active(self):
-        return self.permitted and not self.closed.is_set() and not self.operation_closed.is_set()
+        return (
+            self.permitted
+            and not self.closed.is_set()
+            and not self.operation_closed.is_set()
+        )
 
 
-interaction: ContextVar[Interaction | None] = ContextVar("rule_interaction", default=None)
+interaction: ContextVar[Interaction | None] = ContextVar(
+    "rule_interaction", default=None
+)
 
 
 def authorize(user, permissions):
     scope = interaction.get()
     if scope is None:
         return
+
     def can(key):
-        return user.is_superuser or any(p in permissions for p in ("*", key, key.split(".")[0] + ".*"))
+        return user.is_superuser or any(
+            p in permissions for p in ("*", key, key.split(".")[0] + ".*")
+        )
+
     scope.owner = user.id
     scope.permitted = can("webview.use") and can("legado.login")
 
@@ -44,10 +55,17 @@ class InteractionMiddleware:
         if scope["type"] != "http":
             return await self.app(scope, receive, send)
         headers = dict(scope.get("headers", []))
-        client = headers.get(b"x-viewer-interaction", b"").decode("ascii", errors="ignore")
-        state = Interaction(client) if re.fullmatch(r"[a-zA-Z0-9_-]{16,80}", client) else None
+        client = headers.get(b"x-viewer-interaction", b"").decode(
+            "ascii", errors="ignore"
+        )
+        state = (
+            Interaction(client)
+            if re.fullmatch(r"[a-zA-Z0-9_-]{16,80}", client)
+            else None
+        )
         token = interaction.set(state)
         queue = asyncio.Queue(maxsize=1)
+
         async def monitor():
             while True:
                 message = await receive()
@@ -56,13 +74,16 @@ class InteractionMiddleware:
                 await queue.put(message)
                 if message["type"] == "http.disconnect":
                     return
+
         watcher = asyncio.create_task(monitor()) if state else None
+
         async def incoming():
             if not state:
                 return await receive()
             if state.closed.is_set() and queue.empty():
                 return {"type": "http.disconnect"}
             return await queue.get()
+
         try:
             await self.app(scope, incoming, send)
         finally:
@@ -79,7 +100,9 @@ async def with_human_timeout(coro, seconds):
     parent = interaction.get()
     if parent is None or not parent.active():
         return await asyncio.wait_for(coro, seconds)
-    child = replace(parent, waiting=threading.Event(), operation_closed=threading.Event())
+    child = replace(
+        parent, waiting=threading.Event(), operation_closed=threading.Event()
+    )
     token = interaction.set(child)
     try:
         task = asyncio.create_task(coro)
@@ -90,7 +113,7 @@ async def with_human_timeout(coro, seconds):
         while elapsed < seconds:
             started = asyncio.get_running_loop().time()
             was_waiting = child.waiting.is_set()
-            done, _ = await asyncio.wait({task}, timeout=min(.2, seconds - elapsed))
+            done, _ = await asyncio.wait({task}, timeout=min(0.2, seconds - elapsed))
             if done:
                 return await task
             if not was_waiting and not child.waiting.is_set():

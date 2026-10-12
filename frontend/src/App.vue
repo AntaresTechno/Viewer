@@ -10,13 +10,23 @@ watch(pluginCapabilities, () => {
   const route = router.currentRoute.value;
   if (!redirecting && !routePluginAvailable(route.meta, route.params.name)) {
     redirecting = true;
-    void router.replace(route.meta.pluginUi ? "/admin/plugins" : "/shelf").finally(() => { redirecting = false; });
+    void router.replace(route.meta.pluginUi ? "/admin/plugins" : "/shelf").finally(() => {
+      redirecting = false;
+    });
   }
 });
 </script>
 
 <template>
   <RuleVerificationHost />
-  <router-view v-slot="{ Component, route }"><component :is="Component" :key="route.path === '/reader' ? `${route.path}:${route.query.id || route.query.book || ''}` : undefined" /></router-view>
+  <router-view v-slot="{ Component, route }"
+    ><component
+      :is="Component"
+      :key="
+        route.path === '/reader'
+          ? `${route.path}:${route.query.id || route.query.book || ''}`
+          : undefined
+      "
+  /></router-view>
   <AppDialogHost />
 </template>

@@ -102,17 +102,19 @@ async function legadoImport() {
     err.value = "请先开启 legado 同步";
     return;
   }
-  if (!await showConfirm(
-    "从最新 legado 全量备份 backup*.zip 导入书架与进度？已合并，不删本地。",
-    { title: "导入 Legado 备份", confirmText: "导入" },
-  )) return;
+  if (
+    !(await showConfirm("从最新 legado 全量备份 backup*.zip 导入书架与进度？已合并，不删本地。", {
+      title: "导入 Legado 备份",
+      confirmText: "导入",
+    }))
+  )
+    return;
   err.value = "";
   msg.value = "";
   legadoImporting.value = true;
   try {
     const r = await api.webdavLegadoImport();
-    msg.value =
-      `导入完成（${r.backup}）：新增 ${r.addedShelf} · 更新 ${r.updatedShelf} · 进度 ${r.progressUpdated}`;
+    msg.value = `导入完成（${r.backup}）：新增 ${r.addedShelf} · 更新 ${r.updatedShelf} · 进度 ${r.progressUpdated}`;
   } catch (e) {
     err.value = errMsg(e);
   } finally {
@@ -171,10 +173,11 @@ async function genSecret() {
   err.value = "";
   if (
     server.value?.hasSecret &&
-    !await showConfirm(
-      "重新生成后旧密码立即失效，所有已配置的设备需更新密码。继续？",
-      { title: "重新生成密码", confirmText: "重新生成", danger: true },
-    )
+    !(await showConfirm("重新生成后旧密码立即失效，所有已配置的设备需更新密码。继续？", {
+      title: "重新生成密码",
+      confirmText: "重新生成",
+      danger: true,
+    }))
   ) {
     return;
   }
@@ -292,10 +295,13 @@ async function listBackups() {
 }
 
 async function restore(name: string) {
-  if (!await showConfirm(
-    `从「${name}」恢复？按更新时间合并，不删本地已有条目。`,
-    { title: "恢复备份", confirmText: "恢复" },
-  )) return;
+  if (
+    !(await showConfirm(`从「${name}」恢复？按更新时间合并，不删本地已有条目。`, {
+      title: "恢复备份",
+      confirmText: "恢复",
+    }))
+  )
+    return;
   err.value = "";
   msg.value = "";
   restoring.value = name;
@@ -312,10 +318,14 @@ async function restore(name: string) {
 }
 
 async function removeBackup(name: string) {
-  if (!await showConfirm(
-    `删除远端备份「${name}」？此操作不可恢复。`,
-    { title: "删除远端备份", confirmText: "删除", danger: true },
-  )) return;
+  if (
+    !(await showConfirm(`删除远端备份「${name}」？此操作不可恢复。`, {
+      title: "删除远端备份",
+      confirmText: "删除",
+      danger: true,
+    }))
+  )
+    return;
   try {
     await api.webdavDeleteBackup(name);
     await listBackups();
@@ -354,35 +364,52 @@ function fmtModified(s: string): string {
 
       <MiuixCard class="card" :show-indication="false">
         <div class="srv-head">
-          <button type="button" class="shead" :class="{ open: open.conn }" @click="toggleOpen('conn')">
+          <button
+            type="button"
+            class="shead"
+            :class="{ open: open.conn }"
+            @click="toggleOpen('conn')"
+          >
             <span>连接网盘</span>
             <span class="caret" aria-hidden="true"></span>
           </button>
           <MiuixSwitch
             :model-value="connEnabled"
             :disabled="saving"
-            @update:model-value="(v: boolean) => { connEnabled = v; void save(); }"
+            @update:model-value="
+              (v: boolean) => {
+                connEnabled = v;
+                void save();
+              }
+            "
           />
         </div>
         <div class="sbody" :class="{ collapsed: !open.conn }">
           <div class="sbody-inner">
             <div class="flow">本站书架 · 进度 · 统计 <b>---></b> 网盘</div>
             <div class="col">
-              <label>服务器地址
-                <MiuixInput v-model="url" single-line placeholder="https://dav.jianguoyun.com/dav/" />
+              <label
+                >服务器地址
+                <MiuixInput
+                  v-model="url"
+                  single-line
+                  placeholder="https://dav.jianguoyun.com/dav/"
+                />
               </label>
-              <label>账号
+              <label
+                >账号
                 <MiuixInput v-model="username" single-line placeholder="WebDAV 用户名" />
               </label>
               <PasswordField
                 v-model="password"
                 :label="info?.hasPassword ? '密码（留空不变）' : '密码'"
               />
-              <label>远端目录
+              <label
+                >远端目录
                 <MiuixInput v-model="directory" single-line placeholder="AntaresViewer" />
               </label>
               <label class="check-row">
-                <input v-model="autoBackup" type="checkbox">
+                <input v-model="autoBackup" type="checkbox" />
                 <span>每日自动备份</span>
               </label>
             </div>
@@ -396,7 +423,12 @@ function fmtModified(s: string): string {
       </MiuixCard>
 
       <MiuixCard class="card" :show-indication="false">
-        <button type="button" class="shead" :class="{ open: open.cloud }" @click="toggleOpen('cloud')">
+        <button
+          type="button"
+          class="shead"
+          :class="{ open: open.cloud }"
+          @click="toggleOpen('cloud')"
+        >
           <span>云端备份</span>
           <span class="caret" aria-hidden="true"></span>
         </button>
@@ -408,7 +440,9 @@ function fmtModified(s: string): string {
                 {{ backingUp ? "备份中…" : "立即备份" }}
               </MiuixButton>
               <MiuixButton :disabled="listing" @click="listBackups">刷新</MiuixButton>
-              <span v-if="info?.lastBackupAt" class="sub">上次 {{ new Date(info.lastBackupAt).toLocaleString() }}</span>
+              <span v-if="info?.lastBackupAt" class="sub"
+                >上次 {{ new Date(info.lastBackupAt).toLocaleString() }}</span
+              >
             </div>
             <div v-if="listing" class="sub">加载中…</div>
             <p v-else-if="!backups.length" class="sub">无云端备份</p>
@@ -422,12 +456,11 @@ function fmtModified(s: string): string {
                     class="linkbtn"
                     :disabled="restoring === b.name"
                     @click="restore(b.name)"
-                  >{{ restoring === b.name ? "恢复中…" : "恢复" }}</button>
-                  <button
-                    type="button"
-                    class="linkbtn danger"
-                    @click="removeBackup(b.name)"
-                  >删除</button>
+                    >{{ restoring === b.name ? "恢复中…" : "恢复" }}</button
+                  >
+                  <button type="button" class="linkbtn danger" @click="removeBackup(b.name)"
+                    >删除</button
+                  >
                 </span>
               </li>
             </ul>
@@ -437,14 +470,24 @@ function fmtModified(s: string): string {
 
       <MiuixCard class="card" :show-indication="false">
         <div class="srv-head">
-          <button type="button" class="shead" :class="{ open: open.legado }" @click="toggleOpen('legado')">
+          <button
+            type="button"
+            class="shead"
+            :class="{ open: open.legado }"
+            @click="toggleOpen('legado')"
+          >
             <span>legado 进度同步</span>
             <span class="caret" aria-hidden="true"></span>
           </button>
           <MiuixSwitch
             :model-value="legadoEnabled"
             :disabled="legadoSaving || !connEnabled"
-            @update:model-value="(v: boolean) => { legadoEnabled = v; void saveLegado(); }"
+            @update:model-value="
+              (v: boolean) => {
+                legadoEnabled = v;
+                void saveLegado();
+              }
+            "
           />
         </div>
         <p v-if="!connEnabled" class="hint warn" style="margin: 10px 0 0">
@@ -454,34 +497,44 @@ function fmtModified(s: string): string {
           <div class="sbody-inner">
             <div class="flow">本站 <b><--></b> 网盘{bookProgress} <b><--></b> legado</div>
             <div class="col" style="margin-top: 12px">
-              <label>legado 目录（与 App 内一致）
+              <label
+                >legado 目录（与 App 内一致）
                 <MiuixInput v-model="legadoDir" single-line placeholder="legado" />
               </label>
             </div>
             <div class="row-actions">
-              <MiuixButton type="primary" :disabled="legadoSyncing !== '' || legadoSaving" @click="saveLegado">
+              <MiuixButton
+                type="primary"
+                :disabled="legadoSyncing !== '' || legadoSaving"
+                @click="saveLegado"
+              >
                 {{ legadoSaving ? "保存中…" : "保存" }}
               </MiuixButton>
               <MiuixButton :disabled="legadoSyncing !== ''" @click="legadoSync('both', 'both')">
-                {{ legadoSyncing === 'both' ? "同步中…" : "双向同步" }}
+                {{ legadoSyncing === "both" ? "同步中…" : "双向同步" }}
               </MiuixButton>
               <MiuixButton :disabled="legadoSyncing !== ''" @click="legadoSync('push', 'push')">
-                {{ legadoSyncing === 'push' ? "…" : "推送" }}
+                {{ legadoSyncing === "push" ? "…" : "推送" }}
               </MiuixButton>
               <MiuixButton :disabled="legadoSyncing !== ''" @click="legadoSync('pull', 'pull')">
-                {{ legadoSyncing === 'pull' ? "…" : "拉取" }}
+                {{ legadoSyncing === "pull" ? "…" : "拉取" }}
               </MiuixButton>
               <MiuixButton :disabled="legadoImporting" @click="legadoImport">
                 {{ legadoImporting ? "导入中…" : "导入书架" }}
               </MiuixButton>
             </div>
-            <p v-if="legadoLastSyncAt" class="sub">最近同步 {{ new Date(legadoLastSyncAt).toLocaleString() }}</p>
+            <p v-if="legadoLastSyncAt" class="sub"
+              >最近同步 {{ new Date(legadoLastSyncAt).toLocaleString() }}</p
+            >
             <p class="hint">App 的 WebDAV「目录」填同一值、开阅读进度同步即可。</p>
           </div>
         </div>
       </MiuixCard>
 
-      <p class="risk">风险：恢复 / 同步按「更新时间晚的覆盖早的」合并，旧进度会被覆盖且无法找回 —— 先「立即备份」再操作。</p>
+      <p class="risk"
+        >风险：恢复 / 同步按「更新时间晚的覆盖早的」合并，旧进度会被覆盖且无法找回 ——
+        先「立即备份」再操作。</p
+      >
     </div>
 
     <!-- 服务端区：本站作为 WebDAV 服务端，供 legado 接入 -->
@@ -490,7 +543,12 @@ function fmtModified(s: string): string {
 
       <MiuixCard class="card" :show-indication="false">
         <div class="srv-head">
-          <button type="button" class="shead" :class="{ open: open.server }" @click="toggleOpen('server')">
+          <button
+            type="button"
+            class="shead"
+            :class="{ open: open.server }"
+            @click="toggleOpen('server')"
+          >
             <span>同步服务端</span>
             <span class="caret" aria-hidden="true"></span>
           </button>
@@ -504,7 +562,9 @@ function fmtModified(s: string): string {
         <div class="sbody" :class="{ collapsed: !open.server }">
           <div class="sbody-inner">
             <template v-if="server">
-              <div class="flow">legado <b>---></b> 本站 /dav{bookProgress} <b>---></b> 本站进度</div>
+              <div class="flow"
+                >legado <b>---></b> 本站 /dav{bookProgress} <b>---></b> 本站进度</div
+              >
               <div class="kv">
                 <span class="k">地址</span>
                 <span class="v mono">{{ server.url }}</span>
@@ -524,24 +584,40 @@ function fmtModified(s: string): string {
                 <button type="button" class="linkbtn" :disabled="serverToggling" @click="genSecret">
                   {{ server.hasSecret ? "重生成" : "生成密码" }}
                 </button>
-                <button v-if="secretOnce" type="button" class="linkbtn" @click="copyText(secretOnce, 'secret')">
+                <button
+                  v-if="secretOnce"
+                  type="button"
+                  class="linkbtn"
+                  @click="copyText(secretOnce, 'secret')"
+                >
                   {{ copied === "secret" ? "已复制" : "复制" }}
                 </button>
               </div>
-              <p v-if="server.lastSyncAt" class="sub">最近同步 {{ new Date(server.lastSyncAt).toLocaleString() }}</p>
+              <p v-if="server.lastSyncAt" class="sub"
+                >最近同步 {{ new Date(server.lastSyncAt).toLocaleString() }}</p
+              >
 
               <div v-if="pending.length" class="pending">
-                <p class="sub" style="margin: 0 0 6px">待匹配 {{ pending.length }}（已同步进度但书架无此书）：</p>
+                <p class="sub" style="margin: 0 0 6px"
+                  >待匹配 {{ pending.length }}（已同步进度但书架无此书）：</p
+                >
                 <ul class="pending-list">
                   <li v-for="p in pending" :key="p.file">
-                    <span>{{ p.name }}<template v-if="p.author"> · {{ p.author }}</template></span>
+                    <span
+                      >{{ p.name }}<template v-if="p.author"> · {{ p.author }}</template></span
+                    >
                     <span class="pm-meta">第 {{ p.chapterIndex + 1 }} 章</span>
                   </li>
                 </ul>
               </div>
 
-              <p class="hint">legado「我的 → 备份与恢复 → WebDAV」填上面的 地址/账号/密码，开「阅读进度同步」。</p>
-              <p class="risk">风险：此密码即访问凭据，泄露可被别人读取你的进度；反代部署请手填地址。</p>
+              <p class="hint"
+                >legado「我的 → 备份与恢复 → WebDAV」填上面的
+                地址/账号/密码，开「阅读进度同步」。</p
+              >
+              <p class="risk"
+                >风险：此密码即访问凭据，泄露可被别人读取你的进度；反代部署请手填地址。</p
+              >
             </template>
           </div>
         </div>
@@ -593,7 +669,9 @@ function fmtModified(s: string): string {
 .sbody {
   display: grid;
   grid-template-rows: 1fr;
-  transition: grid-template-rows 0.3s ease, opacity 0.22s ease;
+  transition:
+    grid-template-rows 0.3s ease,
+    opacity 0.22s ease;
 }
 .sbody.collapsed {
   grid-template-rows: 0fr;

@@ -6,6 +6,7 @@ okhttp3/hutool，本测试确保：
 2. okhttp3 / hutool 兼容类可经 java._http 回到 Python 真正发请求；
 3. 状态接口只声明 QuickJS。
 """
+
 from __future__ import annotations
 
 import json
@@ -74,11 +75,15 @@ def test_okhttp_roundtrip_through_python_bridge(monkeypatch):
             seen["call"] = (method, url, headers)
             return json.dumps({"code": 200, "body": json.dumps({"ok": 1, "m": method})})
 
-    ev = jb.JsEvaluator({
-        "__bridge__": FakeBridge(),
-        "source": _make_source(),
-    })
-    out = ev.eval('okhttpGet.call({java: java}, "https://m.x.com/api?q=1", {"Host":"m.x.com"})')
+    ev = jb.JsEvaluator(
+        {
+            "__bridge__": FakeBridge(),
+            "source": _make_source(),
+        }
+    )
+    out = ev.eval(
+        'okhttpGet.call({java: java}, "https://m.x.com/api?q=1", {"Host":"m.x.com"})'
+    )
     assert isinstance(out, dict)
     assert out.get("ok") == 1
     method, url, headers = seen["call"]

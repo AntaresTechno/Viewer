@@ -5,6 +5,7 @@ the RSS plugin keeps its identical public surface while the ``media`` plugin
 reuses the same parsing without depending on this plugin. ``safe_html`` stays
 here because it is the RSS boundary's content sanitization policy.
 """
+
 from __future__ import annotations
 
 import asyncio
@@ -36,17 +37,52 @@ __all__ = [
 
 
 _ALLOWED_TAGS = {
-    "a", "article", "aside", "blockquote", "br", "code", "div", "em", "figcaption",
-    "figure", "h1", "h2", "h3", "h4", "h5", "h6", "hr", "i", "img", "li", "main",
-    "ol", "p", "pre", "section", "span", "strong", "sub", "sup", "table", "tbody",
-    "td", "th", "thead", "tr", "u", "ul",
+    "a",
+    "article",
+    "aside",
+    "blockquote",
+    "br",
+    "code",
+    "div",
+    "em",
+    "figcaption",
+    "figure",
+    "h1",
+    "h2",
+    "h3",
+    "h4",
+    "h5",
+    "h6",
+    "hr",
+    "i",
+    "img",
+    "li",
+    "main",
+    "ol",
+    "p",
+    "pre",
+    "section",
+    "span",
+    "strong",
+    "sub",
+    "sup",
+    "table",
+    "tbody",
+    "td",
+    "th",
+    "thead",
+    "tr",
+    "u",
+    "ul",
 }
 
 
 def safe_html(value: str, base_url: str = "") -> str:
     """Small allow-list sanitizer for content rendered with Vue ``v-html``."""
     soup = BeautifulSoup(value or "", "html.parser")
-    for bad in soup(["script", "style", "iframe", "object", "embed", "form", "input", "button"]):
+    for bad in soup(
+        ["script", "style", "iframe", "object", "embed", "form", "input", "button"]
+    ):
         bad.decompose()
     for comment in soup.find_all(string=lambda s: isinstance(s, Comment)):
         comment.extract()
@@ -62,7 +98,11 @@ def safe_html(value: str, base_url: str = "") -> str:
         elif tag.name == "img" and tag.get("src"):
             src = urljoin(base_url, str(tag["src"]))
             if src.startswith(("http://", "https://", "data:image/")):
-                attrs = {"src": src, "alt": str(tag.get("alt") or ""), "loading": "lazy"}
+                attrs = {
+                    "src": src,
+                    "alt": str(tag.get("alt") or ""),
+                    "loading": "lazy",
+                }
         tag.attrs = attrs
     return str(soup)
 
@@ -75,7 +115,8 @@ async def fetch_article_content(source: dict, article: dict) -> str:
     link = str(article.get("link") or "")
     if not link:
         return safe_html(str(article.get("description") or ""))
-    request = await asyncio.to_thread(AnalyzeUrl,
+    request = await asyncio.to_thread(
+        AnalyzeUrl,
         link,
         base_url=str(source.get("sourceUrl") or ""),
         source=runtime_source(source),
@@ -88,10 +129,14 @@ async def fetch_article_content(source: dict, article: dict) -> str:
             return safe_html(fallback, link)
         raise FetchError(response.error or f"HTTP {response.status}", response.status)
     if rule:
+
         def parse_content():
-            ar = AnalyzeRule(rule_data=article, source=runtime_source(source), base_url=response.url)
+            ar = AnalyzeRule(
+                rule_data=article, source=runtime_source(source), base_url=response.url
+            )
             ar.set_content(response.body, base_url=response.url)
             return safe_html(ar.get_string(rule, unescape=False), response.url)
+
         return await asyncio.to_thread(parse_content)
     soup = BeautifulSoup(response.body, "html.parser")
     main = soup.find("article") or soup.find("main") or soup.body or soup

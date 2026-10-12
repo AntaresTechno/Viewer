@@ -64,9 +64,17 @@ function openDetail(id: number) {
         >
           <span class="stat-num">{{ data.counts[k.key] }}</span>
           <span class="stat-label">{{ k.label }}</span>
-          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6"
-               stroke-linecap="round" stroke-linejoin="round" class="stat-arrow" aria-hidden="true">
-            <path d="M9 6l6 6-6 6"/>
+          <svg
+            viewBox="0 0 24 24"
+            fill="none"
+            stroke="currentColor"
+            stroke-width="1.6"
+            stroke-linecap="round"
+            stroke-linejoin="round"
+            class="stat-arrow"
+            aria-hidden="true"
+          >
+            <path d="M9 6l6 6-6 6" />
           </svg>
         </button>
       </div>
@@ -87,7 +95,9 @@ function openDetail(id: number) {
       </div>
       <div v-else class="empty-state small">
         <span class="es-title">还没有阅览记录</span>
-        <span class="es-act"><MiuixButton @click="$router.push('/explore?tab=media')">去发现添加</MiuixButton></span>
+        <span class="es-act"
+          ><MiuixButton @click="$router.push('/explore?tab=media')">去发现添加</MiuixButton></span
+        >
       </div>
 
       <!-- 有更新 -->

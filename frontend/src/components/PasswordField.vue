@@ -34,10 +34,9 @@ function onInput(e: Event) {
         v-if="label"
         class="m-input__label pw-label"
         :class="{ 'm-input__label--floating': floating }"
-        :style="
-          floating ? 'transform:translateY(-8px);font-size:10px' : undefined
-        "
-      >{{ label }}</span>
+        :style="floating ? 'transform:translateY(-8px);font-size:10px' : undefined"
+        >{{ label }}</span
+      >
       <input
         class="m-input__field pw-field"
         :class="{ floated: floating }"
@@ -50,7 +49,14 @@ function onInput(e: Event) {
         @input="onInput"
       />
     </span>
-    <button type="button" class="pw-eye" :disabled="disabled" :aria-label="show ? '隐藏密码' : '显示密码'" :aria-pressed="show" @click="show = !show">
+    <button
+      type="button"
+      class="pw-eye"
+      :disabled="disabled"
+      :aria-label="show ? '隐藏密码' : '显示密码'"
+      :aria-pressed="show"
+      @click="show = !show"
+    >
       {{ show ? "隐藏" : "显示" }}
     </button>
   </label>

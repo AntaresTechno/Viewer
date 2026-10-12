@@ -1,4 +1,5 @@
 """Chinese text conversion for Legado's java.t2s / java.s2t helpers."""
+
 from __future__ import annotations
 
 from functools import lru_cache

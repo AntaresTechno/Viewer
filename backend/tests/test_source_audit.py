@@ -1,4 +1,5 @@
 """The audit's direct mode must override environmental and source proxies."""
+
 import asyncio
 
 import httpx
@@ -28,7 +29,10 @@ def test_direct_http_overrides_environment_and_explicit_proxy(monkeypatch):
     asyncio.run(check_async())
     assert evidence["httpClientProxyOptionsSuppressed"] == 2
     assert set(evidence["environmentProxyVariablesRemoved"]) == {
-        "HTTP_PROXY", "HTTPS_PROXY", "ALL_PROXY", "NO_PROXY"
+        "HTTP_PROXY",
+        "HTTPS_PROXY",
+        "ALL_PROXY",
+        "NO_PROXY",
     }
     with pytest.raises(RuntimeError, match="custom HTTP"):
         httpx.Client(transport=httpx.MockTransport(lambda _: httpx.Response(200)))
@@ -36,8 +40,15 @@ def test_direct_http_overrides_environment_and_explicit_proxy(monkeypatch):
 
 def test_direct_browser_preserves_other_options_and_overrides_all_proxy_modes():
     evidence = {"browserProxyOptionsSuppressed": 0}
-    options = {"headless": True, "proxy": {"server": "http://127.0.0.1:1"},
-               "args": ["--disable-gpu", "--proxy-server=localhost:2", "--proxy-pac-url=http://localhost/a"]}
+    options = {
+        "headless": True,
+        "proxy": {"server": "http://127.0.0.1:1"},
+        "args": [
+            "--disable-gpu",
+            "--proxy-server=localhost:2",
+            "--proxy-pac-url=http://localhost/a",
+        ],
+    }
     result = direct_browser_options(options, evidence)
     assert result == {"headless": True, "args": ["--disable-gpu", "--no-proxy-server"]}
     assert "proxy" in options
@@ -51,4 +62,7 @@ def test_empty_exception_message_retains_location():
         result = failure(exc)
     assert result["error"] == ""
     assert result["exception"] == "AssertionError"
-    assert result["trace"][-1]["function"] == "test_empty_exception_message_retains_location"
+    assert (
+        result["trace"][-1]["function"]
+        == "test_empty_exception_message_retains_location"
+    )

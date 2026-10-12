@@ -44,7 +44,9 @@ export function useBrowserFrames(options: {
       bitmap?.close();
       if (request === controller) request = undefined;
       if (retry && epoch === generation && options.sessionId() === id) {
-        timer = setTimeout(() => { void loadFrame(epoch); }, 450);
+        timer = setTimeout(() => {
+          void loadFrame(epoch);
+        }, 450);
       }
     }
   }

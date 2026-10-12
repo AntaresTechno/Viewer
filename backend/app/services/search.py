@@ -1,4 +1,5 @@
 """Fair source scheduling and a common aggregate/stream search contract."""
+
 from __future__ import annotations
 
 import asyncio
@@ -21,7 +22,9 @@ class Scheduler:
 
     def submit(self, request, factory):
         future = asyncio.get_running_loop().create_future()
-        self.queues.setdefault(request, deque()).append((future, factory, copy_context()))
+        self.queues.setdefault(request, deque()).append(
+            (future, factory, copy_context())
+        )
         self._pump()
         return future
 
@@ -115,11 +118,19 @@ async def events(rows: list[dict], metadata: dict, key: str, page: int, engine_f
     try:
         yield "start", metadata
         for index, row in enumerate(rows):
+
             async def run(row=row):
                 engine = engine_for(row["engine"])
-                return {"items": await engine.search_book(json.loads(row["raw"]), key, max(1, page))}
+                return {
+                    "items": await engine.search_book(
+                        json.loads(row["raw"]), key, max(1, page)
+                    )
+                }
+
             future = pool.submit(request, run)
-            future.add_done_callback(lambda done, index=index: queue.put_nowait((index, done)))
+            future.add_done_callback(
+                lambda done, index=index: queue.put_nowait((index, done))
+            )
         for completed in range(len(rows)):
             index, future = await queue.get()
             if future.cancelled():
@@ -128,11 +139,23 @@ async def events(rows: list[dict], metadata: dict, key: str, page: int, engine_f
             row = rows[index]
             errors = []
             if "error" in value:
-                errors = [{"_error": True, "origin": row["url"], "originName": row["name"], "message": value["error"]}]
+                errors = [
+                    {
+                        "_error": True,
+                        "origin": row["url"],
+                        "originName": row["name"],
+                        "message": value["error"],
+                    }
+                ]
             items = []
             for item in value.get("items", []):
                 (errors if item.get("_error") else items).append(item)
-            result = {"index": index, "items": items, "errors": errors, "completed": completed + 1}
+            result = {
+                "index": index,
+                "items": items,
+                "errors": errors,
+                "completed": completed + 1,
+            }
             groups[index] = result
             yield "source", result
         yield "done", aggregate(groups, metadata)

@@ -138,19 +138,27 @@ def create_router(ctx: "PluginContext") -> APIRouter:
             raise HTTPException(400, str(exc)) from exc
 
     kind_permissions = {
-        "books": "books.sources.manage", "subscriptions": "rss.manage",
-        "comic": "media.sources.manage", "audio": "media.sources.manage",
+        "books": "books.sources.manage",
+        "subscriptions": "rss.manage",
+        "comic": "media.sources.manage",
+        "audio": "media.sources.manage",
         "video": "media.sources.manage",
     }
 
     @router.post("/preview/sources")
-    async def preview_source_import(body: ImportBody, current=Depends(get_current_user)):
+    async def preview_source_import(
+        body: ImportBody, current=Depends(get_current_user)
+    ):
         request_url, values = await source_import_values(body)
         preview = preview_sources(values)
         known = set(engine_keys())
         for item in preview["items"]:
             permission = kind_permissions.get(item["kind"])
-            if item["selectable"] and permission and not has_permission(current, permission):
+            if (
+                item["selectable"]
+                and permission
+                and not has_permission(current, permission)
+            ):
                 item.update(selectable=False, reason=f"缺少导入权限：{permission}")
             if item["selectable"] and item["kind"] == "books":
                 engine = str(item["source"].get("viewEngine") or "legado").strip()
@@ -179,11 +187,13 @@ def create_router(ctx: "PluginContext") -> APIRouter:
             values,
             known_engines=set(engine_keys()),
         )
-        result.update({
-            "source": request_url,
-            "format": "auto",
-            "engine": "legado",
-        })
+        result.update(
+            {
+                "source": request_url,
+                "format": "auto",
+                "engine": "legado",
+            }
+        )
         return result
 
     @router.post("/import/sources", status_code=201)

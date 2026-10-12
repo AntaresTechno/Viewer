@@ -37,20 +37,15 @@ interface NavItem {
 
 /* 线性小图标（stroke 风格，与系统字体粗细协调） */
 const ICONS: Record<string, string> = {
-  home:
-    '<path d="m4.2 11.3 7.8-7 7.8 7"/><path d="M6.3 9.6V19a.9.9 0 0 0 .9.9h9.6a.9.9 0 0 0 .9-.9V9.6"/><path d="M10 19.7v-5.2h4v5.2"/>',
+  home: '<path d="m4.2 11.3 7.8-7 7.8 7"/><path d="M6.3 9.6V19a.9.9 0 0 0 .9.9h9.6a.9.9 0 0 0 .9-.9V9.6"/><path d="M10 19.7v-5.2h4v5.2"/>',
   shelf:
     '<path d="M5.5 20V7.5"/><path d="M10 20V4.5"/><path d="M14.5 20V7.5"/><path d="m18.9 18.6-2.2-11"/><path d="M3.8 20h16.4"/>',
-  rss:
-    '<path d="M5 5.2c7.6 0 13.8 6.2 13.8 13.8"/><path d="M5 10.6a8.4 8.4 0 0 1 8.4 8.4"/><circle cx="5.2" cy="18.8" r="1.4"/>',
+  rss: '<path d="M5 5.2c7.6 0 13.8 6.2 13.8 13.8"/><path d="M5 10.6a8.4 8.4 0 0 1 8.4 8.4"/><circle cx="5.2" cy="18.8" r="1.4"/>',
   library:
     '<path d="M12 4.5V13"/><path d="m8.5 9.7 3.5 3.5 3.5-3.5"/><path d="M4.5 14.5V18A1.5 1.5 0 0 0 6 19.5h12a1.5 1.5 0 0 0 1.5-1.5v-3.5"/>',
-  search:
-    '<circle cx="11" cy="11" r="6.25"/><path d="m15.8 15.8 4.2 4.2"/>',
-  explore:
-    '<circle cx="12" cy="12" r="8.25"/><path d="m15.6 8.4-1.9 5.3-5.3 1.9 1.9-5.3z"/>',
-  admin:
-    '<path d="M12 3.8 5.2 6.2v5c0 4.2 2.9 7.8 6.8 9.2 3.9-1.4 6.8-5 6.8-9.2v-5z"/>',
+  search: '<circle cx="11" cy="11" r="6.25"/><path d="m15.8 15.8 4.2 4.2"/>',
+  explore: '<circle cx="12" cy="12" r="8.25"/><path d="m15.6 8.4-1.9 5.3-5.3 1.9 1.9-5.3z"/>',
+  admin: '<path d="M12 3.8 5.2 6.2v5c0 4.2 2.9 7.8 6.8 9.2 3.9-1.4 6.8-5 6.8-9.2v-5z"/>',
   purify:
     '<path d="M12 3.5v4"/><path d="M12 16.5v4"/><path d="m5.2 5.2 2.8 2.8"/><path d="m16 16 2.8 2.8"/><path d="M3.5 12h4"/><path d="M16.5 12h4"/><path d="m5.2 18.8 2.8-2.8"/><path d="m16 8 2.8-2.8"/><circle cx="12" cy="12" r="2.6"/>',
   webdav:
@@ -159,7 +154,7 @@ const nav: NavItem[] = [
     label: "管理",
     to: "/admin",
     icon: "admin",
-    show: () => !!adminHome(key => auth.can(key), auth.isSuperuser),
+    show: () => !!adminHome((key) => auth.can(key), auth.isSuperuser),
     match: (p) => p.startsWith("/admin"),
   },
   {
@@ -182,12 +177,7 @@ const groups: { label: string; items: NavItem[]; hideLabel?: boolean }[] = [
   {
     label: "媒体库",
     hideLabel: true,
-    items: [
-      byTo("/media"),
-      byTo("/media/comic"),
-      byTo("/media/audio"),
-      byTo("/media/video"),
-    ],
+    items: [byTo("/media"), byTo("/media/comic"), byTo("/media/audio"), byTo("/media/video")],
   },
   {
     label: "探索",
@@ -211,16 +201,24 @@ const visibleGroups = computed(() =>
 const flatVisible = computed(() => visibleGroups.value.flatMap((g) => g.items));
 /** 底栏最多四个主要入口加「更多」，其他功能按权限放入侧边抽屉。 */
 const mobilePrimary = ["/home", "/shelf", "/media", "/explore"];
-const tabItems = computed(() => mobilePrimary.flatMap(to =>
-  flatVisible.value.filter(item => item.to === to && item.visible),
-));
-const drawerGroups = computed(() => visibleGroups.value.map(group => ({
-  label: group.label === "媒体库" ? "媒体分类" : group.label,
-  items: group.items.filter(item => item.visible && !mobilePrimary.includes(item.to)),
-})).filter(group => group.items.length));
-const drawerActive = computed(() => [...flatVisible.value].filter(item => item.visible && item.active)
-  .sort((a, b) => b.to.length - a.to.length)[0]?.to);
-const moreActive = computed(() => !tabItems.value.some(item => item.active));
+const tabItems = computed(() =>
+  mobilePrimary.flatMap((to) => flatVisible.value.filter((item) => item.to === to && item.visible)),
+);
+const drawerGroups = computed(() =>
+  visibleGroups.value
+    .map((group) => ({
+      label: group.label === "媒体库" ? "媒体分类" : group.label,
+      items: group.items.filter((item) => item.visible && !mobilePrimary.includes(item.to)),
+    }))
+    .filter((group) => group.items.length),
+);
+const drawerActive = computed(
+  () =>
+    [...flatVisible.value]
+      .filter((item) => item.visible && item.active)
+      .sort((a, b) => b.to.length - a.to.length)[0]?.to,
+);
+const moreActive = computed(() => !tabItems.value.some((item) => item.active));
 const mobileMenu = ref<HTMLDialogElement | null>(null);
 const mobileMenuOpen = ref(false);
 let previousOverflow = "";
@@ -349,7 +347,7 @@ const thumbStyle = computed(() => ({
 
 function go(to: string) {
   closeMobileMenu();
-  if (to === "/admin") to = adminHome(key => auth.can(key), auth.isSuperuser) ?? "/me";
+  if (to === "/admin") to = adminHome((key) => auth.can(key), auth.isSuperuser) ?? "/me";
   if (route.path !== to) router.push(to);
 }
 
@@ -390,7 +388,7 @@ onBeforeUnmount(() => {
 });
 
 async function confirmLogout() {
-  if (!await showConfirm("确定退出登录？")) return;
+  if (!(await showConfirm("确定退出登录？"))) return;
   auth.logout();
   router.push("/login");
 }
@@ -401,9 +399,11 @@ async function confirmLogout() {
 const conn = ref<"checking" | "online" | "offline">("checking");
 let connTimer: number | null = null;
 const connTitle = computed(() =>
-  conn.value === "online" ? "后端已连接 · 点击重新检测"
-  : conn.value === "offline" ? "后端已断开 · 点击重试"
-  : "正在检测后端连通性…",
+  conn.value === "online"
+    ? "后端已连接 · 点击重新检测"
+    : conn.value === "offline"
+      ? "后端已断开 · 点击重试"
+      : "正在检测后端连通性…",
 );
 async function checkConn(showChecking = false) {
   if (showChecking) conn.value = "checking";
@@ -475,7 +475,9 @@ function onConnVisibility() {
                   stroke-linecap="round"
                   stroke-linejoin="round"
                   aria-hidden="true"
-                ><path d="m5 6 3 3 3-3" /></svg>
+                >
+                  <path d="m5 6 3 3 3-3" />
+                </svg>
               </button>
             </Transition>
           </template>
@@ -534,13 +536,18 @@ function onConnVisibility() {
             @click="checkConn(true)"
           >
             <span class="conn-dot"></span>
-            <span class="conn-label">{{ conn === "online" ? "在线" : conn === "offline" ? "离线" : "检测中" }}</span>
+            <span class="conn-label">{{
+              conn === "online" ? "在线" : conn === "offline" ? "离线" : "检测中"
+            }}</span>
           </button>
         </div>
 
         <!-- 最底部：整行宽度尽量完整展示头像与用户名 -->
         <button class="ucard" type="button" @click="go('/me')">
-          <span class="avatar" :style="{ background: `hsl(${auth.user?.avatar_hue ?? 217}, 45%, 60%)` }">
+          <span
+            class="avatar"
+            :style="{ background: `hsl(${auth.user?.avatar_hue ?? 217}, 45%, 60%)` }"
+          >
             {{ auth.user?.display_name?.slice(0, 1)?.toUpperCase() }}
           </span>
           <span class="uwho">
@@ -552,11 +559,17 @@ function onConnVisibility() {
     </aside>
 
     <!-- ======================= 内容区 ======================= -->
-    <main class="main" :class="{ 'management-area': route.path.startsWith('/admin') || route.path === '/me' }">
+    <main
+      class="main"
+      :class="{ 'management-area': route.path.startsWith('/admin') || route.path === '/me' }"
+    >
       <AdminNavigation v-if="route.path === '/admin' || route.path.startsWith('/admin/')" />
       <router-view v-slot="{ Component, route: childRoute }">
         <Transition name="page" mode="out-in">
-          <component :is="Component" :key="childRoute.path.startsWith('/book/') ? childRoute.fullPath : undefined" />
+          <component
+            :is="Component"
+            :key="childRoute.path.startsWith('/book/') ? childRoute.fullPath : undefined"
+          />
         </Transition>
       </router-view>
     </main>
@@ -586,33 +599,88 @@ function onConnVisibility() {
         </span>
         <span>{{ it.label }}</span>
       </button>
-      <button type="button" class="tab-item" :class="{ active: moreActive || mobileMenuOpen }"
-        aria-haspopup="dialog" aria-controls="mobile-navigation" :aria-expanded="mobileMenuOpen"
-        @click="openMobileMenu">
-        <span class="tab-icon" aria-hidden="true"><svg class="nic" viewBox="0 0 24 24" fill="none"
-          stroke="currentColor" stroke-width="1.7" stroke-linecap="round" v-html="ICONS.menu"></svg></span>
+      <button
+        type="button"
+        class="tab-item"
+        :class="{ active: moreActive || mobileMenuOpen }"
+        aria-haspopup="dialog"
+        aria-controls="mobile-navigation"
+        :aria-expanded="mobileMenuOpen"
+        @click="openMobileMenu"
+      >
+        <span class="tab-icon" aria-hidden="true"
+          ><svg
+            class="nic"
+            viewBox="0 0 24 24"
+            fill="none"
+            stroke="currentColor"
+            stroke-width="1.7"
+            stroke-linecap="round"
+            v-html="ICONS.menu"
+          ></svg
+        ></span>
         <span>更多</span>
       </button>
     </nav>
 
-    <dialog id="mobile-navigation" ref="mobileMenu" class="mobile-drawer" aria-labelledby="mobile-menu-title"
-      @click.self="closeMobileMenu" @close="onMobileMenuClosed" @keydown.tab="onMobileMenuTab">
+    <dialog
+      id="mobile-navigation"
+      ref="mobileMenu"
+      class="mobile-drawer"
+      aria-labelledby="mobile-menu-title"
+      @click.self="closeMobileMenu"
+      @close="onMobileMenuClosed"
+      @keydown.tab="onMobileMenuTab"
+    >
       <div class="drawer-panel">
         <header class="drawer-head">
-          <div><h2 id="mobile-menu-title">更多功能</h2><p>{{ auth.user?.display_name || auth.user?.username }}</p></div>
-          <button type="button" class="drawer-close" aria-label="关闭侧边栏" autofocus @click="closeMobileMenu">
-            <svg class="nic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"
-              stroke-linecap="round" aria-hidden="true"><path d="m6 6 12 12M6 18 18 6" /></svg>
+          <div
+            ><h2 id="mobile-menu-title">更多功能</h2
+            ><p>{{ auth.user?.display_name || auth.user?.username }}</p></div
+          >
+          <button
+            type="button"
+            class="drawer-close"
+            aria-label="关闭侧边栏"
+            autofocus
+            @click="closeMobileMenu"
+          >
+            <svg
+              class="nic"
+              viewBox="0 0 24 24"
+              fill="none"
+              stroke="currentColor"
+              stroke-width="1.8"
+              stroke-linecap="round"
+              aria-hidden="true"
+            >
+              <path d="m6 6 12 12M6 18 18 6" />
+            </svg>
           </button>
         </header>
         <nav class="drawer-nav" aria-label="更多功能导航">
           <section v-for="group in drawerGroups" :key="group.label" class="drawer-group">
             <h3>{{ group.label }}</h3>
-            <button v-for="item in group.items" :key="item.to" type="button" class="drawer-item"
-              :class="{ active: drawerActive === item.to }" :aria-current="drawerActive === item.to ? 'page' : undefined"
-              @click="go(item.to)">
-              <svg class="nic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"
-                stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" v-html="ICONS[item.icon]"></svg>
+            <button
+              v-for="item in group.items"
+              :key="item.to"
+              type="button"
+              class="drawer-item"
+              :class="{ active: drawerActive === item.to }"
+              :aria-current="drawerActive === item.to ? 'page' : undefined"
+              @click="go(item.to)"
+            >
+              <svg
+                class="nic"
+                viewBox="0 0 24 24"
+                fill="none"
+                stroke="currentColor"
+                stroke-width="1.7"
+                stroke-linecap="round"
+                stroke-linejoin="round"
+                aria-hidden="true"
+                v-html="ICONS[item.icon]"
+              ></svg>
               <span>{{ item.label }}</span>
             </button>
           </section>
@@ -624,7 +692,8 @@ function onConnVisibility() {
 
 <style scoped>
 .shell {
-  min-height: 100vh; min-height: 100dvh;
+  min-height: 100vh;
+  min-height: 100dvh;
   display: flex;
 }
 
@@ -632,7 +701,8 @@ function onConnVisibility() {
 .rail {
   position: sticky;
   top: 0;
-  height: 100vh; height: 100dvh;
+  height: 100vh;
+  height: 100dvh;
   width: 232px;
   flex: none;
   display: flex;
@@ -902,7 +972,9 @@ function onConnVisibility() {
   }
 }
 @keyframes conn-pulse {
-  50% { opacity: 0.35; }
+  50% {
+    opacity: 0.35;
+  }
 }
 
 /* 外观弹层：从按钮向右侧内容区飞出（flyout）。
@@ -982,7 +1054,8 @@ function onConnVisibility() {
   padding: 0;
   width: min(320px, calc(100vw - 40px));
   max-width: none;
-  height: 100vh; height: 100dvh;
+  height: 100vh;
+  height: 100dvh;
   max-height: none;
   border: 0;
   border-radius: 0 var(--app-shape-xl) var(--app-shape-xl) 0;
@@ -990,24 +1063,85 @@ function onConnVisibility() {
   color: var(--app-color-text);
   box-shadow: var(--app-shadow-pop);
 }
-.mobile-drawer::backdrop { background: rgb(0 0 0 / 40%); }
-.drawer-panel { height: 100%; display: flex; flex-direction: column;
-  padding: max(20px, env(safe-area-inset-top)) 16px max(20px, env(safe-area-inset-bottom)); }
-.drawer-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 0 4px 16px;
-  border-bottom: 1px solid var(--app-color-divider); }
-.drawer-head h2 { margin: 0; font-size: 20px; }
-.drawer-head p { margin: 6px 0 0; font-size: 13px; color: var(--app-color-text-muted); }
-.drawer-close { display: grid; place-items: center; width: 44px; height: 44px; flex: none; border: 0;
-  border-radius: var(--app-shape-full); background: var(--app-color-surface-high); color: var(--app-color-text); cursor: pointer; }
-.drawer-nav { min-height: 0; overflow-y: auto; overscroll-behavior: contain; padding-top: 8px; }
-.drawer-group + .drawer-group { margin-top: 14px; }
-.drawer-group h3 { padding: 8px 12px; margin: 0; font-size: 12px; color: var(--app-color-text-muted); }
-.drawer-item { width: 100%; min-height: 48px; display: flex; align-items: center; gap: 14px; padding: 10px 12px;
-  border: 0; border-radius: var(--app-shape-full); background: transparent; color: var(--app-color-text); font: inherit;
-  text-align: left; cursor: pointer; }
-.drawer-item.active { background: var(--app-nav-active-container); color: var(--app-nav-active-foreground); font-weight: 600; }
-.drawer-item:focus-visible, .drawer-close:focus-visible, .tab-item:focus-visible {
-  outline: 2px solid var(--app-color-primary); outline-offset: -2px; }
+.mobile-drawer::backdrop {
+  background: rgb(0 0 0 / 40%);
+}
+.drawer-panel {
+  height: 100%;
+  display: flex;
+  flex-direction: column;
+  padding: max(20px, env(safe-area-inset-top)) 16px max(20px, env(safe-area-inset-bottom));
+}
+.drawer-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 0 4px 16px;
+  border-bottom: 1px solid var(--app-color-divider);
+}
+.drawer-head h2 {
+  margin: 0;
+  font-size: 20px;
+}
+.drawer-head p {
+  margin: 6px 0 0;
+  font-size: 13px;
+  color: var(--app-color-text-muted);
+}
+.drawer-close {
+  display: grid;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  flex: none;
+  border: 0;
+  border-radius: var(--app-shape-full);
+  background: var(--app-color-surface-high);
+  color: var(--app-color-text);
+  cursor: pointer;
+}
+.drawer-nav {
+  min-height: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  padding-top: 8px;
+}
+.drawer-group + .drawer-group {
+  margin-top: 14px;
+}
+.drawer-group h3 {
+  padding: 8px 12px;
+  margin: 0;
+  font-size: 12px;
+  color: var(--app-color-text-muted);
+}
+.drawer-item {
+  width: 100%;
+  min-height: 48px;
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  padding: 10px 12px;
+  border: 0;
+  border-radius: var(--app-shape-full);
+  background: transparent;
+  color: var(--app-color-text);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+.drawer-item.active {
+  background: var(--app-nav-active-container);
+  color: var(--app-nav-active-foreground);
+  font-weight: 600;
+}
+.drawer-item:focus-visible,
+.drawer-close:focus-visible,
+.tab-item:focus-visible {
+  outline: 2px solid var(--app-color-primary);
+  outline-offset: -2px;
+}
 
 /* 底部标签栏的降级与动效（顶层书写，避免嵌套媒体查询兼容问题） */
 @media (max-width: 860px) and (prefers-reduced-transparency: reduce) {

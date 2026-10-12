@@ -50,10 +50,14 @@ function onDrop(e: DragEvent) {
   const file = e.dataTransfer?.files?.[0];
   if (!file) return;
   const name = file.name;
-  const okType = /\.(json|txt)$/i.test(name) || file.type.includes("json") || file.type.includes("text");
+  const okType =
+    /\.(json|txt)$/i.test(name) || file.type.includes("json") || file.type.includes("text");
   if (props.accept && !props.accept.test(name)) return;
   if (!okType) return;
-  file.text().then((text) => emit("picked", text, name)).catch(() => {});
+  file
+    .text()
+    .then((text) => emit("picked", text, name))
+    .catch(() => {});
 }
 function setActive(v: boolean) {
   active.value = v;
@@ -90,11 +94,18 @@ defineExpose({ sync: (v: boolean) => setActive(v) });
         <div class="fd-card">
           <span class="fd-ring"><span class="fd-ring2"></span></span>
           <span class="fd-ico">
-            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6"
-                 stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-              <path d="M12 16V4"/>
-              <path d="m6 9 6-6 6 6"/>
-              <path d="M4 15v3a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-3"/>
+            <svg
+              viewBox="0 0 24 24"
+              fill="none"
+              stroke="currentColor"
+              stroke-width="1.6"
+              stroke-linecap="round"
+              stroke-linejoin="round"
+              aria-hidden="true"
+            >
+              <path d="M12 16V4" />
+              <path d="m6 9 6-6 6 6" />
+              <path d="M4 15v3a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-3" />
             </svg>
           </span>
           <span class="fd-title">松开鼠标，导入媒体源</span>
@@ -124,7 +135,7 @@ defineExpose({ sync: (v: boolean) => setActive(v) });
   padding: 42px 58px;
   border-radius: var(--app-shape-xl, 24px);
   background: var(--app-color-surface-2, #fff);
-  box-shadow: var(--app-shadow-2, 0 10px 40px rgba(0,0,0,.25));
+  box-shadow: var(--app-shadow-2, 0 10px 40px rgba(0, 0, 0, 0.25));
   position: relative;
   overflow: hidden;
   text-align: center;
@@ -139,8 +150,15 @@ defineExpose({ sync: (v: boolean) => setActive(v) });
   background: var(--app-color-primary-container, #eaddff);
   animation: fd-float 1.6s ease-in-out infinite;
 }
-.fd-ico svg { width: 32px; height: 32px; }
-.fd-ring { position: absolute; inset: 0; pointer-events: none; }
+.fd-ico svg {
+  width: 32px;
+  height: 32px;
+}
+.fd-ring {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+}
 .fd-ring::before,
 .fd-ring2::before {
   content: "";
@@ -157,15 +175,28 @@ defineExpose({ sync: (v: boolean) => setActive(v) });
   inset: 9%;
   animation-delay: -1.4s;
 }
-.fd-title { font-size: 18px; font-weight: 700; color: var(--app-color-text, #111); }
-.fd-sub { font-size: 13px; color: var(--app-color-text-muted, #777); }
+.fd-title {
+  font-size: 18px;
+  font-weight: 700;
+  color: var(--app-color-text, #111);
+}
+.fd-sub {
+  font-size: 13px;
+  color: var(--app-color-text-muted, #777);
+}
 
 @keyframes fd-float {
-  0%, 100% { transform: translateY(0) scale(1); }
-  50% { transform: translateY(-8px) scale(1.06); }
+  0%,
+  100% {
+    transform: translateY(0) scale(1);
+  }
+  50% {
+    transform: translateY(-8px) scale(1.06);
+  }
 }
 @keyframes fd-breathe {
-  0%, 100% {
+  0%,
+  100% {
     opacity: 0.25;
     box-shadow: 0 0 8px 0 color-mix(in srgb, var(--app-color-primary, #6750a4) 22%, transparent);
   }
@@ -176,14 +207,33 @@ defineExpose({ sync: (v: boolean) => setActive(v) });
 }
 
 .fd-overlay-enter-active,
-.fd-overlay-leave-active { transition: opacity .2s ease; }
+.fd-overlay-leave-active {
+  transition: opacity 0.2s ease;
+}
 .fd-overlay-enter-from,
-.fd-overlay-leave-to { opacity: 0; }
-.fd-pop-enter-active { transition: transform var(--app-dur-spring, .5s) var(--app-ease-spring, cubic-bezier(.3,1.12,.4,1)), opacity .18s ease; }
-.fd-pop-enter-from { transform: scale(.7) translateY(20px); opacity: 0; }
+.fd-overlay-leave-to {
+  opacity: 0;
+}
+.fd-pop-enter-active {
+  transition:
+    transform var(--app-dur-spring, 0.5s) var(--app-ease-spring, cubic-bezier(0.3, 1.12, 0.4, 1)),
+    opacity 0.18s ease;
+}
+.fd-pop-enter-from {
+  transform: scale(0.7) translateY(20px);
+  opacity: 0;
+}
 
 @media (prefers-reduced-motion: reduce) {
-  .fd-ico, .fd-ring::before, .fd-ring2::before { animation: none; }
-  .fd-pop-enter-active, .fd-overlay-enter-active, .fd-overlay-leave-active { transition: none; }
+  .fd-ico,
+  .fd-ring::before,
+  .fd-ring2::before {
+    animation: none;
+  }
+  .fd-pop-enter-active,
+  .fd-overlay-enter-active,
+  .fd-overlay-leave-active {
+    transition: none;
+  }
 }
 </style>

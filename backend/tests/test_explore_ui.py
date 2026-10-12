@@ -6,6 +6,7 @@ an ``action`` JS that must be evaluated server-side.
 
 Run:  python -m pytest backend/tests/test_explore_ui.py -q
 """
+
 from __future__ import annotations
 
 import json
@@ -24,17 +25,25 @@ from app.legado_rule.explore_ui import (  # noqa: E402
 )
 from app.legado_rule.js_bridge import detect_engine  # noqa: E402
 
-needs_js = pytest.mark.skipif(
-    detect_engine() is None, reason="no JS engine installed"
-)
+needs_js = pytest.mark.skipif(detect_engine() is None, reason="no JS engine installed")
 
 
 @needs_js
 def test_action_does_not_implicitly_execute_login_rule(monkeypatch, tmp_path):
     from app.legado_rule import source_state
+
     monkeypatch.setattr(source_state, "_STATE_PATH", tmp_path / "state.json")
-    source = {"bookSourceUrl": "https://actions.example", "loginUrl": "@js:throw new Error('must not run');"}
-    out = run_kind_action(source, {"title": "Search", "action": "java.searchBook('Book','Name::https://other.example');"})
+    source = {
+        "bookSourceUrl": "https://actions.example",
+        "loginUrl": "@js:throw new Error('must not run');",
+    }
+    out = run_kind_action(
+        source,
+        {
+            "title": "Search",
+            "action": "java.searchBook('Book','Name::https://other.example');",
+        },
+    )
     assert out["error"] is None
     assert out["searchKey"] == "Book"
     assert out["searchScope"] == "Name::https://other.example"
@@ -50,8 +59,7 @@ class TestNormalizeStyle:
         assert s["layout_alignSelf"] == "auto"
 
     def test_keeps_legado_fields(self):
-        s = normalize_style({"layout_flexGrow": 1,
-                             "layout_flexBasisPercent": 0.45})
+        s = normalize_style({"layout_flexGrow": 1, "layout_flexBasisPercent": 0.45})
         assert s["layout_flexGrow"] == 1.0
         assert s["layout_flexBasisPercent"] == 0.45
 
@@ -61,12 +69,20 @@ class TestNormalizeStyle:
         assert "whatever" not in s
 
     def test_numeric_strings_coerced(self):
-        assert normalize_style({"layout_flexBasisPercent": "0.5"})[
-            "layout_flexBasisPercent"] == 0.5
+        assert (
+            normalize_style({"layout_flexBasisPercent": "0.5"})[
+                "layout_flexBasisPercent"
+            ]
+            == 0.5
+        )
 
     def test_garbage_falls_back_to_default(self):
-        assert normalize_style({"layout_flexBasisPercent": "abc"})[
-            "layout_flexBasisPercent"] == -1.0
+        assert (
+            normalize_style({"layout_flexBasisPercent": "abc"})[
+                "layout_flexBasisPercent"
+            ]
+            == -1.0
+        )
 
 
 # ------------------------------------------------------- explore_kinds 结构
@@ -76,14 +92,23 @@ class TestExploreKindsWidgets:
     def test_json_array_keeps_action_and_chars(self):
         src = {
             "bookSourceUrl": "http://x",
-            "exploreUrl": json.dumps([
-                {"title": "热门", "url": "/hot", "type": "url"},
-                {"title": "分类：", "type": "select",
-                 "action": "z(1)", "chars": ["女生", "男生"],
-                 "default": "女生",
-                 "style": {"layout_flexGrow": 1,
-                           "layout_flexBasisPercent": 0.45}},
-            ], ensure_ascii=False),
+            "exploreUrl": json.dumps(
+                [
+                    {"title": "热门", "url": "/hot", "type": "url"},
+                    {
+                        "title": "分类：",
+                        "type": "select",
+                        "action": "z(1)",
+                        "chars": ["女生", "男生"],
+                        "default": "女生",
+                        "style": {
+                            "layout_flexGrow": 1,
+                            "layout_flexBasisPercent": 0.45,
+                        },
+                    },
+                ],
+                ensure_ascii=False,
+            ),
         }
         kinds = web_book.explore_kinds(src)
         assert kinds[0]["type"] == "url"
@@ -109,16 +134,21 @@ class TestExploreKindsWidgets:
             assert normalize_style(k.get("style"))["layout_flexBasisPercent"] == -1.0
 
     def test_style_normalized_when_present(self):
-        src = dict(self.SRC, exploreUrl=json.dumps(
-            [{"title": "甲", "style": {"layout_flexBasisPercent": "0.45"}}],
-            ensure_ascii=False))
+        src = dict(
+            self.SRC,
+            exploreUrl=json.dumps(
+                [{"title": "甲", "style": {"layout_flexBasisPercent": "0.45"}}],
+                ensure_ascii=False,
+            ),
+        )
         style = web_book.explore_kinds(src)[0]["style"]
         assert style["layout_flexBasisPercent"] == 0.45
         assert style["layout_flexGrow"] == 0.0  # 缺省值补全
 
     def test_unknown_type_defaults_to_url(self):
-        src = dict(self.SRC, exploreUrl=json.dumps(
-            [{"title": "甲"}], ensure_ascii=False))
+        src = dict(
+            self.SRC, exploreUrl=json.dumps([{"title": "甲"}], ensure_ascii=False)
+        )
         assert web_book.explore_kinds(src)[0]["type"] == "url"
 
 
@@ -129,13 +159,18 @@ class TestExploreKindsCache:
 
         def fake_uncached(src):
             calls.append(1)
-            return [{"title": "甲", "url": "/a", "type": "url",
-                     "style": normalize_style(None)}]
+            return [
+                {
+                    "title": "甲",
+                    "url": "/a",
+                    "type": "url",
+                    "style": normalize_style(None),
+                }
+            ]
 
         monkeypatch.setattr(web_book, "_explore_kinds_uncached", fake_uncached)
         web_book._KINDS_CACHE.clear()
-        src = {"bookSourceUrl": "http://cached",
-               "exploreUrl": "甲::http://x/a"}
+        src = {"bookSourceUrl": "http://cached", "exploreUrl": "甲::http://x/a"}
 
         web_book.explore_kinds(src)
         web_book.explore_kinds(src)
@@ -186,20 +221,30 @@ class TestRunKindAction:
 
     def test_writes_value_before_running_action(self):
         """顺序必须是「先写值再执行」：action 读 infoMap 取当前选中项。"""
-        kind = {"title": "分类：", "type": "select", "action": "pickZ()",
-                "chars": ["女生", "男生", "出版"]}
+        kind = {
+            "title": "分类：",
+            "type": "select",
+            "action": "pickZ()",
+            "chars": ["女生", "男生", "出版"],
+        }
         out = run_kind_action(MINI, kind, value="出版")
         assert out["error"] is None, out["log"]
         # pickZ 读 infoMap['分类：'] 得「出版」，index 2 → CFG.z = 2
         assert out["values"]["分类："] == "出版"
         from app.legado_rule import source_state
 
-        assert json.loads(
-            source_state.get_source_variable(MINI["bookSourceUrl"]))["z"] == 2
+        assert (
+            json.loads(source_state.get_source_variable(MINI["bookSourceUrl"]))["z"]
+            == 2
+        )
 
     def test_refresh_signal_from_refresh_explore(self):
-        kind = {"title": "分类：", "type": "select", "action": "pickZ()",
-                "chars": ["女生", "男生"]}
+        kind = {
+            "title": "分类：",
+            "type": "select",
+            "action": "pickZ()",
+            "chars": ["女生", "男生"],
+        }
         out = run_kind_action(MINI, kind, value="男生")
         assert out["refresh"] is True, "java.refreshExplore() 要变成 refresh 信号"
 
@@ -213,8 +258,7 @@ class TestRunKindAction:
         """搜索按钮的关键词来自「关键词：」输入框，不是按钮自身的值。"""
         kind = {"title": "搜索", "type": "button", "action": "doSearch()"}
         # 先让「关键词：」输入框有值（用户填完点搜索）
-        run_kind_action(MINI, {"title": "关键词：", "type": "text"},
-                        value="庆余年")
+        run_kind_action(MINI, {"title": "关键词：", "type": "text"}, value="庆余年")
         out = run_kind_action(MINI, kind)
         assert out["searchKey"] == "庆余年", out["log"]
 
@@ -248,8 +292,7 @@ class TestRunKindAction:
         assert out["refresh"] is False
 
     def test_current_values_roundtrip(self):
-        run_kind_action(MINI, {"title": "分类：", "action": "pickZ()"},
-                        value="女生")
+        run_kind_action(MINI, {"title": "分类：", "action": "pickZ()"}, value="女生")
         assert explore_ui.current_values(MINI)["分类："] == "女生"
 
 
@@ -276,33 +319,64 @@ FQ_SHAPED = {
     "loginUrl": "",
     # 与番茄 exploreUrl 输出同构：标题占位行(1) + 榜单按钮(0.45) +
     # 关键词输入(0.6) + 搜索按钮(-1) + ⚙按钮(-1) + 两个下拉(0.45)
-    "exploreUrl": json.dumps([
-        {"title": "༺  ✨番茄榜单✨  ༻", "url": "", "type": "url",
-         "style": {"layout_flexGrow": 1, "layout_flexBasisPercent": 1}},
-        {"title": "推荐榜", "url": "@js:'http://x/rank'", "type": "url",
-         "style": {"layout_flexGrow": 1, "layout_flexBasisPercent": 0.45}},
-        {"title": "完本榜", "url": "@js:'http://x/end'", "type": "url",
-         "style": {"layout_flexGrow": 1, "layout_flexBasisPercent": 0.45}},
-        {"title": "关键词：", "type": "text",
-         "style": {"layout_flexGrow": 1, "layout_flexBasisPercent": 0.6}},
-        {"title": "搜索", "type": "button",
-         "action": "java.searchBook(infoMap['关键词：'] || '',"
-                   " `${source.bookSourceName}::${source.getKey()}`);"
-                   "saveKeys(infoMap)",
-         "style": {"layout_flexGrow": 1, "layout_flexBasisPercent": -1}},
-        {"title": "⚙", "type": "button",
-         "action": "java.open('login','http',null);saveKeys(infoMap)",
-         "style": {"layout_flexGrow": 1, "layout_flexBasisPercent": -1}},
-        {"title": "分类：", "type": "select",
-         "action": "z(Z.indexOf(String(infoMap['分类：'])))",
-         "style": {"layout_flexGrow": 1, "layout_flexBasisPercent": 0.45},
-         "chars": ["女生", "男生", "出版", "自定义多选"],
-         "default": "自定义多选"},
-        {"title": "偏好：", "type": "select",
-         "action": "w(0);saveKeys(infoMap)",
-         "style": {"layout_flexGrow": 1, "layout_flexBasisPercent": 0.45},
-         "chars": ["不限", "男生", "女生"], "default": "不限"},
-    ], ensure_ascii=False),
+    "exploreUrl": json.dumps(
+        [
+            {
+                "title": "༺  ✨番茄榜单✨  ༻",
+                "url": "",
+                "type": "url",
+                "style": {"layout_flexGrow": 1, "layout_flexBasisPercent": 1},
+            },
+            {
+                "title": "推荐榜",
+                "url": "@js:'http://x/rank'",
+                "type": "url",
+                "style": {"layout_flexGrow": 1, "layout_flexBasisPercent": 0.45},
+            },
+            {
+                "title": "完本榜",
+                "url": "@js:'http://x/end'",
+                "type": "url",
+                "style": {"layout_flexGrow": 1, "layout_flexBasisPercent": 0.45},
+            },
+            {
+                "title": "关键词：",
+                "type": "text",
+                "style": {"layout_flexGrow": 1, "layout_flexBasisPercent": 0.6},
+            },
+            {
+                "title": "搜索",
+                "type": "button",
+                "action": "java.searchBook(infoMap['关键词：'] || '',"
+                " `${source.bookSourceName}::${source.getKey()}`);"
+                "saveKeys(infoMap)",
+                "style": {"layout_flexGrow": 1, "layout_flexBasisPercent": -1},
+            },
+            {
+                "title": "⚙",
+                "type": "button",
+                "action": "java.open('login','http',null);saveKeys(infoMap)",
+                "style": {"layout_flexGrow": 1, "layout_flexBasisPercent": -1},
+            },
+            {
+                "title": "分类：",
+                "type": "select",
+                "action": "z(Z.indexOf(String(infoMap['分类：'])))",
+                "style": {"layout_flexGrow": 1, "layout_flexBasisPercent": 0.45},
+                "chars": ["女生", "男生", "出版", "自定义多选"],
+                "default": "自定义多选",
+            },
+            {
+                "title": "偏好：",
+                "type": "select",
+                "action": "w(0);saveKeys(infoMap)",
+                "style": {"layout_flexGrow": 1, "layout_flexBasisPercent": 0.45},
+                "chars": ["不限", "男生", "女生"],
+                "default": "不限",
+            },
+        ],
+        ensure_ascii=False,
+    ),
 }
 
 
@@ -336,8 +410,7 @@ class TestFanqieShapedExplore:
 
     def test_gear_click_opens_login(self):
         """用户报告的原始缺陷：⚙ 按钮点了没反应。"""
-        gear = next(k for k in web_book.explore_kinds(FQ_SHAPED)
-                    if k["title"] == "⚙")
+        gear = next(k for k in web_book.explore_kinds(FQ_SHAPED) if k["title"] == "⚙")
         out = run_kind_action(FQ_SHAPED, gear)
         assert out["openLogin"] is True, out["log"]
         assert out["error"] is None
@@ -353,24 +426,25 @@ class TestFanqieShapedExplore:
 
     def test_category_select_switches_and_refreshes(self):
         """切换分类：写值 → action 用下标读 infoMap → 触发 refresh。"""
-        sel = next(k for k in web_book.explore_kinds(FQ_SHAPED)
-                   if k["title"] == "分类：")
+        sel = next(
+            k for k in web_book.explore_kinds(FQ_SHAPED) if k["title"] == "分类："
+        )
         out = run_kind_action(FQ_SHAPED, sel, value="出版")
         assert out["error"] is None, out["log"]
         assert out["refresh"] is True
         from app.legado_rule import source_state
 
-        saved = json.loads(
-            source_state.get_source_variable(FQ_SHAPED["bookSourceUrl"]))
+        saved = json.loads(source_state.get_source_variable(FQ_SHAPED["bookSourceUrl"]))
         assert saved["z"] == 2, "「出版」在 Z 里的下标应是 2"
 
     def test_kinds_cache_invalidated_on_refresh(self, monkeypatch):
         from app.plugins.registry import PluginContext, get_engine
 
         eng = get_engine("legado", PluginContext(settings=None))
-        sel = next(k for k in web_book.explore_kinds(FQ_SHAPED)
-                   if k["title"] == "分类：")
-        web_book.explore_kinds(FQ_SHAPED)      # 填缓存
+        sel = next(
+            k for k in web_book.explore_kinds(FQ_SHAPED) if k["title"] == "分类："
+        )
+        web_book.explore_kinds(FQ_SHAPED)  # 填缓存
         assert web_book._kinds_cache_key(FQ_SHAPED) in web_book._KINDS_CACHE
         eng.explore_kind_action(FQ_SHAPED, sel, "男生")
         assert web_book._kinds_cache_key(FQ_SHAPED) not in web_book._KINDS_CACHE
@@ -391,13 +465,20 @@ class TestEngineWiring:
         eng = get_engine("legado", PluginContext(settings=None))
         called = []
         monkeypatch.setattr(
-            explore_ui, "run_kind_action",
-            lambda *a, **k: {"refresh": True, "openLogin": False,
-                             "searchKey": None, "log": [], "values": {},
-                             "error": None},
+            explore_ui,
+            "run_kind_action",
+            lambda *a, **k: {
+                "refresh": True,
+                "openLogin": False,
+                "searchKey": None,
+                "log": [],
+                "values": {},
+                "error": None,
+            },
         )
         monkeypatch.setattr(
-            web_book, "invalidate_explore_kinds",
+            web_book,
+            "invalidate_explore_kinds",
             lambda src=None: called.append(src),
         )
         eng.explore_kind_action(MINI, {"title": "x", "action": "y"})

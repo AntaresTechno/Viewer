@@ -38,7 +38,11 @@ const sourceRequest = useRequestGate();
 let pendingSearch = "";
 let submittedRoute = "";
 let controller: AbortController | undefined;
-onBeforeUnmount(() => { request.invalidate(); sourceRequest.invalidate(); controller?.abort(); });
+onBeforeUnmount(() => {
+  request.invalidate();
+  sourceRequest.invalidate();
+  controller?.abort();
+});
 
 /** 发现页控件的「搜索」按钮会 push /search?q=关键词，这里接住并自动搜。 */
 onMounted(loadSources);
@@ -65,9 +69,12 @@ async function searchFromRoute() {
   key.value = typeof q === "string" ? q.trim() : "";
   activeGroup.value = "";
   scopeUnavailable.value = false;
-  const ids = typeof route.query.sources === "string"
-    ? route.query.sources.split(",").map(Number).filter(Number.isSafeInteger)
-    : typeof route.query.scope === "string" ? resolveSearchScope(route.query.scope, sources.value) : undefined;
+  const ids =
+    typeof route.query.sources === "string"
+      ? route.query.sources.split(",").map(Number).filter(Number.isSafeInteger)
+      : typeof route.query.scope === "string"
+        ? resolveSearchScope(route.query.scope, sources.value)
+        : undefined;
   selected.value = ids?.filter((id) => sources.value.some((source) => source.id === id)) ?? [];
   allSources.value = ids === undefined;
   if (!key.value) {
@@ -96,7 +103,8 @@ async function searchFromRoute() {
 watch(
   () => route.fullPath,
   (path) => {
-    if (route.path === "/search" && path !== submittedRoute && sourcesReady.value) void searchFromRoute();
+    if (route.path === "/search" && path !== submittedRoute && sourcesReady.value)
+      void searchFromRoute();
   },
 );
 
@@ -104,17 +112,26 @@ const groups = computed(() => collectGroups(sources.value));
 
 const visibleSources = computed(() =>
   activeGroup.value
-    ? sources.value.filter((s) =>
-        splitGroups(s.sourceGroup).includes(activeGroup.value),
-      )
+    ? sources.value.filter((s) => splitGroups(s.sourceGroup).includes(activeGroup.value))
     : sources.value,
 );
-const filteredSources = computed(() => visibleSources.value.filter((s) =>
-  `${s.sourceName} ${s.sourceUrl} ${s.sourceGroup}`.toLowerCase().includes(sourceFilter.value.trim().toLowerCase())));
-const scopeCount = computed(() => allSources.value ? visibleSources.value.length : selected.value.length);
-const scopeLabel = computed(() => allSources.value
-  ? `${activeGroup.value ? '本组全部' : '全部来源'} · ${scopeCount.value} 个`
-  : scopeCount.value ? `已选 ${scopeCount.value} 个书源` : '尚未选择书源');
+const filteredSources = computed(() =>
+  visibleSources.value.filter((s) =>
+    `${s.sourceName} ${s.sourceUrl} ${s.sourceGroup}`
+      .toLowerCase()
+      .includes(sourceFilter.value.trim().toLowerCase()),
+  ),
+);
+const scopeCount = computed(() =>
+  allSources.value ? visibleSources.value.length : selected.value.length,
+);
+const scopeLabel = computed(() =>
+  allSources.value
+    ? `${activeGroup.value ? "本组全部" : "全部来源"} · ${scopeCount.value} 个`
+    : scopeCount.value
+      ? `已选 ${scopeCount.value} 个书源`
+      : "尚未选择书源",
+);
 
 function pickGroup(g: string) {
   if (activeGroup.value === g) return;
@@ -159,7 +176,7 @@ function cancelSearch() {
   controller?.abort();
   request.invalidate();
   searching.value = false;
-  searchError.value = '搜索已取消。可以调整关键词或书源后重新搜索。';
+  searchError.value = "搜索已取消。可以调整关键词或书源后重新搜索。";
 }
 
 /** 打开详情页：统一入口（解析成书籍档案后跳短链 /book/ref/:id）。 */
@@ -184,7 +201,7 @@ async function doSearch() {
   if (searching.value && pendingSearch === signature) return;
   pendingSearch = signature;
   controller?.abort();
-  const currentController = controller = new AbortController();
+  const currentController = (controller = new AbortController());
   const isCurrent = request.start();
   searching.value = true;
   searchedKey.value = keyword;
@@ -194,9 +211,13 @@ async function doSearch() {
   searchedScope.value = "";
   try {
     // Keep the submitted scope in history so returning from details restores it.
-    const location = { path: "/search", query: {
-      q: keyword, ...(scope?.length ? { sources: scope.join(",") } : {}),
-    } };
+    const location = {
+      path: "/search",
+      query: {
+        q: keyword,
+        ...(scope?.length ? { sources: scope.join(",") } : {}),
+      },
+    };
     submittedRoute = router.resolve(location).fullPath;
     await router.replace(location);
     if (!isCurrent()) return;
@@ -252,55 +273,78 @@ function onSearchEnter(event: KeyboardEvent) {
         aria-label="书名或作者关键词"
         @keydown.enter="onSearchEnter"
       />
-      <MiuixButton type="primary" :disabled="!sourcesReady || !scopeCount || scopeUnavailable || !key.trim() || (searching && pendingSearch === JSON.stringify([key.trim(), scopeIds()]))" @click="doSearch">
+      <MiuixButton
+        type="primary"
+        :disabled="
+          !sourcesReady ||
+          !scopeCount ||
+          scopeUnavailable ||
+          !key.trim() ||
+          (searching && pendingSearch === JSON.stringify([key.trim(), scopeIds()]))
+        "
+        @click="doSearch"
+      >
         {{ searching ? "重新搜索" : "搜索" }}
       </MiuixButton>
       <button v-if="searching" type="button" class="chip" @click="cancelSearch">取消</button>
     </form>
 
     <details class="source-picker">
-    <summary>搜索范围：{{ scopeLabel }}</summary>
-    <div v-if="groups.length" class="src-row grp-row" role="group" aria-label="书源分组">
-      <button
-        class="chip"
-        :class="{ selected: !activeGroup }"
-        :aria-pressed="!activeGroup"
-        @click="pickGroup('')"
-      >全部分组</button>
-      <button
-        v-for="g in groups"
-        :key="g.name"
-        class="chip"
-        :class="{ selected: activeGroup === g.name }"
-        :aria-pressed="activeGroup === g.name"
-        @click="pickGroup(g.name)"
-      >{{ g.name }}<span class="g-count">{{ g.count }}</span></button>
-    </div>
+      <summary>搜索范围：{{ scopeLabel }}</summary>
+      <div v-if="groups.length" class="src-row grp-row" role="group" aria-label="书源分组">
+        <button
+          class="chip"
+          :class="{ selected: !activeGroup }"
+          :aria-pressed="!activeGroup"
+          @click="pickGroup('')"
+          >全部分组</button
+        >
+        <button
+          v-for="g in groups"
+          :key="g.name"
+          class="chip"
+          :class="{ selected: activeGroup === g.name }"
+          :aria-pressed="activeGroup === g.name"
+          @click="pickGroup(g.name)"
+          >{{ g.name }}<span class="g-count">{{ g.count }}</span></button
+        >
+      </div>
 
-    <input v-model="sourceFilter" class="source-filter" placeholder="筛选书源名称、分组或地址" aria-label="筛选搜索书源" />
-    <div class="src-row source-list" role="group" aria-label="选择搜索书源">
-      <button
-        class="chip"
-        :class="{ selected: allSources && !scopeUnavailable }"
-        :aria-pressed="allSources && !scopeUnavailable"
-        @click="selectAll"
-      >{{ activeGroup ? `本组全部（${visibleSources.length}）` : "全部来源" }}</button>
-      <button
-        v-for="s in filteredSources"
-        :key="s.id"
-        class="chip"
-        :class="{ selected: selected.includes(s.id) }"
-        :aria-pressed="selected.includes(s.id)"
-        @click="toggleSource(s.id)"
-      >{{ s.sourceName || s.sourceUrl }}</button>
-      <span v-if="!sourcesReady && !sourceError" class="none-src">正在加载书源…</span>
-      <span v-else-if="sourcesReady && !sources.length" class="none-src">
-        没有启用的书源，请到 管理 → 书源管理 导入。
-      </span>
-    </div>
-    <p v-if="sourceFilter && !filteredSources.length" class="none-src">没有匹配的书源。筛选只影响此列表，不改变搜索范围。</p>
+      <input
+        v-model="sourceFilter"
+        class="source-filter"
+        placeholder="筛选书源名称、分组或地址"
+        aria-label="筛选搜索书源"
+      />
+      <div class="src-row source-list" role="group" aria-label="选择搜索书源">
+        <button
+          class="chip"
+          :class="{ selected: allSources && !scopeUnavailable }"
+          :aria-pressed="allSources && !scopeUnavailable"
+          @click="selectAll"
+          >{{ activeGroup ? `本组全部（${visibleSources.length}）` : "全部来源" }}</button
+        >
+        <button
+          v-for="s in filteredSources"
+          :key="s.id"
+          class="chip"
+          :class="{ selected: selected.includes(s.id) }"
+          :aria-pressed="selected.includes(s.id)"
+          @click="toggleSource(s.id)"
+          >{{ s.sourceName || s.sourceUrl }}</button
+        >
+        <span v-if="!sourcesReady && !sourceError" class="none-src">正在加载书源…</span>
+        <span v-else-if="sourcesReady && !sources.length" class="none-src">
+          没有启用的书源，请到 管理 → 书源管理 导入。
+        </span>
+      </div>
+      <p v-if="sourceFilter && !filteredSources.length" class="none-src"
+        >没有匹配的书源。筛选只影响此列表，不改变搜索范围。</p
+      >
     </details>
-    <p v-if="sourcesReady && !scopeCount" role="status" class="none-src">请至少选择一个书源，或选择全部来源。</p>
+    <p v-if="sourcesReady && !scopeCount" role="status" class="none-src"
+      >请至少选择一个书源，或选择全部来源。</p
+    >
     <p v-if="searchedScope" class="none-src" role="status">{{ searchedScope }}</p>
 
     <div v-if="sourceError" class="src-errors" role="alert">
@@ -317,57 +361,113 @@ function onSearchEnter(event: KeyboardEvent) {
     <SourceFailures v-if="errors.length" :errors="errors" />
 
     <div class="cover-grid">
-      <article v-for="group in resultGroups" :key="JSON.stringify([group[0].name, group[0].author || ''])" class="result-group">
-      <button
-        type="button"
-        class="ctile"
-        @click="openBook(group[0])"
+      <article
+        v-for="group in resultGroups"
+        :key="JSON.stringify([group[0].name, group[0].author || ''])"
+        class="result-group"
       >
-        <span class="ctile-cover">
-          <LoadingImage
-            :src="group[0].coverUrl ? coverProxyUrl(group[0].coverUrl) : FALLBACK_COVER_SVG"
-            @error="onCoverError($event, group[0].coverUrl)"
-          />
-        </span>
-        <span class="ctile-name">{{ group[0].name }}</span>
-        <span class="ctile-meta">{{ group[0].author || "佚名" }}</span>
-        <span v-if="group[0].kind" class="ctile-sub">{{ group[0].kind }}</span>
-      </button>
-      <div class="result-origins" :aria-label="`${group[0].name}的可用来源`">
-        <button v-for="item in group" :key="JSON.stringify([item.origin, item.bookUrl])" type="button"
-          class="chip" :aria-label="`从${item.originName || item.origin}打开${item.name}`"
-          @click="openBook(item)">{{ item.originName || item.origin }}</button>
-      </div>
+        <button type="button" class="ctile" @click="openBook(group[0])">
+          <span class="ctile-cover">
+            <LoadingImage
+              :src="group[0].coverUrl ? coverProxyUrl(group[0].coverUrl) : FALLBACK_COVER_SVG"
+              @error="onCoverError($event, group[0].coverUrl)"
+            />
+          </span>
+          <span class="ctile-name">{{ group[0].name }}</span>
+          <span class="ctile-meta">{{ group[0].author || "佚名" }}</span>
+          <span v-if="group[0].kind" class="ctile-sub">{{ group[0].kind }}</span>
+        </button>
+        <div class="result-origins" :aria-label="`${group[0].name}的可用来源`">
+          <button
+            v-for="item in group"
+            :key="JSON.stringify([item.origin, item.bookUrl])"
+            type="button"
+            class="chip"
+            :aria-label="`从${item.originName || item.origin}打开${item.name}`"
+            @click="openBook(item)"
+            >{{ item.originName || item.origin }}</button
+          >
+        </div>
       </article>
     </div>
 
-    <div
-      v-if="!searching && !searchError && searchedKey && !results.length"
-      class="empty-state"
-    >
+    <div v-if="!searching && !searchError && searchedKey && !results.length" class="empty-state">
       <span class="es-icon">
-        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.4"
-             stroke-linecap="round" aria-hidden="true">
-          <circle cx="11" cy="11" r="6.25"/><path d="m15.8 15.8 4.2 4.2"/>
+        <svg
+          viewBox="0 0 24 24"
+          fill="none"
+          stroke="currentColor"
+          stroke-width="1.4"
+          stroke-linecap="round"
+          aria-hidden="true"
+        >
+          <circle cx="11" cy="11" r="6.25" />
+          <path d="m15.8 15.8 4.2 4.2" />
         </svg>
       </span>
-      <span class="es-title">「{{ searchedKey }}」{{ errors.length ? '暂时未获取到结果' : '没有结果' }}</span>
-      <span>{{ errors.length ? '部分书源请求失败，可查看原因或换一个来源。' : '换个关键词，或勾选更多书源再试。' }}</span>
+      <span class="es-title"
+        >「{{ searchedKey }}」{{ errors.length ? "暂时未获取到结果" : "没有结果" }}</span
+      >
+      <span>{{
+        errors.length
+          ? "部分书源请求失败，可查看原因或换一个来源。"
+          : "换个关键词，或勾选更多书源再试。"
+      }}</span>
     </div>
   </div>
 </template>
 
 <style scoped>
-.source-picker { margin-bottom: 14px; border: 1px solid var(--m-color-outline); border-radius: 14px; padding: 0 12px; }
-.source-picker > summary { cursor: pointer; padding: 12px 0; font-size: 13px; }
-.source-filter { width: 100%; box-sizing: border-box; padding: 10px 12px; border: 1px solid var(--m-color-outline); border-radius: 10px; background: transparent; color: inherit; margin-bottom: 10px; }
-.chip { min-height: 40px; }
-.chip:focus-visible, summary:focus-visible { outline: 2px solid var(--m-color-primary); outline-offset: 2px; }
-.search-row { flex-wrap: wrap; }
-.result-group { min-width: 0; }
-.result-group > .ctile { width: 100%; }
-.result-origins { display: flex; flex-wrap: wrap; gap: 4px; margin-top: 6px; }
-.result-origins .chip { max-width: 100%; font-size: 11px; padding: 4px 7px; overflow-wrap: anywhere; }
+.source-picker {
+  margin-bottom: 14px;
+  border: 1px solid var(--m-color-outline);
+  border-radius: 14px;
+  padding: 0 12px;
+}
+.source-picker > summary {
+  cursor: pointer;
+  padding: 12px 0;
+  font-size: 13px;
+}
+.source-filter {
+  width: 100%;
+  box-sizing: border-box;
+  padding: 10px 12px;
+  border: 1px solid var(--m-color-outline);
+  border-radius: 10px;
+  background: transparent;
+  color: inherit;
+  margin-bottom: 10px;
+}
+.chip {
+  min-height: 40px;
+}
+.chip:focus-visible,
+summary:focus-visible {
+  outline: 2px solid var(--m-color-primary);
+  outline-offset: 2px;
+}
+.search-row {
+  flex-wrap: wrap;
+}
+.result-group {
+  min-width: 0;
+}
+.result-group > .ctile {
+  width: 100%;
+}
+.result-origins {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  margin-top: 6px;
+}
+.result-origins .chip {
+  max-width: 100%;
+  font-size: 11px;
+  padding: 4px 7px;
+  overflow-wrap: anywhere;
+}
 .search-row {
   display: flex;
   gap: 12px;
@@ -400,7 +500,10 @@ function onSearchEnter(event: KeyboardEvent) {
   padding: 4px;
   border-radius: 12px;
 }
-.source-list .chip { max-width: 100%; overflow-wrap: anywhere; }
+.source-list .chip {
+  max-width: 100%;
+  overflow-wrap: anywhere;
+}
 /* 分组行紧跟来源行上方，间距收紧 */
 .grp-row {
   margin-bottom: 8px;

@@ -92,9 +92,7 @@ def create_router(ctx: "PluginContext") -> APIRouter:
             "is_active": u.is_active,
             "role_ids": u.role_ids,
             "created_at": u.created_at.isoformat() if u.created_at else None,
-            "last_login_at": (
-                u.last_login_at.isoformat() if u.last_login_at else None
-            ),
+            "last_login_at": (u.last_login_at.isoformat() if u.last_login_at else None),
         }
 
     @router.get("")
@@ -109,16 +107,20 @@ def create_router(ctx: "PluginContext") -> APIRouter:
         stmt = select(User).order_by(User.id)
         if keyword.strip():
             keyword = keyword.strip()
-            stmt = stmt.where(or_(
-                User.username.contains(keyword, autoescape=True),
-                User.display_name.contains(keyword, autoescape=True),
-                User.email.contains(keyword, autoescape=True),
-            ))
+            stmt = stmt.where(
+                or_(
+                    User.username.contains(keyword, autoescape=True),
+                    User.display_name.contains(keyword, autoescape=True),
+                    User.email.contains(keyword, autoescape=True),
+                )
+            )
         if active is not None:
             stmt = stmt.where(User.is_active == active)
         total = await db.scalar(select(func.count()).select_from(stmt.subquery()))
         rows = (
-            (await db.execute(stmt.limit(size).offset((page - 1) * size))).scalars().all()
+            (await db.execute(stmt.limit(size).offset((page - 1) * size)))
+            .scalars()
+            .all()
         )
         return {"total": total or 0, "items": [_pub(r) for r in rows]}
 
@@ -172,8 +174,10 @@ def create_router(ctx: "PluginContext") -> APIRouter:
             data["role_ids"] = await validate_roles(db, data["role_ids"], actor, perms)
         if "is_active" in data and u.id == actor.id and not data["is_active"]:
             raise HTTPException(400, "不能禁用自己")
-        if u.is_superuser and u.is_active and (
-            data.get("is_active") is False or data.get("is_superuser") is False
+        if (
+            u.is_superuser
+            and u.is_active
+            and (data.get("is_active") is False or data.get("is_superuser") is False)
         ):
             await retain_active_superuser(db, [u.id])
         for k, v in data.items():
@@ -193,9 +197,7 @@ def create_router(ctx: "PluginContext") -> APIRouter:
         ids = set(body.ids)
         if not body.active and actor.id in ids:
             raise HTTPException(400, "不能批量禁用自己")
-        rows = (
-            await db.execute(select(User).where(User.id.in_(ids)))
-        ).scalars().all()
+        rows = (await db.execute(select(User).where(User.id.in_(ids)))).scalars().all()
         for user in rows:
             check_target(actor, user)
             await validate_roles(db, user.role_ids or [], actor, perms)
@@ -218,9 +220,7 @@ def create_router(ctx: "PluginContext") -> APIRouter:
         ids = set(body.ids)
         if actor.id in ids:
             raise HTTPException(400, "不能批量删除自己")
-        rows = (
-            await db.execute(select(User).where(User.id.in_(ids)))
-        ).scalars().all()
+        rows = (await db.execute(select(User).where(User.id.in_(ids)))).scalars().all()
         for user in rows:
             check_target(actor, user)
             await validate_roles(db, user.role_ids or [], actor, perms)

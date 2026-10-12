@@ -5,6 +5,7 @@ returns an empty structured unit list and exposes the raw document through
 ``render_legacy_document`` for the isolated sandbox. Sources may add structured
 ``mediaRules`` (plan §6.3) and get fully native comic/audio/video playback.
 """
+
 from __future__ import annotations
 
 import asyncio
@@ -48,8 +49,9 @@ def search_template(sort: dict) -> str | None:
     if str(sort.get("name") or "").strip() != "搜索":
         return None
     url = str(sort.get("url") or "")
-    if any(tok in url for tok in ("{{searchKey}}", "{{key}}")) \
-            or _VERIFICATION_INPUT_RE.search(url):
+    if any(
+        tok in url for tok in ("{{searchKey}}", "{{key}}")
+    ) or _VERIFICATION_INPUT_RE.search(url):
         return url
     return None
 
@@ -66,7 +68,9 @@ def _resolve_search_input(url: str) -> str:
     return _VERIFICATION_INPUT_RE.sub("{{key}}", url)
 
 
-def _catalog_item(source: dict, art: dict, idx: int, media_kind: str) -> schemas.MediaCatalogItem:
+def _catalog_item(
+    source: dict, art: dict, idx: int, media_kind: str
+) -> schemas.MediaCatalogItem:
     link = str(art.get("link") or "").strip()
     item_key = link
     if not item_key:
@@ -120,7 +124,10 @@ class RssMediaAdapter(MediaSourceAdapter):
             )
         except Exception as exc:  # noqa: BLE001 - per-source failure must not blank the page
             return MediaCatalogPage([], None, str(exc))
-        items = [_catalog_item(self.source, a, i, self.media_kind) for i, a in enumerate(arts)]
+        items = [
+            _catalog_item(self.source, a, i, self.media_kind)
+            for i, a in enumerate(arts)
+        ]
         return MediaCatalogPage(items, next_url)
 
     async def search_items(self, keyword: str, page: int) -> MediaCatalogPage:
@@ -141,27 +148,40 @@ class RssMediaAdapter(MediaSourceAdapter):
             )
         except Exception as exc:  # noqa: BLE001
             return MediaCatalogPage([], None, str(exc))
-        items = [_catalog_item(self.source, a, i, self.media_kind) for i, a in enumerate(arts)]
+        items = [
+            _catalog_item(self.source, a, i, self.media_kind)
+            for i, a in enumerate(arts)
+        ]
         return MediaCatalogPage(items, next_url)
 
-    async def get_units(self, item: dict, refresh: bool = True) -> list[schemas.MediaUnitDto]:
+    async def get_units(
+        self, item: dict, refresh: bool = True
+    ) -> list[schemas.MediaUnitDto]:
         rules = _as_dict(self.source.get("mediaRules"))
         unit_rules = _as_dict(rules.get("units"))
         if not (unit_rules.get("list") and unit_rules.get("url")):
             return []
         return await self._structured_units(unit_rules, item)
 
-    async def _structured_units(self, unit_rules: dict, item: dict) -> list[schemas.MediaUnitDto]:
+    async def _structured_units(
+        self, unit_rules: dict, item: dict
+    ) -> list[schemas.MediaUnitDto]:
         request_url = str(unit_rules.get("requestUrl") or "").strip()
         item_url = str(item.get("item_url") or item.get("itemUrl") or "")
         target = request_url or item_url
         if not target:
             return []
         body = await self._fetch(target)
-        return await asyncio.to_thread(self._parse_units, unit_rules, item, target, body)
+        return await asyncio.to_thread(
+            self._parse_units, unit_rules, item, target, body
+        )
 
-    def _parse_units(self, unit_rules: dict, item: dict, target: str, body: str) -> list[schemas.MediaUnitDto]:
-        ar = AnalyzeRule(rule_data=item, source=runtime_source(self.source), base_url=target)
+    def _parse_units(
+        self, unit_rules: dict, item: dict, target: str, body: str
+    ) -> list[schemas.MediaUnitDto]:
+        ar = AnalyzeRule(
+            rule_data=item, source=runtime_source(self.source), base_url=target
+        )
         ar.set_content(body, base_url=target)
         units: list[schemas.MediaUnitDto] = []
         key_rule = unit_rules.get("key") or ""
@@ -178,7 +198,9 @@ class RssMediaAdapter(MediaSourceAdapter):
     async def resolve_unit(self, item: dict, unit: dict) -> ResolvedMedia:
         rules = _as_dict(self.source.get("mediaRules"))
         content_rules = _as_dict(rules.get("content"))
-        if content_rules and (content_rules.get("streamUrl") or content_rules.get("imageUrl")):
+        if content_rules and (
+            content_rules.get("streamUrl") or content_rules.get("imageUrl")
+        ):
             return await self._resolve_structured_content(content_rules, item, unit)
         raise MediaNotResolvable(self.media_kind)
 
@@ -190,10 +212,13 @@ class RssMediaAdapter(MediaSourceAdapter):
         if not url:
             raise MediaNotResolvable(self.media_kind)
         body = await self._fetch(url)
-        return await asyncio.to_thread(self._parse_structured_content, content_rules, item, unit, url, body)
+        return await asyncio.to_thread(
+            self._parse_structured_content, content_rules, item, unit, url, body
+        )
 
-    def _parse_structured_content(self, content_rules: dict, item: dict, unit: dict,
-                                  url: str, body: str) -> ResolvedMedia:
+    def _parse_structured_content(
+        self, content_rules: dict, item: dict, unit: dict, url: str, body: str
+    ) -> ResolvedMedia:
         ar = AnalyzeRule(
             rule_data={**item, **unit},
             source=runtime_source(self.source),
@@ -211,16 +236,27 @@ class RssMediaAdapter(MediaSourceAdapter):
                     src = ar.get_string(url_rule, is_url=True) if url_rule else ""
                     if src:
                         images.append(
-                            {"url": src, "headers": _parse_headers(content_rules.get("headers"))})
-            return ResolvedMedia(kind="comic", images=images,
-                                 reading_direction=content_rules.get("readingDirection") or "ltr")
+                            {
+                                "url": src,
+                                "headers": _parse_headers(content_rules.get("headers")),
+                            }
+                        )
+            return ResolvedMedia(
+                kind="comic",
+                images=images,
+                reading_direction=content_rules.get("readingDirection") or "ltr",
+            )
         streams: list[dict] = []
         list_rule = content_rules.get("streamList") or ""
         stream_url_rule = content_rules.get("streamUrl") or ""
         if list_rule:
             for el in ar.get_elements(list_rule):
                 ar.set_content(el)
-                su = ar.get_string(stream_url_rule, is_url=True) if stream_url_rule else ""
+                su = (
+                    ar.get_string(stream_url_rule, is_url=True)
+                    if stream_url_rule
+                    else ""
+                )
                 if su:
                     streams.append(self._stream(su, content_rules, ar))
         elif stream_url_rule:
@@ -233,7 +269,9 @@ class RssMediaAdapter(MediaSourceAdapter):
             if su:
                 subtitles.append({"url": su, "lang": "unknown"})
         return ResolvedMedia(
-            kind=kind, streams=streams, subtitles=subtitles,
+            kind=kind,
+            streams=streams,
+            subtitles=subtitles,
             poster_url=ar.get_string(content_rules.get("poster") or "", is_url=True),
             lyrics=ar.get_string(content_rules.get("lyrics") or ""),
             warning="" if streams else "未解析到可播放地址",
@@ -249,8 +287,10 @@ class RssMediaAdapter(MediaSourceAdapter):
         }
 
     async def _fetch(self, url: str) -> str:
-        request = await asyncio.to_thread(AnalyzeUrl,
-            url, base_url=str(self.source.get("sourceUrl") or ""),
+        request = await asyncio.to_thread(
+            AnalyzeUrl,
+            url,
+            base_url=str(self.source.get("sourceUrl") or ""),
             source=runtime_source(self.source),
         )
         resp = await fetch_str(request)

@@ -46,10 +46,17 @@ def create_router(ctx: "PluginContext") -> APIRouter:
         db: AsyncSession = Depends(get_db),
     ):
         users_total = await db.scalar(select(func.count()).select_from(User))
-        users_active = await db.scalar(select(func.count()).select_from(User).where(User.is_active))
-        superusers_active = await db.scalar(select(func.count()).select_from(User).where(
-            User.is_active, User.is_superuser,
-        ))
+        users_active = await db.scalar(
+            select(func.count()).select_from(User).where(User.is_active)
+        )
+        superusers_active = await db.scalar(
+            select(func.count())
+            .select_from(User)
+            .where(
+                User.is_active,
+                User.is_superuser,
+            )
+        )
         sources_total = await db.scalar(select(func.count()).select_from(BookSourceRow))
         rss_sources_total = await db.scalar(
             select(func.count()).select_from(RssSourceRow)
@@ -57,15 +64,23 @@ def create_router(ctx: "PluginContext") -> APIRouter:
         shelf_total = await db.scalar(select(func.count()).select_from(ShelfItem))
         roles_total = await db.scalar(select(func.count()).select_from(Role))
         media_sources_total = await db.scalar(
-            select(func.count()).select_from(MediaSourceRow))
+            select(func.count()).select_from(MediaSourceRow)
+        )
         actor, perms = current
         recent_users = []
         if actor.is_superuser or grants(perms, "users.read"):
             recent_users = (
-                await db.execute(select(User).order_by(User.created_at.desc()).limit(5))
-            ).scalars().all()
+                (
+                    await db.execute(
+                        select(User).order_by(User.created_at.desc()).limit(5)
+                    )
+                )
+                .scalars()
+                .all()
+            )
         components = all_plugins()
         from ..availability import availability
+
         states = availability(request.app)
         return {
             "users_total": users_total or 0,
@@ -77,13 +92,11 @@ def create_router(ctx: "PluginContext") -> APIRouter:
             "roles_total": roles_total or 0,
             "media_sources_total": media_sources_total or 0,
             "plugins_enabled": sum(
-                1 for p in components
-                if p.kind == "plugin" and states.get(p.name, True)
+                1 for p in components if p.kind == "plugin" and states.get(p.name, True)
             ),
             "plugins_total": sum(1 for p in components if p.kind == "plugin"),
             "rule_engines_enabled": sum(
-                1 for p in components
-                if p.kind == "engine" and states.get(p.name, True)
+                1 for p in components if p.kind == "engine" and states.get(p.name, True)
             ),
             "rule_engines_total": sum(1 for p in components if p.kind == "engine"),
             "core_modules_total": sum(1 for p in components if p.kind == "core"),

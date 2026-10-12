@@ -3,6 +3,7 @@
 This module implements operations on byte arrays, independent of source URLs,
 response schemas, plugins and the application database.
 """
+
 from __future__ import annotations
 
 import hashlib
@@ -26,7 +27,18 @@ def hash_name(value: str) -> str:
     name = name.replace("-", "")
     if sha3:
         name = "sha3_" + name[4:].lstrip("_")
-    if name not in {"md5", "sha1", "sha224", "sha256", "sha384", "sha512", "sha3_224", "sha3_256", "sha3_384", "sha3_512"}:
+    if name not in {
+        "md5",
+        "sha1",
+        "sha224",
+        "sha256",
+        "sha384",
+        "sha512",
+        "sha3_224",
+        "sha3_256",
+        "sha3_384",
+        "sha3_512",
+    }:
         raise ValueError(f"Unsupported MessageDigest/Mac algorithm: {value}")
     return name
 
@@ -74,9 +86,19 @@ def cipher(parameters: dict) -> bytes:
 def invoke(operation: str, parameters: dict):
     """Return scalar data or signed Java bytes for the JS transport."""
     if operation == "digest":
-        return signed_bytes(hashlib.new(hash_name(parameters["algorithm"]), coerce_bytes(parameters.get("data"))).digest())
+        return signed_bytes(
+            hashlib.new(
+                hash_name(parameters["algorithm"]), coerce_bytes(parameters.get("data"))
+            ).digest()
+        )
     if operation == "hmac":
-        return signed_bytes(hmac.digest(coerce_bytes(parameters["key"]), coerce_bytes(parameters.get("data")), hash_name(parameters["algorithm"])))
+        return signed_bytes(
+            hmac.digest(
+                coerce_bytes(parameters["key"]),
+                coerce_bytes(parameters.get("data")),
+                hash_name(parameters["algorithm"]),
+            )
+        )
     if operation == "randomBytes":
         length = int(parameters["length"])
         if not 0 <= length <= MAX_BYTES:
@@ -100,7 +122,9 @@ def invoke(operation: str, parameters: dict):
         time.sleep(milliseconds / 1000)
         return None
     if operation == "inflate":
-        engine = zlib.decompressobj(-zlib.MAX_WBITS if parameters.get("nowrap") else zlib.MAX_WBITS)
+        engine = zlib.decompressobj(
+            -zlib.MAX_WBITS if parameters.get("nowrap") else zlib.MAX_WBITS
+        )
         output = engine.decompress(coerce_bytes(parameters["data"]), MAX_BYTES + 1)
         if len(output) > MAX_BYTES or engine.unconsumed_tail:
             raise ValueError("Inflater output exceeds the configured memory limit")

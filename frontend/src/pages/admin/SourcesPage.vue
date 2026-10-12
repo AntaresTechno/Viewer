@@ -1,12 +1,6 @@
 <script setup lang="ts">
 import { computed, onMounted, ref, watch } from "vue";
-import {
-  MiuixButton,
-  MiuixCard,
-  MiuixCheckbox,
-  MiuixDialog,
-  MiuixInput,
-} from "miuix-vue";
+import { MiuixButton, MiuixCard, MiuixCheckbox, MiuixDialog, MiuixInput } from "miuix-vue";
 import { api, errMsg } from "@/api/client";
 import type { EngineInfo, SourceRow } from "@/api/client";
 import { collectGroups, splitGroups } from "@/utils/sourceGroups";
@@ -37,7 +31,9 @@ function onDropPicked(text: string, name: string) {
 
 const items = ref<SourceRow[]>([]);
 const engines = ref<EngineInfo[]>([]);
-const availableEngines = computed(() => engines.value.filter((engine) => pluginAvailable(engine.pluginName)));
+const availableEngines = computed(() =>
+  engines.value.filter((engine) => pluginAvailable(engine.pluginName)),
+);
 const keyword = ref("");
 /** 分组筛选；空串 = 全部分组。 */
 const activeGroup = ref("");
@@ -53,7 +49,13 @@ const importBusy = ref(false);
 const importErr = ref("");
 const importFileName = ref("");
 const jsonFileInput = ref<HTMLInputElement | null>(null);
-const { preview: importPreview, selected: importSelected, selectedSources, invalidate: resetImportPreview, load: loadImportPreview } = useSourceImportPreview();
+const {
+  preview: importPreview,
+  selected: importSelected,
+  selectedSources,
+  invalidate: resetImportPreview,
+  load: loadImportPreview,
+} = useSourceImportPreview();
 watch([importUrl, importJson, importEngine, showImport], resetImportPreview, { flush: "sync" });
 
 function pickJson() {
@@ -150,11 +152,13 @@ async function doImport() {
   importBusy.value = true;
   try {
     if (!importPreview.value) {
-      await loadImportPreview(() => api.sourcesPreview({
-        url: importUrl.value.trim() || undefined,
-        data: importJson.value.trim() || undefined,
-        engine: importEngine.value,
-      }));
+      await loadImportPreview(() =>
+        api.sourcesPreview({
+          url: importUrl.value.trim() || undefined,
+          data: importJson.value.trim() || undefined,
+          engine: importEngine.value,
+        }),
+      );
       return;
     }
     if (!selectedSources.value.length) return;
@@ -194,10 +198,14 @@ async function toggle(s: SourceRow) {
 }
 
 async function removeSelected(s: SourceRow) {
-  if (!await showConfirm(
-    `删除书源 ${s.sourceName || s.sourceUrl}？`,
-    { title: "删除书源", confirmText: "删除", danger: true },
-  )) return;
+  if (
+    !(await showConfirm(`删除书源 ${s.sourceName || s.sourceUrl}？`, {
+      title: "删除书源",
+      confirmText: "删除",
+      danger: true,
+    }))
+  )
+    return;
   try {
     await api.sourcesDelete([s.id]);
     await load();
@@ -212,9 +220,7 @@ function filtered() {
   const kw = keyword.value.trim().toLowerCase();
   let list = items.value;
   if (activeGroup.value)
-    list = list.filter((s) =>
-      splitGroups(s.sourceGroup).includes(activeGroup.value),
-    );
+    list = list.filter((s) => splitGroups(s.sourceGroup).includes(activeGroup.value));
   if (!kw) return list;
   return list.filter(
     (s) =>
@@ -225,9 +231,9 @@ function filtered() {
 }
 
 const visibleIds = computed(() => filtered().map((source) => source.id));
-const allVisibleSelected = computed(() =>
-  visibleIds.value.length > 0
-  && visibleIds.value.every((id) => selectedIds.value.includes(id)),
+const allVisibleSelected = computed(
+  () =>
+    visibleIds.value.length > 0 && visibleIds.value.every((id) => selectedIds.value.includes(id)),
 );
 
 function toggleSelected(id: number) {
@@ -264,10 +270,14 @@ async function batchSetEnabled(enabled: boolean) {
 async function batchDelete() {
   const ids = [...selectedIds.value];
   if (!ids.length || batchBusy.value) return;
-  if (!await showConfirm(
-    `删除选中的 ${ids.length} 个书源？`,
-    { title: "批量删除书源", confirmText: "删除", danger: true },
-  )) return;
+  if (
+    !(await showConfirm(`删除选中的 ${ids.length} 个书源？`, {
+      title: "批量删除书源",
+      confirmText: "删除",
+      danger: true,
+    }))
+  )
+    return;
   batchBusy.value = true;
   try {
     await api.sourcesDelete(ids);
@@ -286,15 +296,15 @@ async function batchDelete() {
     <div class="bar">
       <h2 class="page-title">书源管理</h2>
       <div class="bar-btns">
-        <MiuixButton
-          v-if="auth.can('rss.manage')"
-          @click="$router.push('/admin/rss-sources')"
-        >订阅源</MiuixButton>
+        <MiuixButton v-if="auth.can('rss.manage')" @click="$router.push('/admin/rss-sources')"
+          >订阅源</MiuixButton
+        >
         <MiuixButton
           v-if="auth.can('media.sources.manage')"
           @click="$router.push('/admin/media-sources')"
           title="导入 Legado RssSource / 视频 / 音频 / 漫画媒体源"
-        >媒体源</MiuixButton>
+          >媒体源</MiuixButton
+        >
         <MiuixButton type="primary" @click="showImport = true">导入书源</MiuixButton>
       </div>
     </div>
@@ -302,18 +312,17 @@ async function batchDelete() {
     <MiuixInput v-model="keyword" label="搜索书源" single-line class="search" />
 
     <div v-if="groups.length" class="grp-row" role="group" aria-label="书源分组">
-      <button
-        class="chip"
-        :class="{ selected: !activeGroup }"
-        @click="activeGroup = ''"
-      >全部分组</button>
+      <button class="chip" :class="{ selected: !activeGroup }" @click="activeGroup = ''"
+        >全部分组</button
+      >
       <button
         v-for="g in groups"
         :key="g.name"
         class="chip"
         :class="{ selected: activeGroup === g.name }"
         @click="activeGroup = activeGroup === g.name ? '' : g.name"
-      >{{ g.name }}<span class="g-count">{{ g.count }}</span></button>
+        >{{ g.name }}<span class="g-count">{{ g.count }}</span></button
+      >
     </div>
 
     <BatchActionBar
@@ -354,23 +363,22 @@ async function batchDelete() {
             <td>{{ s.sourceName || "（未命名）" }}</td>
             <td class="grp-cell">
               <template v-if="s.sourceGroup">
-                <span
-                  v-for="g in splitGroups(s.sourceGroup)"
-                  :key="g"
-                  class="eng-chip"
-                >{{ g }}</span>
+                <span v-for="g in splitGroups(s.sourceGroup)" :key="g" class="eng-chip">{{
+                  g
+                }}</span>
               </template>
               <span v-else>—</span>
             </td>
-            <td><code class="src-url">{{ s.sourceUrl }}</code></td>
-            <td><span class="eng-chip">{{ engineTitle(s.engine) }}</span></td>
+            <td
+              ><code class="src-url">{{ s.sourceUrl }}</code></td
+            >
+            <td
+              ><span class="eng-chip">{{ engineTitle(s.engine) }}</span></td
+            >
             <td>{{ s.enabled ? "已启用" : "已停用" }}</td>
             <td class="source-actions">
               <button class="linkbtn" @click="openManage(s)">管理</button>
-              <button
-                class="linkbtn danger"
-                @click="removeSelected(s)"
-              >删除</button>
+              <button class="linkbtn danger" @click="removeSelected(s)">删除</button>
             </td>
           </tr>
           <tr v-if="!filtered().length">
@@ -389,8 +397,18 @@ async function batchDelete() {
       :busy="manageBusy"
       @toggle="toggle(manageTarget)"
     >
-      <MiuixButton v-if="manageTarget.engine === 'legado'" :disabled="manageBusy" @click="openLogin(manageTarget)">登录</MiuixButton>
-      <MiuixButton v-if="manageTarget.engine === 'legado' && auth.can('legado.login')" :disabled="manageBusy" @click="openBrowser(manageTarget)">WebView 登录 / 人机验证</MiuixButton>
+      <MiuixButton
+        v-if="manageTarget.engine === 'legado'"
+        :disabled="manageBusy"
+        @click="openLogin(manageTarget)"
+        >登录</MiuixButton
+      >
+      <MiuixButton
+        v-if="manageTarget.engine === 'legado' && auth.can('legado.login')"
+        :disabled="manageBusy"
+        @click="openBrowser(manageTarget)"
+        >WebView 登录 / 人机验证</MiuixButton
+      >
     </SourceManageDialog>
 
     <SourceLoginDialog
@@ -410,49 +428,68 @@ async function batchDelete() {
     <MiuixDialog v-model="showImport" title="导入书源">
       <div class="dlg">
         <template v-if="!importPreview">
-        <div class="eng-pick">
-          <label class="eng-label" for="import-engine">规则引擎</label>
-          <div class="eng-select-wrap">
-            <select id="import-engine" v-model="importEngine" class="eng-select">
-              <option v-for="e in availableEngines" :key="e.key" :value="e.key">
-                {{ e.title }}{{ e.sources ? `（${e.sources} 个源）` : "" }}
-              </option>
-            </select>
-            <span class="eng-caret" aria-hidden="true"></span>
+          <div class="eng-pick">
+            <label class="eng-label" for="import-engine">规则引擎</label>
+            <div class="eng-select-wrap">
+              <select id="import-engine" v-model="importEngine" class="eng-select">
+                <option v-for="e in availableEngines" :key="e.key" :value="e.key">
+                  {{ e.title }}{{ e.sources ? `（${e.sources} 个源）` : "" }}
+                </option>
+              </select>
+              <span class="eng-caret" aria-hidden="true"></span>
+            </div>
           </div>
-        </div>
-        <MiuixInput v-model="importUrl" label="从 URL 导入" single-line />
-        <div class="json-head">
-          <span class="or">或导入 JSON 文件：</span>
-          <MiuixButton @click="pickJson">选择文件…</MiuixButton>
-          <span v-if="importFileName" class="fname">{{ importFileName }}</span>
-        </div>
-        <input
-          ref="jsonFileInput"
-          type="file"
-          accept=".json,.txt,application/json,text/plain"
-          hidden
-          @change="onJsonPicked"
-        />
-        <textarea
-          v-model="importJson"
-          rows="8"
-          placeholder='粘贴或拖入 {"bookSourceName": ...} 的 JSON'
-          @dragover.prevent
-          @drop.prevent="onJsonDrop"
-        ></textarea>
-        <p class="hint">
-          源 JSON 内也可写 "viewEngine": "…" 指定单个源的引擎（优先于上面的选择）。
-        </p>
+          <MiuixInput v-model="importUrl" label="从 URL 导入" single-line />
+          <div class="json-head">
+            <span class="or">或导入 JSON 文件：</span>
+            <MiuixButton @click="pickJson">选择文件…</MiuixButton>
+            <span v-if="importFileName" class="fname">{{ importFileName }}</span>
+          </div>
+          <input
+            ref="jsonFileInput"
+            type="file"
+            accept=".json,.txt,application/json,text/plain"
+            hidden
+            @change="onJsonPicked"
+          />
+          <textarea
+            v-model="importJson"
+            rows="8"
+            placeholder='粘贴或拖入 {"bookSourceName": ...} 的 JSON'
+            @dragover.prevent
+            @drop.prevent="onJsonDrop"
+          ></textarea>
+          <p class="hint">
+            源 JSON 内也可写 "viewEngine": "…" 指定单个源的引擎（优先于上面的选择）。
+          </p>
         </template>
-        <SourceImportPicker v-else v-model="importSelected" :items="importPreview.items" :disabled="importBusy" />
+        <SourceImportPicker
+          v-else
+          v-model="importSelected"
+          :items="importPreview.items"
+          :disabled="importBusy"
+        />
         <div v-if="importErr" class="err">{{ importErr }}</div>
       </div>
       <div class="dlg-actions">
         <MiuixButton @click="showImport = false">取消</MiuixButton>
-        <MiuixButton v-if="importPreview" :disabled="importBusy" @click="resetImportPreview">返回编辑</MiuixButton>
-        <MiuixButton type="primary" :disabled="importBusy || (!!importPreview && !selectedSources.length)" @click="doImport">
-          {{ importBusy ? (importPreview ? "导入中…" : "解析中…") : (importPreview ? `导入所选（${selectedSources.length}）` : "解析并选择") }}
+        <MiuixButton v-if="importPreview" :disabled="importBusy" @click="resetImportPreview"
+          >返回编辑</MiuixButton
+        >
+        <MiuixButton
+          type="primary"
+          :disabled="importBusy || (!!importPreview && !selectedSources.length)"
+          @click="doImport"
+        >
+          {{
+            importBusy
+              ? importPreview
+                ? "导入中…"
+                : "解析中…"
+              : importPreview
+                ? `导入所选（${selectedSources.length}）`
+                : "解析并选择"
+          }}
         </MiuixButton>
       </div>
     </MiuixDialog>
@@ -475,7 +512,9 @@ async function batchDelete() {
   width: 38px;
   text-align: center;
 }
-.source-actions { white-space: nowrap; }
+.source-actions {
+  white-space: nowrap;
+}
 .grp-row {
   display: flex;
   flex-wrap: wrap;
@@ -579,7 +618,9 @@ async function batchDelete() {
 .dlg {
   width: 100%;
 }
-.dlg-actions { flex-wrap: wrap; }
+.dlg-actions {
+  flex-wrap: wrap;
+}
 .or {
   font-size: 13px;
   color: var(--m-color-on-surface-secondary);

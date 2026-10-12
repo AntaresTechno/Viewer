@@ -5,6 +5,7 @@ tools; java_runtime registers supported Java classes through an explicit
 Python/JS calling convention. No JVM, Python reflection or class auto-loading
 is exposed to source scripts. Third-party facades use registered JS adapters.
 """
+
 from __future__ import annotations
 
 import base64
@@ -114,12 +115,14 @@ def list_engines() -> dict:
     return {
         "requested": "quickjs",
         "current": current,
-        "items": [{
-            "key": "quickjs",
-            "title": "QuickJS",
-            "installed": _quickjs_available(),
-            "current": current == "quickjs",
-        }],
+        "items": [
+            {
+                "key": "quickjs",
+                "title": "QuickJS",
+                "installed": _quickjs_available(),
+                "current": current == "quickjs",
+            }
+        ],
     }
 
 
@@ -129,6 +132,7 @@ def _quickjs_callback(fn: Callable[..., Any]) -> Callable[..., str]:
     Calling QuickJS Object.json() inside a host callback can evaluate toJSON
     methods which enter another host callback and abort the native runtime.
     """
+
     def callback(payload: str) -> str:
         try:
             args = json.loads(payload)
@@ -136,7 +140,10 @@ def _quickjs_callback(fn: Callable[..., Any]) -> Callable[..., str]:
                 raise ValueError("Host arguments must be an array")
             return json.dumps({"value": _to_jsonable(fn(*args))}, ensure_ascii=True)
         except Exception as exc:  # Host failures must be thrown on the JS side.
-            return json.dumps({"error": str(exc), "name": type(exc).__name__}, ensure_ascii=True)
+            return json.dumps(
+                {"error": str(exc), "name": type(exc).__name__}, ensure_ascii=True
+            )
+
     return callback
 
 
@@ -195,9 +202,10 @@ def source_js_lib(source: Any) -> str:
 class JavaBridge:
     """Bound as ``java`` inside rule scripts."""
 
-    def __init__(self, owner: Any = None, base_url: str = "",
-                 source: dict | None = None):
-        self._owner = owner          # AnalyzeRule / AnalyzeUrl for delegation
+    def __init__(
+        self, owner: Any = None, base_url: str = "", source: dict | None = None
+    ):
+        self._owner = owner  # AnalyzeRule / AnalyzeUrl for delegation
         self.base_url = base_url
         self._explicit_source = source if isinstance(source, dict) else None
         self._cache: dict[str, str] = {}
@@ -219,7 +227,10 @@ class JavaBridge:
         if self._owner is None or not hasattr(self._owner, "get_string_list"):
             raise RuleErrorNotAvailable("java.getStringList 需要 AnalyzeRule 上下文")
         return json.dumps(
-            self._owner.get_string_list(rule, m_content=m_content, is_url=bool(isUrl)) or [], ensure_ascii=False)
+            self._owner.get_string_list(rule, m_content=m_content, is_url=bool(isUrl))
+            or [],
+            ensure_ascii=False,
+        )
 
     def getElements(self, rule: str) -> list:
         if self._owner is None or not hasattr(self._owner, "get_elements"):
@@ -272,7 +283,10 @@ class JavaBridge:
                 selector = re.sub(
                     r"(\[[^=\]]+=)([^\]'\"]+)(\])",
                     lambda match: (
-                        match.group(1) + '"' + match.group(2).strip() + '"'
+                        match.group(1)
+                        + '"'
+                        + match.group(2).strip()
+                        + '"'
                         + match.group(3)
                     ),
                     selector,
@@ -285,8 +299,11 @@ class JavaBridge:
             # ``parse_doc('<a href=...>')`` creates an html/body document.
             # A Jsoup Element reconstructed from its outer HTML must point at
             # that sole child, rather than the synthetic html root.
-            candidates = element.xpath("./head/* | ./body/*") \
-                if getattr(element, "tag", None) == "html" else []
+            candidates = (
+                element.xpath("./head/* | ./body/*")
+                if getattr(element, "tag", None) == "html"
+                else []
+            )
             if len(candidates) == 1:
                 element = candidates[0]
             if op == "text":
@@ -295,20 +312,23 @@ class JavaBridge:
                 # Jsoup ownText：仅元素自身的直接文本（不含子元素文本）。
                 # xpath("./text()") 返回 smart string，须用 str() 取值
                 # （其 .text 属性恒为 None）。
-                parts = [
-                    str(node).strip()
-                    for node in element.xpath("./text()")
-                ]
+                parts = [str(node).strip() for node in element.xpath("./text()")]
                 return " ".join(p for p in parts if p)
             if op == "html":
                 # Jsoup html()：元素的内部 HTML（不含外层标签）
-                children = element.xpath("./head/* | ./body/*") \
-                    if getattr(element, "tag", None) == "html" else list(element)
+                children = (
+                    element.xpath("./head/* | ./body/*")
+                    if getattr(element, "tag", None) == "html"
+                    else list(element)
+                )
                 inner = "".join(_outer_html(child) for child in children)
                 return inner
             if op == "children":
-                children = element.xpath("./head/* | ./body/*") \
-                    if getattr(element, "tag", None) == "html" else list(element)
+                children = (
+                    element.xpath("./head/* | ./body/*")
+                    if getattr(element, "tag", None) == "html"
+                    else list(element)
+                )
                 return json.dumps(
                     [_outer_html(child) for child in children],
                     ensure_ascii=False,
@@ -332,8 +352,14 @@ class JavaBridge:
         src = getattr(self._owner, "source", None)
         return src if isinstance(src, dict) else None
 
-    def _fetch_analyze_url(self, url_str: str, call_timeout=None, headers=None,
-                           skip_rate_limit: bool = False, expand_url: bool = True) -> Any:
+    def _fetch_analyze_url(
+        self,
+        url_str: str,
+        call_timeout=None,
+        headers=None,
+        skip_rate_limit: bool = False,
+        expand_url: bool = True,
+    ) -> Any:
         """java.ajax/connect honor legado's `url,{option-json}` syntax by
         routing through AnalyzeUrl (charset / headers / method / body).
 
@@ -353,14 +379,18 @@ class JavaBridge:
             header_map_f=headers,
         )
         spec = aurl.spec()
-        timeout = (float(call_timeout) / 1000 if call_timeout
-                   else _default_ajax_timeout())
+        timeout = (
+            float(call_timeout) / 1000 if call_timeout else _default_ajax_timeout()
+        )
         if spec.web_view and not spec.type:
             from .browser_host import browser_host
             from .net import StrResponse, _rate_limiter
+
             host = browser_host()
             if not host.enabled():
-                return StrResponse(spec.url, "", status=0, error="该 URL 需要启用 WebView 插件")
+                return StrResponse(
+                    spec.url, "", status=0, error="该 URL 需要启用 WebView 插件"
+                )
             if not skip_rate_limit:
                 _rate_limiter.acquire_blocking(spec.source_key, spec.concurrent_rate)
             return host.render_request(spec, timeout)
@@ -394,7 +424,7 @@ class JavaBridge:
         from .analyze_url import PARAM_PATTERN
 
         m = PARAM_PATTERN.search(text)
-        option = text[m.start():] if m else ""
+        option = text[m.start() :] if m else ""
         rule = (text[: m.start()] if m else text).strip()
         if not rule.startswith("@js:"):
             return text
@@ -427,18 +457,23 @@ class JavaBridge:
                 from .source_bridge import bridges_for
 
                 src = self._owner_source() or {}
-                cached = JsEvaluator({
-                    "__bridge__": JavaBridge(owner=None, base_url=self.base_url,
-                                             source=src),
-                    "source": src,
-                    "cookie": {}, "cache": {},
-                    "book": None, "result": None,
-                    "baseUrl": self.base_url,
-                    "__ns__": bridges_for(src),
-                })
+                cached = JsEvaluator(
+                    {
+                        "__bridge__": JavaBridge(
+                            owner=None, base_url=self.base_url, source=src
+                        ),
+                        "source": src,
+                        "cookie": {},
+                        "cache": {},
+                        "book": None,
+                        "result": None,
+                        "baseUrl": self.base_url,
+                        "__ns__": bridges_for(src),
+                    }
+                )
             except Exception:  # noqa: BLE001
                 return None
-            self._url_evaluator = cached          # type: ignore[attr-defined]
+            self._url_evaluator = cached  # type: ignore[attr-defined]
         try:
             return cached.eval(code)
         except Exception:  # noqa: BLE001
@@ -455,15 +490,15 @@ class JavaBridge:
         # runCatching 吞异常），书源普遍以 ``!res`` / ``res == null`` 判断
         # 是否拿到数据；把错误文本当正文返回会让 ``JSON.parse(res)`` 抛
         # SyntaxError，掩盖真实原因。
-        if getattr(resp, "error", None) or (
-                getattr(resp, "status", 200) == 0):
+        if getattr(resp, "error", None) or (getattr(resp, "status", 200) == 0):
             return self._ajax_failed(url_str, resp)
         return resp.body
 
     def _ajax_failed(self, url_str: str, resp: Any) -> str:
         """legado 语义：ajax 失败返回空串（JS 侧读作 falsy）。"""
         detail = getattr(resp, "error", None) or (
-            resp.body if resp is not None else None)
+            resp.body if resp is not None else None
+        )
         if detail:
             self.log(f"[ajax] {url_str[:120]} failed: {detail}")
         return ""
@@ -482,7 +517,9 @@ class JavaBridge:
         return self._ajax_many(urls, skip_rate_limit=bool(skipRateLimit))
 
     def ajaxTestAll(self, urls, timeout: int, skipRateLimit: bool = False) -> str:
-        return self._ajax_many(urls, call_timeout=timeout, skip_rate_limit=bool(skipRateLimit))
+        return self._ajax_many(
+            urls, call_timeout=timeout, skip_rate_limit=bool(skipRateLimit)
+        )
 
     def _ajax_many(self, urls, *, call_timeout=None, skip_rate_limit=False) -> str:
         from concurrent.futures import ThreadPoolExecutor
@@ -491,19 +528,34 @@ class JavaBridge:
 
         # Expand scripts in the owning QuickJS thread before dispatch. QuickJS
         # contexts must never be entered from concurrent request workers.
-        expanded = [self._expand_js_url(u[0] if isinstance(u, (list, tuple)) and u else str(u))
-                    for u in (urls if isinstance(urls, (list, tuple)) else [urls])]
+        expanded = [
+            self._expand_js_url(u[0] if isinstance(u, (list, tuple)) and u else str(u))
+            for u in (urls if isinstance(urls, (list, tuple)) else [urls])
+        ]
+
         def one(u_str):
             try:
-                resp = self._fetch_analyze_url(u_str, call_timeout, skip_rate_limit=skip_rate_limit,
-                                               expand_url=False)
-                return {"url": resp.url, "body": resp.body, "code": resp.status,
-                        "headers": resp.headers, "error": resp.error}
+                resp = self._fetch_analyze_url(
+                    u_str,
+                    call_timeout,
+                    skip_rate_limit=skip_rate_limit,
+                    expand_url=False,
+                )
+                return {
+                    "url": resp.url,
+                    "body": resp.body,
+                    "code": resp.status,
+                    "headers": resp.headers,
+                    "error": resp.error,
+                }
             except Exception:  # noqa: BLE001
                 return {"url": u_str, "body": "", "code": -1}
+
         if not expanded:
             return "[]"
-        with ThreadPoolExecutor(max_workers=min(len(expanded), max(1, settings.parser_concurrency))) as pool:
+        with ThreadPoolExecutor(
+            max_workers=min(len(expanded), max(1, settings.parser_concurrency))
+        ) as pool:
             out = list(pool.map(one, expanded))
         return json.dumps(out, ensure_ascii=False)
 
@@ -514,22 +566,37 @@ class JavaBridge:
         src = self._owner_source()
         try:
             resp = post_sync(
-                url, body=body,
+                url,
+                body=body,
                 headers=headers if isinstance(headers, dict) else None,
                 timeout=float(timeout) / 1000 if timeout else None,
                 cookie_jar=src.get("enabledCookieJar") is not False
-                if isinstance(src, dict) else False,
+                if isinstance(src, dict)
+                else False,
             )
-            return json.dumps({
-                "url": resp.url, "body": resp.body, "code": resp.status,
-                "headers": resp.headers, "message": resp.error or "",
-                "method": "POST",
-            }, ensure_ascii=False)
+            return json.dumps(
+                {
+                    "url": resp.url,
+                    "body": resp.body,
+                    "code": resp.status,
+                    "headers": resp.headers,
+                    "message": resp.error or "",
+                    "method": "POST",
+                },
+                ensure_ascii=False,
+            )
         except Exception as exc:  # noqa: BLE001
-            return json.dumps({
-                "url": str(url), "body": "", "code": -1,
-                "headers": {}, "message": str(exc), "method": "POST",
-            }, ensure_ascii=False)
+            return json.dumps(
+                {
+                    "url": str(url),
+                    "body": "",
+                    "code": -1,
+                    "headers": {},
+                    "message": str(exc),
+                    "method": "POST",
+                },
+                ensure_ascii=False,
+            )
 
     def connect(self, urlStr: str, header=None, callTimeout=None) -> str:
         """legado returns a ``StrResponse``; JSON string for the JS wrapper.
@@ -543,13 +610,20 @@ class JavaBridge:
                     header = json.loads(header)
                 except ValueError:
                     header = None
-            resp = self._fetch_analyze_url(urlStr, callTimeout,
-                                           headers=header if isinstance(header, dict) else None)
-            return json.dumps({"url": resp.url, "body": resp.body,
-                               "code": resp.status}, ensure_ascii=False)
+            resp = self._fetch_analyze_url(
+                urlStr,
+                callTimeout,
+                headers=header if isinstance(header, dict) else None,
+            )
+            return json.dumps(
+                {"url": resp.url, "body": resp.body, "code": resp.status},
+                ensure_ascii=False,
+            )
         except Exception as exc:  # noqa: BLE001
-            return json.dumps({"url": urlStr, "body": "", "code": -1,
-                               "error": str(exc)}, ensure_ascii=False)
+            return json.dumps(
+                {"url": urlStr, "body": "", "code": -1, "error": str(exc)},
+                ensure_ascii=False,
+            )
 
     def head(self, url: str, headers=None, timeout=None) -> str:
         """Legado ``java.head`` returning a JS-wrapped ``StrResponse``."""
@@ -558,27 +632,39 @@ class JavaBridge:
         src = self._owner_source()
         try:
             response = fetch_sync_ex(
-                str(url), method="HEAD",
+                str(url),
+                method="HEAD",
                 headers=headers if isinstance(headers, dict) else None,
                 timeout=float(timeout) / 1000 if timeout else None,
                 cookie_jar=src.get("enabledCookieJar") is not False
-                if isinstance(src, dict) else False,
+                if isinstance(src, dict)
+                else False,
                 # jsoup Connection 默认不跟随重定向
                 follow_redirects=False,
             )
-            return json.dumps({
-                "url": response.url,
-                "body": response.body,
-                "code": response.status,
-                "headers": response.headers,
-                "message": response.error or "",
-                "method": "HEAD",
-            }, ensure_ascii=False)
+            return json.dumps(
+                {
+                    "url": response.url,
+                    "body": response.body,
+                    "code": response.status,
+                    "headers": response.headers,
+                    "message": response.error or "",
+                    "method": "HEAD",
+                },
+                ensure_ascii=False,
+            )
         except Exception as exc:  # noqa: BLE001
-            return json.dumps({
-                "url": str(url), "body": "", "code": -1,
-                "headers": {}, "message": str(exc), "method": "HEAD",
-            }, ensure_ascii=False)
+            return json.dumps(
+                {
+                    "url": str(url),
+                    "body": "",
+                    "code": -1,
+                    "headers": {},
+                    "message": str(exc),
+                    "method": "HEAD",
+                },
+                ensure_ascii=False,
+            )
 
     def importScript(self, path: str) -> str:
         """Load a remote script with Legado's URL-keyed CacheManager semantics."""
@@ -628,23 +714,34 @@ class JavaBridge:
                 headers=headers if isinstance(headers, dict) else None,
                 timeout=float(timeout) / 1000 if timeout else None,
                 cookie_jar=src.get("enabledCookieJar") is not False
-                if isinstance(src, dict) else False,
+                if isinstance(src, dict)
+                else False,
                 # legado java.get 走 jsoup Connection：默认不跟随重定向
                 follow_redirects=False,
             )
-            return json.dumps({
-                "url": response.url,
-                "body": response.body,
-                "code": response.status,
-                "headers": response.headers,
-                "message": response.error or "",
-                "method": "GET",
-            }, ensure_ascii=False)
+            return json.dumps(
+                {
+                    "url": response.url,
+                    "body": response.body,
+                    "code": response.status,
+                    "headers": response.headers,
+                    "message": response.error or "",
+                    "method": "GET",
+                },
+                ensure_ascii=False,
+            )
         except Exception as exc:  # noqa: BLE001
-            return json.dumps({
-                "url": target, "body": "", "code": -1,
-                "headers": {}, "message": str(exc), "method": "GET",
-            }, ensure_ascii=False)
+            return json.dumps(
+                {
+                    "url": target,
+                    "body": "",
+                    "code": -1,
+                    "headers": {},
+                    "message": str(exc),
+                    "method": "GET",
+                },
+                ensure_ascii=False,
+            )
 
     def put(self, key, value) -> str:
         """``java.put``：委托宿主 AnalyzeRule 的变量链（参考里 java 即
@@ -719,16 +816,15 @@ class JavaBridge:
             raise ValueError("不支持的 Cipher 模式")
         return json.dumps([b - 256 if b > 127 else b for b in output])
 
-    def aesBase64DecodeToString(self, data, key, transformation="AES/ECB/PKCS7Padding",
-                                iv="") -> str:
+    def aesBase64DecodeToString(
+        self, data, key, transformation="AES/ECB/PKCS7Padding", iv=""
+    ) -> str:
         """Legado/JCA-compatible AES Base64 decoder used by encrypted rules."""
         from .aes_compat import decrypt
 
         parts = str(transformation or "AES/ECB/PKCS7Padding").upper().split("/")
         if not parts or parts[0] != "AES":
-            raise RuleErrorNotAvailable(
-                f"不支持的对称解密算法：{transformation}"
-            )
+            raise RuleErrorNotAvailable(f"不支持的对称解密算法：{transformation}")
         mode = parts[1] if len(parts) > 1 else "ECB"
         padding = parts[2] if len(parts) > 2 else "PKCS7PADDING"
         raw = str(data or "").strip()
@@ -749,7 +845,9 @@ class JavaBridge:
             return ""
 
     def hexDecodeToByteArray(self, value) -> str:
-        return json.dumps([byte if byte < 128 else byte - 256 for byte in bytes.fromhex(str(value))])
+        return json.dumps(
+            [byte if byte < 128 else byte - 256 for byte in bytes.fromhex(str(value))]
+        )
 
     def hexEncodeToString(self, s) -> str:
         return str(s).encode("utf-8").hex()
@@ -798,39 +896,54 @@ class JavaBridge:
         """MD3 encryptStr：密文按 UTF-8 直转 String（失败替换）。"""
         from .symmetric_crypto import _data_bytes, get_symmetric
 
-        return get_symmetric(str(handle)).encrypt(_data_bytes(data, charset)) \
+        return (
+            get_symmetric(str(handle))
+            .encrypt(_data_bytes(data, charset))
             .decode("utf-8", "replace")
+        )
 
     def symDecrypt(self, handle, data) -> str:
         """data 可为字节数组/十六进制串/Base64 串 → JSON 字节数组。"""
         from .symmetric_crypto import get_symmetric
 
         crypto = get_symmetric(str(handle))
-        raw = crypto.decrypt_str_auto(str(data)) if isinstance(data, str) \
+        raw = (
+            crypto.decrypt_str_auto(str(data))
+            if isinstance(data, str)
             else crypto.decrypt(data)
+        )
         return json.dumps(list(raw))
 
     def symDecryptStr(self, handle, data) -> str:
         from .symmetric_crypto import get_symmetric
 
         crypto = get_symmetric(str(handle))
-        return crypto.decrypt_str(data) if isinstance(data, str) \
+        return (
+            crypto.decrypt_str(data)
+            if isinstance(data, str)
             else crypto.decrypt(data).decode("utf-8", "replace")
+        )
 
     def symDecryptHex(self, handle, data) -> str:
         from .symmetric_crypto import base64_to_bytes, get_symmetric
 
         crypto = get_symmetric(str(handle))
-        raw = crypto.decrypt(base64_to_bytes(str(data))) \
-            if isinstance(data, str) else crypto.decrypt(data)
+        raw = (
+            crypto.decrypt(base64_to_bytes(str(data)))
+            if isinstance(data, str)
+            else crypto.decrypt(data)
+        )
         return json.dumps(list(raw))
 
     def symDecryptBase64(self, handle, data) -> str:
         from .symmetric_crypto import base64_to_bytes, get_symmetric
 
         crypto = get_symmetric(str(handle))
-        raw = crypto.decrypt(base64_to_bytes(str(data))) \
-            if isinstance(data, str) else crypto.decrypt(data)
+        raw = (
+            crypto.decrypt(base64_to_bytes(str(data)))
+            if isinstance(data, str)
+            else crypto.decrypt(data)
+        )
         return json.dumps(list(raw))
 
     # ----------------------------------------------------- 摘要与 HMAC（T5）
@@ -868,8 +981,7 @@ class JavaBridge:
         return self.symDecryptStr(self._direct_sym(transformation, key, iv), data)
 
     def aesDecodeArgsBase64Str(self, data, key, mode, padding, iv) -> str:
-        return self.aesDecodeToString(
-            data, key, f"AES/{mode}/{padding}", iv)
+        return self.aesDecodeToString(data, key, f"AES/{mode}/{padding}", iv)
 
     def aesEncodeToByteArray(self, data, key, transformation, iv) -> str:
         return self.symEncrypt(self._direct_sym(transformation, key, iv), data)
@@ -880,15 +992,15 @@ class JavaBridge:
     def aesEncodeToBase64ByteArray(self, data, key, transformation, iv) -> str:
         return self.symEncrypt(self._direct_sym(transformation, key, iv), data)
 
-    def aesEncodeToBase64String(self, data, key,
-                                transformation="AES/ECB/PKCS7Padding", iv="") -> str:
+    def aesEncodeToBase64String(
+        self, data, key, transformation="AES/ECB/PKCS7Padding", iv=""
+    ) -> str:
         if not isinstance(data, (bytes, bytearray, list, tuple)):
             data = _js_string(data)
         return self.symEncryptBase64(self._direct_sym(transformation, key, iv), data)
 
     def aesEncodeArgsBase64Str(self, data, key, mode, padding, iv) -> str:
-        return self.aesEncodeToBase64String(
-            data, key, f"AES/{mode}/{padding}", iv)
+        return self.aesEncodeToBase64String(data, key, f"AES/{mode}/{padding}", iv)
 
     def desDecodeToString(self, data, key, transformation, iv) -> str:
         return self.symDecryptStr(self._direct_sym(transformation, key, iv), data)
@@ -904,7 +1016,8 @@ class JavaBridge:
 
     def tripleDESDecodeStr(self, data, key, mode, padding, iv) -> str:
         return self.symDecryptStr(
-            self._direct_sym(f"DESede/{mode}/{padding}", key, iv), data)
+            self._direct_sym(f"DESede/{mode}/{padding}", key, iv), data
+        )
 
     def tripleDESDecodeArgsBase64Str(self, data, key, mode, padding, iv) -> str:
         from .symmetric_crypto import base64_to_bytes
@@ -912,12 +1025,16 @@ class JavaBridge:
         return self.symDecryptStr(
             self.createSymmetricCrypto(
                 f"DESede/{mode}/{padding}",
-                base64_to_bytes(str(key)), str(iv).encode("utf-8")),
-            data)
+                base64_to_bytes(str(key)),
+                str(iv).encode("utf-8"),
+            ),
+            data,
+        )
 
     def tripleDESEncodeBase64Str(self, data, key, mode, padding, iv) -> str:
         return self.symEncryptBase64(
-            self._direct_sym(f"DESede/{mode}/{padding}", key, iv), data)
+            self._direct_sym(f"DESede/{mode}/{padding}", key, iv), data
+        )
 
     def tripleDESEncodeArgsBase64Str(self, data, key, mode, padding, iv) -> str:
         from .symmetric_crypto import base64_to_bytes
@@ -925,8 +1042,11 @@ class JavaBridge:
         return self.symEncryptBase64(
             self.createSymmetricCrypto(
                 f"DESede/{mode}/{padding}",
-                base64_to_bytes(str(key)), str(iv).encode("utf-8")),
-            data)
+                base64_to_bytes(str(key)),
+                str(iv).encode("utf-8"),
+            ),
+            data,
+        )
 
     # ----------------------------------------------------- 非对称与签名（T5）
     def createAsymmetricCrypto(self, transformation) -> str:
@@ -958,7 +1078,8 @@ class JavaBridge:
         from .symmetric_crypto import asym_encrypt
 
         return base64.b64encode(
-            asym_encrypt(str(handle), data, bool(use_public))).decode("ascii")
+            asym_encrypt(str(handle), data, bool(use_public))
+        ).decode("ascii")
 
     def asymEncryptHex(self, handle, data, use_public=True) -> str:
         from .symmetric_crypto import asym_encrypt
@@ -973,20 +1094,25 @@ class JavaBridge:
     def asymDecryptStr(self, handle, data, use_public=False) -> str:
         from .symmetric_crypto import asym_decrypt
 
-        return asym_decrypt(str(handle), data, bool(use_public)) \
-            .decode("utf-8", "replace")
+        return asym_decrypt(str(handle), data, bool(use_public)).decode(
+            "utf-8", "replace"
+        )
 
     def asymDecryptBase64(self, handle, data, use_public=False) -> str:
         from .symmetric_crypto import asym_decrypt, base64_to_bytes
 
-        return json.dumps(list(asym_decrypt(
-            str(handle), base64_to_bytes(str(data)), bool(use_public))))
+        return json.dumps(
+            list(
+                asym_decrypt(str(handle), base64_to_bytes(str(data)), bool(use_public))
+            )
+        )
 
     def asymDecryptHex(self, handle, data, use_public=False) -> str:
         from .symmetric_crypto import asym_decrypt
 
-        return json.dumps(list(asym_decrypt(
-            str(handle), bytes.fromhex(str(data)), bool(use_public))))
+        return json.dumps(
+            list(asym_decrypt(str(handle), bytes.fromhex(str(data)), bool(use_public)))
+        )
 
     def createSign(self, algorithm) -> str:
         from .symmetric_crypto import create_sign
@@ -1079,16 +1205,24 @@ class JavaBridge:
         from .font_tools import get_ttf
 
         ttf = get_ttf(str(handle))
-        mappings = {"unicodeToGlyphId": "unicode_to_glyph_id", "unicodeToGlyph": "unicode_to_glyph",
-                    "glyphToUnicode": "glyph_to_unicode"}
-        return json.dumps(getattr(ttf, mappings[str(name)], {}) if ttf else {}, ensure_ascii=False)
+        mappings = {
+            "unicodeToGlyphId": "unicode_to_glyph_id",
+            "unicodeToGlyph": "unicode_to_glyph",
+            "glyphToUnicode": "glyph_to_unicode",
+        }
+        return json.dumps(
+            getattr(ttf, mappings[str(name)], {}) if ttf else {}, ensure_ascii=False
+        )
 
     def replaceFont(self, text, error_handle, correct_handle, do_filter=False):
         from .font_tools import get_ttf, replace_font
 
         return replace_font(
-            str(text or ""), get_ttf(str(error_handle)),
-            get_ttf(str(correct_handle)), bool(do_filter))
+            str(text or ""),
+            get_ttf(str(error_handle)),
+            get_ttf(str(correct_handle)),
+            bool(do_filter),
+        )
 
     # ------------------------------------------------------- 文件工具（T5）
     def cacheFile(self, url, save_time=0) -> str:
@@ -1214,8 +1348,7 @@ class JavaBridge:
         raw = archive_entry_bytes(self, str(url or ""), str(path or ""), "zip")
         if raw is None:
             return ""
-        return _decode_text(
-            raw, str(charset_name) if charset_name else None)
+        return _decode_text(raw, str(charset_name) if charset_name else None)
 
     def getRarByteArrayContent(self, url, path) -> str:
         from .file_tools import archive_entry_bytes
@@ -1229,8 +1362,7 @@ class JavaBridge:
         raw = archive_entry_bytes(self, str(url or ""), str(path or ""), "rar")
         if raw is None:
             return ""
-        return _decode_text(
-            raw, str(charset_name) if charset_name else None)
+        return _decode_text(raw, str(charset_name) if charset_name else None)
 
     def get7zByteArrayContent(self, url, path) -> str:
         from .file_tools import archive_entry_bytes
@@ -1244,8 +1376,7 @@ class JavaBridge:
         raw = archive_entry_bytes(self, str(url or ""), str(path or ""), "7z")
         if raw is None:
             return ""
-        return _decode_text(
-            raw, str(charset_name) if charset_name else None)
+        return _decode_text(raw, str(charset_name) if charset_name else None)
 
     # ------------------------------------------------------- 通用工具（T5）
     def strToBytes(self, s, charset=None) -> str:
@@ -1254,8 +1385,10 @@ class JavaBridge:
 
     def bytesToStr(self, b, charset=None) -> str:
         if isinstance(b, str):
-            raw = bytes(int(x) & 0xFF for x in (
-                json.loads(b) if b.strip().startswith("[") else []))
+            raw = bytes(
+                int(x) & 0xFF
+                for x in (json.loads(b) if b.strip().startswith("[") else [])
+            )
         elif isinstance(b, (list, tuple)):
             raw = bytes(int(x) & 0xFF for x in b)
         elif isinstance(b, (bytes, bytearray)):
@@ -1354,8 +1487,9 @@ class JavaBridge:
         t = time.time() if tns in (None, "") else _as_seconds(tns)
         return self._strftime(t, format_, utc=False)
 
-    def timeFormatUTC(self, tms: Any = None, format_: str = "yyyy-MM-dd HH:mm",
-                      sh: Any = 0) -> str:
+    def timeFormatUTC(
+        self, tms: Any = None, format_: str = "yyyy-MM-dd HH:mm", sh: Any = 0
+    ) -> str:
         """legado ``timeFormatUTC(time: Long, format: String, sh: Int)``。
 
         ``sh`` 是 SimpleTimeZone 的原始偏移，单位毫秒。时间也以毫秒传入。
@@ -1371,8 +1505,12 @@ class JavaBridge:
     def _strftime(t: float, format_: Any, utc: bool) -> str:
         fmt = (
             str(format_ or "yyyy-MM-dd HH:mm")
-            .replace("yyyy", "%Y").replace("MM", "%m").replace("dd", "%d")
-            .replace("HH", "%H").replace("mm", "%M").replace("ss", "%S")
+            .replace("yyyy", "%Y")
+            .replace("MM", "%m")
+            .replace("dd", "%d")
+            .replace("HH", "%H")
+            .replace("mm", "%M")
+            .replace("ss", "%S")
         )
         # Windows C time functions reject some pre-epoch timestamps. Date
         # arithmetic also avoids guessing milliseconds from magnitude.
@@ -1387,7 +1525,9 @@ class JavaBridge:
             # Gregorian month/day/weekdays repeat every 400 years. Format a
             # representative cycle, then restore the actual era year.
             anchor = datetime(2000, 1, 1, tzinfo=timezone.utc)
-            cycles, remainder = divmod(t - (anchor - epoch).total_seconds(), 146097 * 86400)
+            cycles, remainder = divmod(
+                t - (anchor - epoch).total_seconds(), 146097 * 86400
+            )
             dt = anchor + timedelta(seconds=remainder)
             year_shift = int(cycles) * 400
         if not utc:
@@ -1432,8 +1572,9 @@ class JavaBridge:
         """
         self.log("[searchBook]", key, searchScope)
 
-    def open(self, name: Any = "", url: Any = None, title: Any = None,
-             origin: Any = None) -> None:
+    def open(
+        self, name: Any = "", url: Any = None, title: Any = None, origin: Any = None
+    ) -> None:
         """legado: RssJsExtensions.open —— 打开宿主页面（这里是登录页）。"""
         self.log("[open]", name, url, title, origin)
 
@@ -1444,49 +1585,110 @@ class JavaBridge:
         source = self._owner_source() or {}
         target = str(url or self.base_url or source.get("bookSourceUrl") or "")
         headers = AnalyzeUrl(target, source=source).spec().headers if target else {}
-        response = browser_host().render_inline(target, html=str(html or ""), js=str(js or ""),
-            headers=headers, cookie_jar=source.get("enabledCookieJar") is not False,
+        response = browser_host().render_inline(
+            target,
+            html=str(html or ""),
+            js=str(js or ""),
+            headers=headers,
+            cookie_jar=source.get("enabledCookieJar") is not False,
             source_key=str(source.get("bookSourceUrl") or target),
-            timeout=_default_ajax_timeout() * 1000, **options)
+            timeout=_default_ajax_timeout() * 1000,
+            **options,
+        )
         if response.error:
             raise RuleError(response.error)
         return response.body
 
-    def webView(self, html: Any = "", url: Any = "", js: Any = "", cacheFirst: bool = False) -> str:
+    def webView(
+        self, html: Any = "", url: Any = "", js: Any = "", cacheFirst: bool = False
+    ) -> str:
         return self._browser_result(html, url, js, cache_first=cacheFirst)
 
     def getVerificationCode(self, imageUrl: str) -> str:
         from .browser_host import browser_host
 
-        return browser_host().request_verification_code(str(imageUrl or ""),
-            source=self._owner_source() or {}, base_url=self.base_url)
+        return browser_host().request_verification_code(
+            str(imageUrl or ""),
+            source=self._owner_source() or {},
+            base_url=self.base_url,
+        )
 
     def startBrowser(self, url: str, title: str, html: str | None = None) -> None:
         from .browser_host import browser_host
 
-        browser_host().request_verification(url, title, source=self._owner_source() or {},
-                                            html=html, wait=False, refetch=True)
+        browser_host().request_verification(
+            url,
+            title,
+            source=self._owner_source() or {},
+            html=html,
+            wait=False,
+            refetch=True,
+        )
 
-    def startBrowserAwait(self, url: str, title: str, refetchAfterSuccess: bool = True,
-                          html: str | None = None) -> str:
+    def startBrowserAwait(
+        self,
+        url: str,
+        title: str,
+        refetchAfterSuccess: bool = True,
+        html: str | None = None,
+    ) -> str:
         from .browser_host import browser_host
 
-        response = browser_host().request_verification(url, title, source=self._owner_source() or {},
-            html=html, wait=True, refetch=refetchAfterSuccess)
+        response = browser_host().request_verification(
+            url,
+            title,
+            source=self._owner_source() or {},
+            html=html,
+            wait=True,
+            refetch=refetchAfterSuccess,
+        )
         if response is None:
             raise RuleError("浏览器验证未返回结果")
-        return json.dumps({"url": response.url, "body": response.body, "code": response.status,
-                           "headers": response.headers}, ensure_ascii=True)
+        return json.dumps(
+            {
+                "url": response.url,
+                "body": response.body,
+                "code": response.status,
+                "headers": response.headers,
+            },
+            ensure_ascii=True,
+        )
 
-    def webViewGetSource(self, html, url, js, sourceRegex: str,
-                         cacheFirst: bool = False, delayTime: int = 0) -> str:
-        return self._browser_result(html, url, js, source_regex=str(sourceRegex or ""),
-                                    cache_first=cacheFirst, delay_time=delayTime)
+    def webViewGetSource(
+        self,
+        html,
+        url,
+        js,
+        sourceRegex: str,
+        cacheFirst: bool = False,
+        delayTime: int = 0,
+    ) -> str:
+        return self._browser_result(
+            html,
+            url,
+            js,
+            source_regex=str(sourceRegex or ""),
+            cache_first=cacheFirst,
+            delay_time=delayTime,
+        )
 
-    def webViewGetOverrideUrl(self, html, url, js, overrideUrlRegex: str,
-                              cacheFirst: bool = False, delayTime: int = 0) -> str:
-        return self._browser_result(html, url, js, override_url_regex=str(overrideUrlRegex or ""),
-                                    cache_first=cacheFirst, delay_time=delayTime)
+    def webViewGetOverrideUrl(
+        self,
+        html,
+        url,
+        js,
+        overrideUrlRegex: str,
+        cacheFirst: bool = False,
+        delayTime: int = 0,
+    ) -> str:
+        return self._browser_result(
+            html,
+            url,
+            js,
+            override_url_regex=str(overrideUrlRegex or ""),
+            cache_first=cacheFirst,
+            delay_time=delayTime,
+        )
 
     def refreshExplore(self) -> None:
         """legado: BaseSource.refreshExplore / SourceLoginJsExtensions。"""
@@ -1526,7 +1728,11 @@ class JavaBridge:
             from . import source_state
 
             value = source_state.get_cookie(str(url))
-            return source_state.cookie_to_map(value).get(str(key), "") if key is not None else value
+            return (
+                source_state.cookie_to_map(value).get(str(key), "")
+                if key is not None
+                else value
+            )
         except Exception:  # noqa: BLE001
             return ""
 
@@ -1579,8 +1785,7 @@ class JavaBridge:
         """
         import gzip as _gzip
 
-        return base64.b64encode(
-            _gzip.compress(str(s).encode("utf-8"))).decode()
+        return base64.b64encode(_gzip.compress(str(s).encode("utf-8"))).decode()
 
     def ungzip(self, s) -> str:
         import gzip as _gzip
@@ -1659,7 +1864,8 @@ def _to_jsonable(obj: Any) -> Any:
 
 
 _BRIDGE_METHODS = [
-    name for name in dir(JavaBridge)
+    name
+    for name in dir(JavaBridge)
     if not name.startswith("_") and callable(getattr(JavaBridge, name))
 ]
 # 说明：JsEvaluator 现按传入桥实例的 dir() 动态收集方法（见 _ns_methods），
@@ -1741,7 +1947,8 @@ def _binding_expression(value: Any) -> str:
         markup = json.dumps(_outer_html(value), ensure_ascii=False)
         return f"globalThis.__vJsoupElement({markup})"
     if isinstance(value, HtmlElements) or (
-        isinstance(value, (list, tuple)) and value
+        isinstance(value, (list, tuple))
+        and value
         and all(isinstance(item, HTML_ELEMENT) for item in value)
     ):
         markup = json.dumps([_outer_html(item) for item in value], ensure_ascii=False)
@@ -1788,17 +1995,18 @@ class JsEvaluator:
         # chapter / rssArticle 同理（BookChapter / RssArticle 实体桥）：
         # 目录/正文/RSS 解析按元素换实体，桥实例常驻 + retarget 才能让
         # 既有 JS 方法闭包始终命中当前实体。
-        for _entity, _cls in (("chapter", "ChapterBridge"),
-                              ("rssArticle", "ChapterBridge")):
+        for _entity, _cls in (
+            ("chapter", "ChapterBridge"),
+            ("rssArticle", "ChapterBridge"),
+        ):
             if _entity not in self.ns_bridges and isinstance(
-                    bindings.get(_entity), dict):
+                bindings.get(_entity), dict
+            ):
                 try:
                     import importlib
 
-                    _sb = importlib.import_module(".source_bridge",
-                                                  __package__)
-                    self.ns_bridges[_entity] = getattr(_sb, _cls)(
-                        bindings[_entity])
+                    _sb = importlib.import_module(".source_bridge", __package__)
+                    self.ns_bridges[_entity] = getattr(_sb, _cls)(bindings[_entity])
                 except Exception:  # noqa: BLE001
                     pass
         if self.engine == "quickjs":
@@ -1816,9 +2024,9 @@ class JsEvaluator:
         # 需要 java._http / java._strBytes 这些内部桥来真正发 HTTP、转字节。
         # 仅收集可调用成员，_cache/_owner 等数据属性会被 callable 过滤掉。
         return [
-            name for name in dir(obj)
-            if not name.startswith("__")
-            and callable(getattr(obj, name, None))
+            name
+            for name in dir(obj)
+            if not name.startswith("__") and callable(getattr(obj, name, None))
         ]
 
     @staticmethod
@@ -1826,13 +2034,19 @@ class JsEvaluator:
         """Only bridge-declared bean properties cross the host boundary."""
         lines = []
         for prop, accessors in getattr(bridge, "_js_properties", {}).items():
-            getter, setter = (accessors, None) if isinstance(accessors, str) else accessors
+            getter, setter = (
+                (accessors, None) if isinstance(accessors, str) else accessors
+            )
             if not prop.isidentifier() or not getter.isidentifier():
                 continue
-            descriptor = f"enumerable:true,get:function(){{return {namespace}.{getter}();}}"
+            descriptor = (
+                f"enumerable:true,get:function(){{return {namespace}.{getter}();}}"
+            )
             if setter and setter.isidentifier():
                 descriptor += f",set:function(value){{{namespace}.{setter}(value);}}"
-            lines.append(f"Object.defineProperty({namespace},{json.dumps(prop)},{{{descriptor}}});")
+            lines.append(
+                f"Object.defineProperty({namespace},{json.dumps(prop)},{{{descriptor}}});"
+            )
         return lines
 
     # ------------------------------------------------------------- quickjs
@@ -1848,10 +2062,12 @@ class JsEvaluator:
         ctx.add_callable("__py_java_dispatch", self.java_runtime.dispatch)
         # Embedded page scripts often use window as the global namespace.
         # This alias exposes JS globals only; DOM APIs still require @webjs.
-        lines: list[str] = ["var java = {}; var window = globalThis; var self = globalThis;",
+        lines: list[str] = [
+            "var java = {}; var window = globalThis; var self = globalThis;",
             "function __hostCall(fn,args){var payload=JSON.stringify(args,function(k,v){"
             "return typeof __javaToHost==='function'?__javaToHost(v):v;});var r=JSON.parse(fn(payload));"
-            "if(r.error!==undefined){var e=new Error(r.error);e.name=r.name;throw e;}return r.value;}"]
+            "if(r.error!==undefined){var e=new Error(r.error);e.name=r.name;throw e;}return r.value;}",
+        ]
         for name in self._ns_methods(self.bridge):
             fn = getattr(self.bridge, name, None)
             if fn is None or not callable(fn):
@@ -1865,9 +2081,7 @@ class JsEvaluator:
                 f"Array.prototype.slice.call(arguments)); }};"
             )
         lines.extend(self._property_bindings("java", self.bridge))
-        self._ns_names: set[str] = {
-            ns for ns in self.ns_bridges if ns.isidentifier()
-        }
+        self._ns_names: set[str] = {ns for ns in self.ns_bridges if ns.isidentifier()}
         for ns, obj in self.ns_bridges.items():
             if ns not in self._ns_names:
                 continue
@@ -1877,9 +2091,7 @@ class JsEvaluator:
                 if fn is None:
                     continue
                 try:
-                    ctx.add_callable(
-                        f"__py_ns_{ns}_{name}", _quickjs_callback(fn)
-                    )
+                    ctx.add_callable(f"__py_ns_{ns}_{name}", _quickjs_callback(fn))
                 except Exception:  # noqa: BLE001
                     continue
                 lines.append(
@@ -1899,7 +2111,9 @@ class JsEvaluator:
         lines.append(_JSOUP_OBJECTS)
         lines.append(_LEGADO_OBJECTS)
         lines.append(_JAVA_RUNTIME)
-        lines.append("__installJavaRuntime(" + json.dumps(self.java_runtime.manifest()) + ");")
+        lines.append(
+            "__installJavaRuntime(" + json.dumps(self.java_runtime.manifest()) + ");"
+        )
         lines.append(LEAK_HELPER_JS)
         lines.append(_B64_BYTES_JS)
         for k, v in bindings.items():
@@ -1961,8 +2175,7 @@ class JsEvaluator:
                         f"for(var p in d){{globalThis.{k}[p]=d[p];}}}})();"
                     )
                 except Exception as exc:  # noqa: BLE001
-                    raise JsUnavailableError(
-                        f"JS 绑定更新失败: {exc}") from exc
+                    raise JsUnavailableError(f"JS 绑定更新失败: {exc}") from exc
                 continue
             self.set_binding(k, v)
 
@@ -1971,9 +2184,7 @@ class JsEvaluator:
         if not key.isidentifier():
             return
         try:
-            self._quickjs_ctx.eval(
-                f"globalThis.{key} = {_binding_expression(value)};"
-            )
+            self._quickjs_ctx.eval(f"globalThis.{key} = {_binding_expression(value)};")
         except Exception as exc:  # noqa: BLE001
             raise JsUnavailableError(f"JS 绑定更新失败: {exc}") from exc
 
@@ -1986,14 +2197,21 @@ class JsEvaluator:
             # Give each rule its own lexical declarations while preserving var
             # and global assignments in the shared runtime. Repeated list-field
             # rules commonly declare the same let/const names.
-            envelope = json.loads(self._quickjs_ctx.eval("__javaRuleResult(eval(" + json.dumps(code) + "))"))
+            envelope = json.loads(
+                self._quickjs_ctx.eval(
+                    "__javaRuleResult(eval(" + json.dumps(code) + "))"
+                )
+            )
             result = envelope.get("value")
             if envelope["type"] in ("htmlElement", "htmlElements"):
                 from .analyzer_css import HtmlElements
 
                 dom = self.bridge._jsoup_dom
-                result = (dom.node(result) if envelope["type"] == "htmlElement"
-                          else HtmlElements(dom.node(token) for token in result))
+                result = (
+                    dom.node(result)
+                    if envelope["type"] == "htmlElement"
+                    else HtmlElements(dom.node(token) for token in result)
+                )
             elif envelope["type"] == "number":
                 result = float(result)
             elif envelope["type"] == "bigint":
@@ -2004,8 +2222,12 @@ class JsEvaluator:
             raise
         except Exception as exc:  # noqa: BLE001
             raise RuleJSError(f"JS 执行出错: {exc}") from exc
-        if isinstance(result, float) and math.isfinite(result) and result == int(result) \
-                and abs(result) < 1e15:
+        if (
+            isinstance(result, float)
+            and math.isfinite(result)
+            and result == int(result)
+            and abs(result) < 1e15
+        ):
             return str(int(result))
         return result
 

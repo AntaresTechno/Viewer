@@ -14,8 +14,16 @@ const executing = ref(false);
 const error = ref("");
 const resolved = ref<ProtocolAction | null>(null);
 const result = ref<ProtocolImportResult | null>(null);
-const { preview, selected, selectedSources, invalidate, load: loadPreview } = useSourceImportPreview();
-const isSourceImport = computed(() => resolved.value?.handler === "protocol_legado" && resolved.value.action === "source.import");
+const {
+  preview,
+  selected,
+  selectedSources,
+  invalidate,
+  load: loadPreview,
+} = useSourceImportPreview();
+const isSourceImport = computed(
+  () => resolved.value?.handler === "protocol_legado" && resolved.value.action === "source.import",
+);
 let resolveVersion = 0;
 
 function one(value: unknown): string {
@@ -67,8 +75,10 @@ async function execute() {
       return;
     }
     if (isSourceImport.value && !selectedSources.value.length) return;
-    const value = await api.protocolExecute(action,
-      isSourceImport.value ? JSON.stringify(selectedSources.value) : undefined);
+    const value = await api.protocolExecute(
+      action,
+      isSourceImport.value ? JSON.stringify(selectedSources.value) : undefined,
+    );
     if (resolved.value === action) result.value = value;
   } catch (e) {
     if (resolved.value === action) error.value = errMsg(e);
@@ -106,7 +116,10 @@ watch(() => route.fullPath, resolve, { immediate: true });
         </div>
 
         <div v-if="result" class="success">
-          <div>导入完成：新增 {{ result.added }}，更新 {{ result.updated }}，跳过 {{ result.skipped }}。</div>
+          <div
+            >导入完成：新增 {{ result.added }}，更新 {{ result.updated }}，跳过
+            {{ result.skipped }}。</div
+          >
           <div v-if="result.classified" class="classified">
             <span>书源 {{ result.classified.books }}</span>
             <span>订阅 {{ result.classified.subscriptions }}</span>
@@ -116,22 +129,68 @@ watch(() => route.fullPath, resolve, { immediate: true });
           </div>
         </div>
         <template v-else>
-          <SourceImportPicker v-if="preview" v-model="selected" :items="preview.items" :disabled="executing" />
-          <p v-else class="warning">先加载来源列表，查看识别类型并勾选要导入的来源。确认后才会写入。</p>
+          <SourceImportPicker
+            v-if="preview"
+            v-model="selected"
+            :items="preview.items"
+            :disabled="executing"
+          />
+          <p v-else class="warning"
+            >先加载来源列表，查看识别类型并勾选要导入的来源。确认后才会写入。</p
+          >
         </template>
-        <p v-for="warning in result?.warnings || []" :key="warning" class="warning">{{ warning }}</p>
+        <p v-for="warning in result?.warnings || []" :key="warning" class="warning">{{
+          warning
+        }}</p>
 
         <div class="actions">
           <MiuixButton @click="router.push('/shelf')">取消</MiuixButton>
           <template v-if="result">
-            <MiuixButton v-if="result.classified?.books" @click="router.push('/admin/sources')">查看书源</MiuixButton>
-            <MiuixButton v-if="result.classified?.subscriptions" @click="router.push('/admin/rss-sources')">查看订阅源</MiuixButton>
-            <MiuixButton v-if="(result.classified?.comic || 0) + (result.classified?.audio || 0) + (result.classified?.video || 0)" type="primary" @click="router.push('/admin/media-sources')">查看媒体源</MiuixButton>
+            <MiuixButton v-if="result.classified?.books" @click="router.push('/admin/sources')"
+              >查看书源</MiuixButton
+            >
+            <MiuixButton
+              v-if="result.classified?.subscriptions"
+              @click="router.push('/admin/rss-sources')"
+              >查看订阅源</MiuixButton
+            >
+            <MiuixButton
+              v-if="
+                (result.classified?.comic || 0) +
+                (result.classified?.audio || 0) +
+                (result.classified?.video || 0)
+              "
+              type="primary"
+              @click="router.push('/admin/media-sources')"
+              >查看媒体源</MiuixButton
+            >
           </template>
           <template v-else>
-            <MiuixButton v-if="preview" :disabled="executing" @click="invalidate(); execute()">重新加载</MiuixButton>
-            <MiuixButton type="primary" :disabled="executing || (!!preview && !selectedSources.length)" @click="execute">
-              {{ executing ? (preview ? "正在导入…" : "正在加载…") : (preview ? `导入所选（${selectedSources.length}）` : isSourceImport ? "加载来源列表" : "确认执行") }}
+            <MiuixButton
+              v-if="preview"
+              :disabled="executing"
+              @click="
+                invalidate();
+                execute();
+              "
+              >重新加载</MiuixButton
+            >
+            <MiuixButton
+              type="primary"
+              :disabled="executing || (!!preview && !selectedSources.length)"
+              @click="execute"
+            >
+              {{
+                executing
+                  ? preview
+                    ? "正在导入…"
+                    : "正在加载…"
+                  : preview
+                    ? `导入所选（${selectedSources.length}）`
+                    : isSourceImport
+                      ? "加载来源列表"
+                      : "确认执行"
+              }}
             </MiuixButton>
           </template>
         </div>
@@ -150,27 +209,109 @@ watch(() => route.fullPath, resolve, { immediate: true });
 </template>
 
 <style scoped>
-.protocol-page { max-width: 760px; margin: 0 auto; }
-.page-head { margin-bottom: 18px; }
-.page-sub { margin: 4px 0 0; color: var(--m-color-on-surface-secondary); }
-.action-card { --app-card-pad: 22px; }
-.content { display: grid; gap: 12px; }
-.protocol-badge { width: fit-content; padding: 4px 10px; border-radius: 999px; background: var(--m-color-secondary-container); color: var(--m-color-on-secondary-container); font: 600 12px Consolas, monospace; }
-.description,.warning,.bridge-help { color: var(--m-color-on-surface-secondary); font-size: 13px; }
-.field { display: grid; grid-template-columns: 96px minmax(0, 1fr); gap: 10px; align-items: start; padding: 10px 0; border-top: 1px solid var(--m-color-outline-variant); }
-.field span { color: var(--m-color-on-surface-secondary); font-size: 13px; }
-.field code { overflow-wrap: anywhere; color: var(--m-color-on-surface); }
-.success { padding: 12px; border-radius: 12px; background: var(--m-color-secondary-container); color: var(--m-color-on-secondary-container); }
-.classified { display: flex; flex-wrap: wrap; gap: 7px; margin-top: 9px; }
-.classified span { padding: 3px 8px; border-radius: 999px; background: color-mix(in srgb, currentColor 10%, transparent); font-size: 12px; }
-.actions { display: flex; justify-content: flex-end; gap: 8px; margin-top: 4px; }
-.state { min-height: 180px; display: grid; place-content: center; justify-items: center; gap: 12px; color: var(--m-color-on-surface-secondary); text-align: center; }
-.inline-error { margin: 14px 0 0; color: var(--m-color-error); }
-.bridge-help { text-align: center; }
-.bridge-help code { overflow-wrap: anywhere; }
+.protocol-page {
+  max-width: 760px;
+  margin: 0 auto;
+}
+.page-head {
+  margin-bottom: 18px;
+}
+.page-sub {
+  margin: 4px 0 0;
+  color: var(--m-color-on-surface-secondary);
+}
+.action-card {
+  --app-card-pad: 22px;
+}
+.content {
+  display: grid;
+  gap: 12px;
+}
+.protocol-badge {
+  width: fit-content;
+  padding: 4px 10px;
+  border-radius: 999px;
+  background: var(--m-color-secondary-container);
+  color: var(--m-color-on-secondary-container);
+  font:
+    600 12px Consolas,
+    monospace;
+}
+.description,
+.warning,
+.bridge-help {
+  color: var(--m-color-on-surface-secondary);
+  font-size: 13px;
+}
+.field {
+  display: grid;
+  grid-template-columns: 96px minmax(0, 1fr);
+  gap: 10px;
+  align-items: start;
+  padding: 10px 0;
+  border-top: 1px solid var(--m-color-outline-variant);
+}
+.field span {
+  color: var(--m-color-on-surface-secondary);
+  font-size: 13px;
+}
+.field code {
+  overflow-wrap: anywhere;
+  color: var(--m-color-on-surface);
+}
+.success {
+  padding: 12px;
+  border-radius: 12px;
+  background: var(--m-color-secondary-container);
+  color: var(--m-color-on-secondary-container);
+}
+.classified {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 7px;
+  margin-top: 9px;
+}
+.classified span {
+  padding: 3px 8px;
+  border-radius: 999px;
+  background: color-mix(in srgb, currentColor 10%, transparent);
+  font-size: 12px;
+}
+.actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+  margin-top: 4px;
+}
+.state {
+  min-height: 180px;
+  display: grid;
+  place-content: center;
+  justify-items: center;
+  gap: 12px;
+  color: var(--m-color-on-surface-secondary);
+  text-align: center;
+}
+.inline-error {
+  margin: 14px 0 0;
+  color: var(--m-color-error);
+}
+.bridge-help {
+  text-align: center;
+}
+.bridge-help code {
+  overflow-wrap: anywhere;
+}
 @media (max-width: 600px) {
-  .field { grid-template-columns: 1fr; gap: 5px; }
-  .actions { justify-content: stretch; }
-  .actions > * { flex: 1; }
+  .field {
+    grid-template-columns: 1fr;
+    gap: 5px;
+  }
+  .actions {
+    justify-content: stretch;
+  }
+  .actions > * {
+    flex: 1;
+  }
 }
 </style>

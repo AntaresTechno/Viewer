@@ -1,4 +1,5 @@
 """Shared RSS-source import used by the RSS UI and protocol adapters."""
+
 from __future__ import annotations
 
 import json

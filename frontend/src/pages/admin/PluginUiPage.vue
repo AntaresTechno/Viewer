@@ -103,28 +103,33 @@ async function onMessage(event: MessageEvent) {
   if (typeof value.id !== "string") return;
   const target = frame.value?.contentWindow;
   if (value.type === "dialog") {
-    const options = value.options && typeof value.options === "object"
-      ? value.options
-      : {};
+    const options = value.options && typeof value.options === "object" ? value.options : {};
     try {
-      const confirmed = value.kind === "confirm"
-        ? await showConfirm(value.message, options)
-        : (await showAlert(value.message, options), true);
-      target?.postMessage({
-        channel: CHANNEL,
-        type: "response",
-        id: value.id,
-        ok: true,
-        data: confirmed,
-      }, "*");
+      const confirmed =
+        value.kind === "confirm"
+          ? await showConfirm(value.message, options)
+          : (await showAlert(value.message, options), true);
+      target?.postMessage(
+        {
+          channel: CHANNEL,
+          type: "response",
+          id: value.id,
+          ok: true,
+          data: confirmed,
+        },
+        "*",
+      );
     } catch (e) {
-      target?.postMessage({
-        channel: CHANNEL,
-        type: "response",
-        id: value.id,
-        ok: false,
-        error: errMsg(e),
-      }, "*");
+      target?.postMessage(
+        {
+          channel: CHANNEL,
+          type: "response",
+          id: value.id,
+          ok: false,
+          error: errMsg(e),
+        },
+        "*",
+      );
     }
     return;
   }
@@ -138,13 +143,16 @@ async function onMessage(event: MessageEvent) {
     );
     target?.postMessage({ channel: CHANNEL, type: "response", id: value.id, ok: true, data }, "*");
   } catch (e) {
-    target?.postMessage({
-      channel: CHANNEL,
-      type: "response",
-      id: value.id,
-      ok: false,
-      error: errMsg(e),
-    }, "*");
+    target?.postMessage(
+      {
+        channel: CHANNEL,
+        type: "response",
+        id: value.id,
+        ok: false,
+        error: errMsg(e),
+      },
+      "*",
+    );
   }
 }
 
@@ -160,7 +168,9 @@ watch(() => props.name, load);
   <div class="plugin-ui-page">
     <div class="bar">
       <div>
-        <button class="back" type="button" @click="router.push('/admin/plugins')">← 插件管理</button>
+        <button class="back" type="button" @click="router.push('/admin/plugins')"
+          >← 插件管理</button
+        >
         <h2 class="page-title">{{ payload?.title || "插件界面" }}</h2>
       </div>
       <MiuixButton v-if="error" @click="load">重新加载</MiuixButton>
@@ -179,11 +189,42 @@ watch(() => props.name, load);
 </template>
 
 <style scoped>
-.plugin-ui-page { min-height: calc(100vh - 72px); }
-.bar { display: flex; align-items: end; justify-content: space-between; gap: 16px; margin-bottom: 14px; }
-.back { border: 0; padding: 0; color: var(--m-color-primary); background: transparent; font: inherit; cursor: pointer; }
-.page-title { margin: 7px 0 0; }
-.state { padding: 40px 16px; color: var(--m-color-on-surface-secondary); text-align: center; }
-.state.error { color: var(--m-color-error); }
-.plugin-frame { display: block; box-sizing: border-box; width: 100%; min-height: calc(100vh - 170px); border: 0; border-radius: 20px; background: var(--m-color-surface); }
+.plugin-ui-page {
+  min-height: calc(100vh - 72px);
+}
+.bar {
+  display: flex;
+  align-items: end;
+  justify-content: space-between;
+  gap: 16px;
+  margin-bottom: 14px;
+}
+.back {
+  border: 0;
+  padding: 0;
+  color: var(--m-color-primary);
+  background: transparent;
+  font: inherit;
+  cursor: pointer;
+}
+.page-title {
+  margin: 7px 0 0;
+}
+.state {
+  padding: 40px 16px;
+  color: var(--m-color-on-surface-secondary);
+  text-align: center;
+}
+.state.error {
+  color: var(--m-color-error);
+}
+.plugin-frame {
+  display: block;
+  box-sizing: border-box;
+  width: 100%;
+  min-height: calc(100vh - 170px);
+  border: 0;
+  border-radius: 20px;
+  background: var(--m-color-surface);
+}
 </style>

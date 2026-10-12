@@ -10,6 +10,7 @@
 - ``java.getStringList`` 返回 JS 数组、``cookie.cookieToMap`` 返回 Map、
   ``java.getElement(s)`` 返回带 select/attr/text 的元素对象。
 """
+
 import json
 
 from app.legado_rule.analyze_rule import AnalyzeRule
@@ -18,7 +19,9 @@ SRC = {"bookSourceUrl": "https://vb.example", "bookSourceName": "VB", "jsLib": "
 
 
 def _ar(content="x", **kw):
-    ar = AnalyzeRule(source=SRC, base_url=kw.pop("base_url", "https://vb.example/"), **kw)
+    ar = AnalyzeRule(
+        source=SRC, base_url=kw.pop("base_url", "https://vb.example/"), **kw
+    )
     ar.set_content(content)
     return ar
 
@@ -48,7 +51,7 @@ def test_rule_put_writes_book_variable_map():
     ar = _ar(book=book)
     # 参考契约：@put 的值同样作为规则求值（putRule → getString(value)）；
     # putPattern 为 [^}]+?，值内不能含 `}`，字面量用 @js: 前缀。
-    ar.get_string("@put:{\"rk\":\"@js:'rv'\"}placeholder")
+    ar.get_string('@put:{"rk":"@js:\'rv\'"}placeholder')
     assert json.loads(book["variableMap"])["rk"] == "rv"
 
 
@@ -57,7 +60,7 @@ def test_put_value_with_braces_is_skipped_like_legado():
     # 整条 put 被静默丢弃。保持一致（不引入超集行为）。
     book = {"name": "A", "bookUrl": "u1"}
     ar = _ar(book=book)
-    ar.get_string("@put:{\"rk\":\"{{'rv'}}\"}placeholder")
+    ar.get_string('@put:{"rk":"{{\'rv\'}}"}placeholder')
     assert "variableMap" not in book
 
 
@@ -180,7 +183,7 @@ def test_get_elements_supports_element_calls():
 
 
 def test_element_html_and_own_text():
-    ar = _ar('<div>pre<span>in</span></div>')
+    ar = _ar("<div>pre<span>in</span></div>")
     assert ar.eval_js("java.getElement('@css:div').html()") == "pre<span>in</span>"
     assert ar.eval_js("java.getElement('@css:div').ownText()") == "pre"
     assert ar.eval_js("java.getElement('@css:span').text()") == "in"

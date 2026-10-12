@@ -40,17 +40,11 @@ function enqueue(
   });
 }
 
-export async function showAlert(
-  message: unknown,
-  options: AppDialogOptions = {},
-): Promise<void> {
+export async function showAlert(message: unknown, options: AppDialogOptions = {}): Promise<void> {
   await enqueue("alert", message, options);
 }
 
-export function showConfirm(
-  message: unknown,
-  options: AppDialogOptions = {},
-): Promise<boolean> {
+export function showConfirm(message: unknown, options: AppDialogOptions = {}): Promise<boolean> {
   return enqueue("confirm", message, options);
 }
 

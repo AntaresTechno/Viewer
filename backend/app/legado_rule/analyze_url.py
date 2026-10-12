@@ -1,4 +1,5 @@
 """Port of AnalyzeUrl.kt — URL template expansion and request options."""
+
 from __future__ import annotations
 
 import json
@@ -65,11 +66,15 @@ def get_absolute_url(base_url: str | None, relative: str) -> str:
     # HttpUrl drops embedded ASCII CR/LF/tab in addresses. Rule URLs can carry
     # request options; preserve that suffix verbatim, including body whitespace.
     option = PARAM_PATTERN.search(rel)
-    suffix = rel[option.start():] if option else ""
-    rel = (rel[:option.start()] if option else rel).translate({10: None, 13: None, 9: None})
+    suffix = rel[option.start() :] if option else ""
+    rel = (rel[: option.start()] if option else rel).translate(
+        {10: None, 13: None, 9: None}
+    )
     if not base_url:
         return rel + suffix
-    base = PARAM_PATTERN.split(base_url, maxsplit=1)[0].translate({10: None, 13: None, 9: None})
+    base = PARAM_PATTERN.split(base_url, maxsplit=1)[0].translate(
+        {10: None, 13: None, 9: None}
+    )
     if rel.startswith(("http://", "https://", "data:", "ws://", "wss://")):
         return rel + suffix
     if rel.lower().startswith("javascript"):
@@ -239,7 +244,7 @@ class AnalyzeUrl:
         result = self.rule_url
         for m in JS_PATTERN.finditer(self.rule_url):
             if m.start() > start:
-                before = self.rule_url[start:m.start()].strip()
+                before = self.rule_url[start : m.start()].strip()
                 if before:
                     result = before.replace("@result", str(result))
             js_code = m.group(2) or m.group(1)
@@ -283,7 +288,7 @@ class AnalyzeUrl:
             self.base_url = bu
 
         if m:
-            option_str = self.rule_url[m.end():]
+            option_str = self.rule_url[m.end() :]
             option = self._parse_option(option_str)
             if option:
                 method = (option.get("method") or "").strip().upper()
@@ -308,17 +313,21 @@ class AnalyzeUrl:
                         self.header_map[str(hk)] = _flatten(hv)
                 if option.get("body") is not None:
                     self.body = _flatten(option["body"])
-                self.type = (str(option["type"]) if option.get("type") else None)
-                self.charset = (str(option["charset"]) if option.get("charset") else None)
+                self.type = str(option["type"]) if option.get("type") else None
+                self.charset = str(option["charset"]) if option.get("charset") else None
                 try:
                     self.retry = int(option.get("retry") or 0)
                 except (TypeError, ValueError):
                     self.retry = 0
                 wv = option.get("webView")
-                self.use_web_view = wv is not None and wv is not False and wv not in ("", "false")
+                self.use_web_view = (
+                    wv is not None and wv is not False and wv not in ("", "false")
+                )
                 if option.get("webJs"):
                     self.web_js = str(option["webJs"])
-                self.web_view_delay_time = max(0, int(option.get("webViewDelayTime") or 0))
+                self.web_view_delay_time = max(
+                    0, int(option.get("webViewDelayTime") or 0)
+                )
                 if option.get("bodyJs"):
                     self.body_js = str(option["bodyJs"])
                 js_opt = option.get("js")
@@ -331,12 +340,15 @@ class AnalyzeUrl:
         if self.method == "GET":
             pos = self.url.find("?")
             if pos != -1:
-                self.encoded_query = _encode_query(self.url[pos + 1:])
+                self.encoded_query = _encode_query(self.url[pos + 1 :])
                 self.url_no_query = self.url[:pos]
         elif self.method == "POST":
-            if self.body and not _looks_structured(self.body) and \
-                    "Content-Type" not in {k.title(): k for k in self.header_map} and \
-                    not any(k.lower() == "content-type" for k in self.header_map):
+            if (
+                self.body
+                and not _looks_structured(self.body)
+                and "Content-Type" not in {k.title(): k for k in self.header_map}
+                and not any(k.lower() == "content-type" for k in self.header_map)
+            ):
                 self.encoded_form = _encode_form(self.body, self.charset)
 
     # -------------------------------------------------------------- helpers
@@ -367,14 +379,17 @@ class AnalyzeUrl:
                     if not m:
                         return self._finish_headers(out)
                     code = m.group(2) or m.group(1)
-                    val = eval_js(code, {
-                        "source": self.source or None,
-                        "baseUrl": self.base_url,
-                        "result": None,
-                        "page": self.page,
-                        "key": self.key,
-                        "__ns__": _ns_bridges(self.source),
-                    })
+                    val = eval_js(
+                        code,
+                        {
+                            "source": self.source or None,
+                            "baseUrl": self.base_url,
+                            "result": None,
+                            "page": self.page,
+                            "key": self.key,
+                            "__ns__": _ns_bridges(self.source),
+                        },
+                    )
                     if isinstance(val, str):
                         val = json.loads(val)
                     if isinstance(val, dict):
@@ -384,7 +399,11 @@ class AnalyzeUrl:
                     return self._finish_headers(out)
             else:
                 try:
-                    obj = json.loads(rule_text) if isinstance(rule_text, str) else rule_text
+                    obj = (
+                        json.loads(rule_text)
+                        if isinstance(rule_text, str)
+                        else rule_text
+                    )
                     if isinstance(obj, dict):
                         for k, v in obj.items():
                             out[str(k)] = str(v)
@@ -428,8 +447,13 @@ class AnalyzeUrl:
             ev = JsEvaluator(bindings)
             self._js_url_evaluator = ev
         else:
-            ev.update_bindings({k: v for k, v in bindings.items()
-                                if k not in ("__bridge__", "__ns__", "source")})
+            ev.update_bindings(
+                {
+                    k: v
+                    for k, v in bindings.items()
+                    if k not in ("__bridge__", "__ns__", "source")
+                }
+            )
         return ev.eval(code)
 
     # --------------------------------------------------------------- output
@@ -497,7 +521,9 @@ class _UrlBridge:
     def __init__(self, owner: AnalyzeUrl):
         from .js_bridge import JavaBridge
 
-        self._base = JavaBridge(owner=owner, base_url=owner.base_url, source=owner.source)
+        self._base = JavaBridge(
+            owner=owner, base_url=owner.base_url, source=owner.source
+        )
         self._owner = owner
 
     def __getattr__(self, name):  # delegate everything to base bridge

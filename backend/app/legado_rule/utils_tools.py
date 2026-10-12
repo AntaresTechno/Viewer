@@ -1,13 +1,51 @@
 """Source-independent StringUtils and JsURL value objects."""
+
 from __future__ import annotations
 
 import re
 import unicodedata
 from urllib.parse import unquote_plus, urljoin, urlsplit
 
-_NUMBERS = dict(zip("〇零一二三四五六七八九壹贰叁肆伍陆柒捌玖两兩十拾百佰千仟万萬亿億",
-    [0, 0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 1, 2, 3, 4, 5, 6, 7, 8, 9, 2, 2,
-     10, 10, 100, 100, 1000, 1000, 10000, 10000, 100000000, 100000000], strict=True))
+_NUMBERS = dict(
+    zip(
+        "〇零一二三四五六七八九壹贰叁肆伍陆柒捌玖两兩十拾百佰千仟万萬亿億",
+        [
+            0,
+            0,
+            1,
+            2,
+            3,
+            4,
+            5,
+            6,
+            7,
+            8,
+            9,
+            1,
+            2,
+            3,
+            4,
+            5,
+            6,
+            7,
+            8,
+            9,
+            2,
+            2,
+            10,
+            10,
+            100,
+            100,
+            1000,
+            1000,
+            10000,
+            10000,
+            100000000,
+            100000000,
+        ],
+        strict=True,
+    )
+)
 
 
 def string_to_int(value: str | None) -> int:
@@ -31,7 +69,9 @@ def string_to_int(value: str | None) -> int:
             elif number >= 10:
                 result += number * (temporary or 1)
                 temporary = 0
-            elif index >= 2 and index == len(text) - 1 and _NUMBERS[text[index - 1]] > 10:
+            elif (
+                index >= 2 and index == len(text) - 1 and _NUMBERS[text[index - 1]] > 10
+            ):
                 temporary = number * _NUMBERS[text[index - 1]] // 10
             else:
                 temporary = temporary * 10 + number
@@ -48,7 +88,9 @@ class JsUrlData:
             raise ValueError("JsURL requires an absolute URL or a valid base URL")
         self.host = parsed.hostname
         host = f"[{self.host}]" if ":" in self.host else self.host
-        self.origin = f"{parsed.scheme}://{host}" + (f":{parsed.port}" if parsed.port else "")
+        self.origin = f"{parsed.scheme}://{host}" + (
+            f":{parsed.port}" if parsed.port else ""
+        )
         self.pathname = parsed.path
         self.search = "?" + parsed.query if "?" in self.url.split("#", 1)[0] else ""
         self.search_params = None
@@ -61,5 +103,10 @@ class JsUrlData:
                 self.search_params[parts[0]] = unquote_plus(parts[1], encoding="utf-8")
 
     def to_dict(self) -> dict:
-        return {"host": self.host, "origin": self.origin, "pathname": self.pathname,
-                "search": self.search, "searchParams": self.search_params}
+        return {
+            "host": self.host,
+            "origin": self.origin,
+            "pathname": self.pathname,
+            "search": self.search,
+            "searchParams": self.search_params,
+        }

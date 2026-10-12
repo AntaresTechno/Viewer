@@ -1,4 +1,5 @@
 """A source session must survive independent URL and parsing JS scopes."""
+
 import uuid
 
 from app.legado_rule import memory_cache, source_state
@@ -12,7 +13,9 @@ def test_memory_survives_scopes_without_persisting_state(monkeypatch, tmp_path):
     source = {"bookSourceUrl": "https://rules.example"}
     first, second = AnalyzeRule(source=source), AnalyzeRule(source=source)
     first.eval_js(f"cache.putMemory('{key}',JSON.stringify({{session:'guest'}}));")
-    assert second.eval_js(f"JSON.parse(cache.getFromMemory('{key}')).session") == "guest"
+    assert (
+        second.eval_js(f"JSON.parse(cache.getFromMemory('{key}')).session") == "guest"
+    )
     assert not path.exists()
     second.eval_js(f"cache.deleteMemory('{key}');")
     assert first.eval_js(f"cache.getFromMemory('{key}')") is None
@@ -33,8 +36,11 @@ def test_memory_is_lru_bounded_and_overwrites_update_size(monkeypatch):
     assert memory_cache.get("oversized") is None
 
 
-def test_cache_disk_deadline_does_not_expire_memory_and_empty_is_not_null(monkeypatch, tmp_path):
+def test_cache_disk_deadline_does_not_expire_memory_and_empty_is_not_null(
+    monkeypatch, tmp_path
+):
     from app.legado_rule.source_bridge import CacheBridge
+
     monkeypatch.setattr(source_state, "_STATE_PATH", tmp_path / "cache.json")
     cache = CacheBridge()
     key = uuid.uuid4().hex
@@ -49,6 +55,7 @@ def test_cache_disk_deadline_does_not_expire_memory_and_empty_is_not_null(monkey
 
 def test_typed_cache_bounds_and_file_namespace(monkeypatch, tmp_path):
     from app.legado_rule.source_bridge import CacheBridge
+
     monkeypatch.setattr(source_state, "_STATE_PATH", tmp_path / "cache.json")
     cache = CacheBridge()
     key = uuid.uuid4().hex

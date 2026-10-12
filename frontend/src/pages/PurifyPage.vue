@@ -1,18 +1,8 @@
 <script setup lang="ts">
 import { computed, onMounted, reactive, ref } from "vue";
-import {
-  MiuixButton,
-  MiuixCard,
-  MiuixCheckbox,
-  MiuixInput,
-  MiuixText,
-} from "miuix-vue";
+import { MiuixButton, MiuixCard, MiuixCheckbox, MiuixInput, MiuixText } from "miuix-vue";
 import { api, errMsg } from "@/api/client";
-import type {
-  PurifyCatalogItem,
-  PurifyPack,
-  PurifyRuleItem,
-} from "@/api/client";
+import type { PurifyCatalogItem, PurifyPack, PurifyRuleItem } from "@/api/client";
 import { useAuth } from "@/stores/auth";
 import { showConfirm } from "@/services/appDialog";
 
@@ -26,8 +16,7 @@ import { showConfirm } from "@/services/appDialog";
 
 const auth = useAuth();
 const canManage = () => auth.can("purify.manage");
-const canClearCache = () =>
-  auth.can("purify.cache.manage") || auth.isSuperuser;
+const canClearCache = () => auth.can("purify.cache.manage") || auth.isSuperuser;
 
 const catalog = ref<PurifyCatalogItem[]>([]);
 const packs = ref<PurifyPack[]>([]);
@@ -49,12 +38,8 @@ interface PurifyCacheBook {
   chapters: number;
 }
 
-const builtinItem = computed(() =>
-  catalog.value.find((c) => c.key === "builtin-md3"),
-);
-const wuyunItem = computed(() =>
-  catalog.value.find((c) => c.key === "wuyun"),
-);
+const builtinItem = computed(() => catalog.value.find((c) => c.key === "builtin-md3"));
+const wuyunItem = computed(() => catalog.value.find((c) => c.key === "wuyun"));
 
 function fmtBytes(n: number): string {
   if (!n) return "0";
@@ -88,9 +73,7 @@ async function installWuyun() {
   msg.value = "";
   try {
     const r = await api.purifyInstallPreset("wuyun");
-    msg.value = r.installed
-      ? `已安装 ${r.rules ?? "?"} 条，点击「开启」生效`
-      : "乌云净化已安装过";
+    msg.value = r.installed ? `已安装 ${r.rules ?? "?"} 条，点击「开启」生效` : "乌云净化已安装过";
     await load();
   } catch (e) {
     error.value = errMsg(e);
@@ -112,10 +95,14 @@ async function toggleWuyunPack() {
 async function removeWuyunPack() {
   const item = wuyunItem.value;
   if (!item?.packId) return;
-  if (!await showConfirm(
-    "卸载乌云净化规则包？（缓存会在下次阅读时自动重建）",
-    { title: "卸载规则包", confirmText: "卸载", danger: true },
-  )) return;
+  if (
+    !(await showConfirm("卸载乌云净化规则包？（缓存会在下次阅读时自动重建）", {
+      title: "卸载规则包",
+      confirmText: "卸载",
+      danger: true,
+    }))
+  )
+    return;
   try {
     await api.purifyDeletePack(item.packId);
     msg.value = "乌云净化已卸载";
@@ -199,10 +186,14 @@ async function togglePack(p: PurifyPack) {
 }
 
 async function removePack(p: PurifyPack) {
-  if (!await showConfirm(
-    `删除规则包「${p.name}」及其全部规则？`,
-    { title: "删除规则包", confirmText: "删除", danger: true },
-  )) return;
+  if (
+    !(await showConfirm(`删除规则包「${p.name}」及其全部规则？`, {
+      title: "删除规则包",
+      confirmText: "删除",
+      danger: true,
+    }))
+  )
+    return;
   try {
     await api.purifyDeletePack(p.id);
     packs.value = packs.value.filter((x) => x.id !== p.id);
@@ -217,14 +208,25 @@ const expandedId = ref<number | null>(null);
 const rulesByPack = ref<Record<number, PurifyRuleItem[]>>({});
 const editingRuleId = ref<number | null>(null);
 const draft = reactive({
-  name: "", order: 0, pattern: "",
-  replacement: "", scope: "", regex: true, caseSensitive: true,
+  name: "",
+  order: 0,
+  pattern: "",
+  replacement: "",
+  scope: "",
+  regex: true,
+  caseSensitive: true,
 });
 const addingFor = ref<number | null>(null);
 const addDraft = reactive({
-  name: "", order: 0, pattern: "",
-  replacement: "", scope: "", regex: true, caseSensitive: true,
-  scopeContent: true, scopeTitle: false,
+  name: "",
+  order: 0,
+  pattern: "",
+  replacement: "",
+  scope: "",
+  regex: true,
+  caseSensitive: true,
+  scopeContent: true,
+  scopeTitle: false,
 });
 
 async function expand(p: PurifyPack) {
@@ -256,10 +258,14 @@ async function toggleRule(r: PurifyRuleItem) {
 }
 
 async function removeRule(r: PurifyRuleItem) {
-  if (!await showConfirm(
-    `删除规则「${r.name || r.pattern.slice(0, 20)}」？`,
-    { title: "删除规则", confirmText: "删除", danger: true },
-  )) return;
+  if (
+    !(await showConfirm(`删除规则「${r.name || r.pattern.slice(0, 20)}」？`, {
+      title: "删除规则",
+      confirmText: "删除",
+      danger: true,
+    }))
+  )
+    return;
   try {
     await api.purifyDeleteRules([r.id]);
     await reloadRules(r.packId);
@@ -271,9 +277,13 @@ async function removeRule(r: PurifyRuleItem) {
 function startEdit(r: PurifyRuleItem) {
   editingRuleId.value = r.id;
   Object.assign(draft, {
-    name: r.name, order: r.order, pattern: r.pattern,
-    replacement: r.replacement, scope: r.scope,
-    regex: r.regex, caseSensitive: r.caseSensitive,
+    name: r.name,
+    order: r.order,
+    pattern: r.pattern,
+    replacement: r.replacement,
+    scope: r.scope,
+    regex: r.regex,
+    caseSensitive: r.caseSensitive,
   });
 }
 
@@ -292,9 +302,15 @@ async function saveEdit() {
 function openAdd(packId: number) {
   addingFor.value = packId;
   Object.assign(addDraft, {
-    name: "", order: 0, pattern: "",
-    replacement: "", scope: "", regex: true, caseSensitive: true,
-    scopeContent: true, scopeTitle: false,
+    name: "",
+    order: 0,
+    pattern: "",
+    replacement: "",
+    scope: "",
+    regex: true,
+    caseSensitive: true,
+    scopeContent: true,
+    scopeTitle: false,
   });
 }
 
@@ -312,9 +328,7 @@ async function submitAdd() {
 }
 
 /* ---------------------------------------------------------------- 试一试 */
-const testIn = ref(
-  "　　本章未做任何修改。天才一秒记住本站地址：www.example.com 阅读最新章节。",
-);
+const testIn = ref("　　本章未做任何修改。天才一秒记住本站地址：www.example.com 阅读最新章节。");
 const testOut = ref("");
 const testApplied = ref<string[]>([]);
 
@@ -332,10 +346,14 @@ async function runTest() {
 const clearing = ref(false);
 async function clearCache(bookUrl = "") {
   const label = bookUrl ? "该书" : "全部";
-  if (!await showConfirm(
-    `确定清空${label}的净化缓存？下次阅读将重新获取并净化。`,
-    { title: "清空净化缓存", confirmText: "清空", danger: true },
-  )) return;
+  if (
+    !(await showConfirm(`确定清空${label}的净化缓存？下次阅读将重新获取并净化。`, {
+      title: "清空净化缓存",
+      confirmText: "清空",
+      danger: true,
+    }))
+  )
+    return;
   clearing.value = true;
   try {
     await api.purifyClearCache("", bookUrl);
@@ -353,33 +371,40 @@ const activeCount = computed(() => packs.value.filter((p) => p.enabled).length);
 <template>
   <div>
     <h2 class="page-title">正文净化</h2>
-    <p class="sub">
-      章节正文先净化再入库，阅读时直接调用缓存；规则修改后缓存自动重建。
-    </p>
+    <p class="sub"> 章节正文先净化再入库，阅读时直接调用缓存；规则修改后缓存自动重建。 </p>
 
     <!-- 统计 -->
     <MiuixCard v-if="stats" class="card" :show-indication="false">
       <div class="stat-row">
-        <div class="stat"><b>{{ stats.chapters }}</b><span>缓存章节</span></div>
-        <div class="stat"><b>{{ packs.length }}</b><span>规则包</span></div>
-        <div class="stat"><b>{{ activeCount }}</b><span>启用中</span></div>
-        <div class="stat"><b>{{ fmtBytes(stats.contentBytes) }}</b><span>净化文本</span></div>
+        <div class="stat"
+          ><b>{{ stats.chapters }}</b
+          ><span>缓存章节</span></div
+        >
+        <div class="stat"
+          ><b>{{ packs.length }}</b
+          ><span>规则包</span></div
+        >
+        <div class="stat"
+          ><b>{{ activeCount }}</b
+          ><span>启用中</span></div
+        >
+        <div class="stat"
+          ><b>{{ fmtBytes(stats.contentBytes) }}</b
+          ><span>净化文本</span></div
+        >
         <MiuixButton
           v-if="canClearCache()"
           class="stat-clear"
           :disabled="clearing || !stats.chapters"
           @click="clearCache()"
-        >清空缓存</MiuixButton>
+          >清空缓存</MiuixButton
+        >
       </div>
       <ul v-if="stats.books.length" class="cache-books">
         <li v-for="b in stats.books" :key="b.bookUrl + b.sourceUrl">
           <span class="cb-name">{{ b.name }}</span>
           <span class="cb-count">{{ b.chapters }} 章</span>
-          <button
-            v-if="canClearCache()"
-            class="mini"
-            @click="clearCache(b.bookUrl)"
-          >清除</button>
+          <button v-if="canClearCache()" class="mini" @click="clearCache(b.bookUrl)">清除</button>
         </li>
       </ul>
     </MiuixCard>
@@ -406,23 +431,22 @@ const activeCount = computed(() => packs.value.filter((p) => p.enabled).length);
         <span class="badge">{{ wuyunItem.ruleCount }} 条规则</span>
         <span class="badge">正文适用 {{ wuyunItem.contentRules }}</span>
         <span class="badge">JS 替换 {{ wuyunItem.jsRules }}</span>
-        <span
-          v-if="wuyunItem.jsRules && !wuyunItem.jsEngine"
-          class="badge warn"
-        >缺少 JS 引擎，JS 规则将跳过</span>
-        <span
-          v-for="(cnt, g) in wuyunItem.groups || {}"
-          :key="g"
-          class="badge grp"
-        >{{ g }} × {{ cnt }}</span>
+        <span v-if="wuyunItem.jsRules && !wuyunItem.jsEngine" class="badge warn"
+          >缺少 JS 引擎，JS 规则将跳过</span
+        >
+        <span v-for="(cnt, g) in wuyunItem.groups || {}" :key="g" class="badge grp"
+          >{{ g }} × {{ cnt }}</span
+        >
       </div>
       <div class="row" v-if="canManage()">
         <template v-if="!wuyunItem.installed">
           <MiuixButton type="primary" @click="installWuyun">安装规则包</MiuixButton>
         </template>
         <template v-else>
-          <MiuixButton :type="wuyunItem.packEnabled ? 'default' : 'primary'"
-                       @click="toggleWuyunPack">
+          <MiuixButton
+            :type="wuyunItem.packEnabled ? 'default' : 'primary'"
+            @click="toggleWuyunPack"
+          >
             {{ wuyunItem.packEnabled ? "停用" : "开启" }}
           </MiuixButton>
           <MiuixButton @click="removeWuyunPack">卸载</MiuixButton>
@@ -461,8 +485,11 @@ const activeCount = computed(() => packs.value.filter((p) => p.enabled).length);
           placeholder="https://example.com/wuyun.json"
           class="grow"
         />
-        <MiuixButton size="small" :disabled="!canManage() || !importUrl.trim()"
-                     @click="doImportUrl">
+        <MiuixButton
+          size="small"
+          :disabled="!canManage() || !importUrl.trim()"
+          @click="doImportUrl"
+        >
           拉取导入
         </MiuixButton>
       </div>
@@ -476,9 +503,12 @@ const activeCount = computed(() => packs.value.filter((p) => p.enabled).length);
           placeholder='[{"name":"去广告","group":"我的净化","pattern":"广告.*?结束","replacement":"","isRegex":true}]'
         />
         <div class="row">
-          <MiuixButton type="primary" size="small"
-                       :disabled="!canManage() || !importText.trim()"
-                       @click="doImportPaste">
+          <MiuixButton
+            type="primary"
+            size="small"
+            :disabled="!canManage() || !importText.trim()"
+            @click="doImportPaste"
+          >
             导入为规则包
           </MiuixButton>
         </div>
@@ -491,9 +521,7 @@ const activeCount = computed(() => packs.value.filter((p) => p.enabled).length);
       <textarea v-model="testIn" rows="2" />
       <div class="row">
         <MiuixButton @click="runTest">应用启用中的规则预览</MiuixButton>
-        <span v-if="testApplied.length" class="applied">
-          命中：{{ testApplied.join("、") }}
-        </span>
+        <span v-if="testApplied.length" class="applied"> 命中：{{ testApplied.join("、") }} </span>
       </div>
       <pre v-if="testOut" class="preview">{{ testOut }}</pre>
     </MiuixCard>
@@ -524,10 +552,7 @@ const activeCount = computed(() => packs.value.filter((p) => p.enabled).length);
             <p v-if="p.description" class="p-desc">{{ p.description }}</p>
 
             <div v-if="expandedId === p.id" class="rules">
-              <p
-                v-if="!(rulesByPack[p.id] || []).length"
-                class="dim center"
-              >包内暂无规则。</p>
+              <p v-if="!(rulesByPack[p.id] || []).length" class="dim center">包内暂无规则。</p>
               <ul>
                 <li v-for="r in rulesByPack[p.id] || []" :key="r.id">
                   <template v-if="editingRuleId === r.id">
@@ -535,16 +560,24 @@ const activeCount = computed(() => packs.value.filter((p) => p.enabled).length);
                       <label>名称<MiuixInput v-model="draft.name" single-line /></label>
                       <label>序号<MiuixInput v-model.number="draft.order" single-line /></label>
                       <label>作用范围(scope)<MiuixInput v-model="draft.scope" single-line /></label>
-                      <label class="wide">匹配内容<textarea v-model="draft.pattern" rows="2" /></label>
-                      <label class="wide">替换为<textarea v-model="draft.replacement" rows="2" /></label>
+                      <label class="wide"
+                        >匹配内容<textarea v-model="draft.pattern" rows="2" />
+                      </label>
+                      <label class="wide"
+                        >替换为<textarea v-model="draft.replacement" rows="2" />
+                      </label>
                       <label class="chk">
-                        <MiuixCheckbox :model-value="draft.regex"
-                                       @update:model-value="draft.regex = $event" />
+                        <MiuixCheckbox
+                          :model-value="draft.regex"
+                          @update:model-value="draft.regex = $event"
+                        />
                         正则替换
                       </label>
                       <label class="chk">
-                        <MiuixCheckbox :model-value="draft.caseSensitive"
-                                       @update:model-value="draft.caseSensitive = $event" />
+                        <MiuixCheckbox
+                          :model-value="draft.caseSensitive"
+                          @update:model-value="draft.caseSensitive = $event"
+                        />
                         区分大小写
                       </label>
                     </div>
@@ -559,13 +592,19 @@ const activeCount = computed(() => packs.value.filter((p) => p.enabled).length);
                         <span class="rname">{{ r.name || `#${r.id}` }}</span>
                         <span class="badge">#{{ r.order }}</span>
                         <span class="badge">{{ r.regex ? "正则" : "文本" }}</span>
-                        <span v-if="r.replacement.toLowerCase().startsWith('@js:')"
-                              class="badge">JS</span>
+                        <span v-if="r.replacement.toLowerCase().startsWith('@js:')" class="badge"
+                          >JS</span
+                        >
                         <span v-if="!r.isActive" class="badge off">已停用</span>
-                        <span v-if="r.scope" class="scope" :title="r.scope">范围: {{ r.scope }}</span>
+                        <span v-if="r.scope" class="scope" :title="r.scope"
+                          >范围: {{ r.scope }}</span
+                        >
                       </div>
                       <code class="pat">{{ r.pattern }}</code>
-                      <code v-if="r.replacement" class="rep">→ {{ r.replacement.slice(0, 160) }}{{ r.replacement.length > 160 ? "…" : "" }}</code>
+                      <code v-if="r.replacement" class="rep"
+                        >→ {{ r.replacement.slice(0, 160)
+                        }}{{ r.replacement.length > 160 ? "…" : "" }}</code
+                      >
                     </div>
                     <div class="rule-ops" v-if="canManage()">
                       <button class="mini" @click="toggleRule(r)">
@@ -584,16 +623,24 @@ const activeCount = computed(() => packs.value.filter((p) => p.enabled).length);
                   <label>名称<MiuixInput v-model="addDraft.name" single-line /></label>
                   <label>序号<MiuixInput v-model.number="addDraft.order" single-line /></label>
                   <label>作用范围(scope)<MiuixInput v-model="addDraft.scope" single-line /></label>
-                  <label class="wide">匹配内容<textarea v-model="addDraft.pattern" rows="2" /></label>
-                  <label class="wide">替换为<textarea v-model="addDraft.replacement" rows="2" /></label>
+                  <label class="wide"
+                    >匹配内容<textarea v-model="addDraft.pattern" rows="2" />
+                  </label>
+                  <label class="wide"
+                    >替换为<textarea v-model="addDraft.replacement" rows="2" />
+                  </label>
                   <label class="chk">
-                    <MiuixCheckbox :model-value="addDraft.regex"
-                                   @update:model-value="addDraft.regex = $event" />
+                    <MiuixCheckbox
+                      :model-value="addDraft.regex"
+                      @update:model-value="addDraft.regex = $event"
+                    />
                     正则替换
                   </label>
                   <label class="chk">
-                    <MiuixCheckbox :model-value="addDraft.caseSensitive"
-                                   @update:model-value="addDraft.caseSensitive = $event" />
+                    <MiuixCheckbox
+                      :model-value="addDraft.caseSensitive"
+                      @update:model-value="addDraft.caseSensitive = $event"
+                    />
                     区分大小写
                   </label>
                 </div>
@@ -642,9 +689,21 @@ const activeCount = computed(() => packs.value.filter((p) => p.enabled).length);
   margin-top: 10px;
   flex-wrap: wrap;
 }
-.ok { color: var(--m-color-primary); font-size: 13px; margin-left: 4px; }
-.err { color: var(--m-color-error); font-size: 13px; display: block; margin-bottom: 8px; }
-.applied { font-size: 12px; color: var(--m-color-primary); }
+.ok {
+  color: var(--m-color-primary);
+  font-size: 13px;
+  margin-left: 4px;
+}
+.err {
+  color: var(--m-color-error);
+  font-size: 13px;
+  display: block;
+  margin-bottom: 8px;
+}
+.applied {
+  font-size: 12px;
+  color: var(--m-color-primary);
+}
 .preview {
   background: var(--m-color-surface-container-lowest);
   border-radius: 10px;
@@ -665,7 +724,10 @@ const activeCount = computed(() => packs.value.filter((p) => p.enabled).length);
   place-items: center;
   padding: 22px 0;
 }
-.dim { color: var(--m-color-on-background-variant); font-size: 13px; }
+.dim {
+  color: var(--m-color-on-background-variant);
+  font-size: 13px;
+}
 .spin {
   width: 24px;
   height: 24px;
@@ -674,7 +736,11 @@ const activeCount = computed(() => packs.value.filter((p) => p.enabled).length);
   border-top-color: var(--m-color-primary);
   animation: spin 0.9s linear infinite;
 }
-@keyframes spin { to { transform: rotate(360deg); } }
+@keyframes spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
 
 textarea {
   width: 100%;
@@ -696,10 +762,21 @@ textarea {
   gap: 26px;
   flex-wrap: wrap;
 }
-.stat { display: grid; gap: 2px; }
-.stat b { font-size: 20px; font-weight: 700; }
-.stat span { font-size: 11px; color: var(--m-color-on-background-variant); }
-.stat-clear { margin-left: auto; }
+.stat {
+  display: grid;
+  gap: 2px;
+}
+.stat b {
+  font-size: 20px;
+  font-weight: 700;
+}
+.stat span {
+  font-size: 11px;
+  color: var(--m-color-on-background-variant);
+}
+.stat-clear {
+  margin-left: auto;
+}
 .cache-books {
   list-style: none;
   margin: 14px 0 0;
@@ -713,8 +790,17 @@ textarea {
   padding: 8px 2px;
   font-size: 13px;
 }
-.cb-name { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.cb-count { color: var(--m-color-on-background-variant); font-size: 12px; }
+.cb-name {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.cb-count {
+  color: var(--m-color-on-background-variant);
+  font-size: 12px;
+}
 
 /* 来源卡 */
 .src-head {
@@ -737,9 +823,15 @@ textarea {
   padding: 1px 7px;
   color: var(--m-color-on-surface-secondary);
 }
-.badge.on { color: var(--m-color-primary); }
-.badge.off { color: var(--m-color-error); }
-.badge.warn { color: #b36b00; }
+.badge.on {
+  color: var(--m-color-primary);
+}
+.badge.off {
+  color: var(--m-color-error);
+}
+.badge.warn {
+  color: #b36b00;
+}
 
 /* 自定义导入 */
 .custom-row {
@@ -754,17 +846,26 @@ textarea {
   width: 64px;
   flex: none;
 }
-.grow { flex: 1; min-width: 200px; }
+.grow {
+  flex: 1;
+  min-width: 200px;
+}
 .paste-box summary {
   font-size: 12px;
   color: var(--m-color-primary);
   cursor: pointer;
   user-select: none;
 }
-.paste-box textarea { margin-top: 8px; }
+.paste-box textarea {
+  margin-top: 8px;
+}
 
 /* 规则包 */
-.packs { list-style: none; margin: 0; padding: 0; }
+.packs {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
 .packs > li {
   padding: 12px 4px;
   border-bottom: 1px solid var(--m-color-outline-variant, rgba(0, 0, 0, 0.07));
@@ -772,7 +873,10 @@ textarea {
   gap: 10px;
   align-items: flex-start;
 }
-.pack-main { flex: 1; min-width: 0; }
+.pack-main {
+  flex: 1;
+  min-width: 0;
+}
 .pack-row {
   display: flex;
   align-items: center;
@@ -791,15 +895,24 @@ textarea {
   transition: transform 0.2s ease;
   color: var(--m-color-on-background-variant);
 }
-.caret.open { transform: rotate(90deg); }
-.name { font-weight: 600; font-size: 14px; }
+.caret.open {
+  transform: rotate(90deg);
+}
+.name {
+  font-weight: 600;
+  font-size: 14px;
+}
 
 .rules {
   margin-top: 10px;
   border-top: 1px dashed color-mix(in srgb, var(--m-color-outline) 60%, transparent);
   padding-top: 4px;
 }
-.rules ul { list-style: none; margin: 0; padding: 0; }
+.rules ul {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
 .rules li {
   padding: 10px 2px;
   border-bottom: 1px solid color-mix(in srgb, var(--m-color-outline) 35%, transparent);
@@ -807,7 +920,10 @@ textarea {
   gap: 10px;
   align-items: flex-start;
 }
-.rule-main { flex: 1; min-width: 0; }
+.rule-main {
+  flex: 1;
+  min-width: 0;
+}
 .rule-top {
   display: flex;
   flex-wrap: wrap;
@@ -815,7 +931,10 @@ textarea {
   align-items: center;
   margin-bottom: 5px;
 }
-.rname { font-weight: 600; font-size: 13px; }
+.rname {
+  font-weight: 600;
+  font-size: 13px;
+}
 .scope {
   font-size: 11px;
   color: var(--m-color-on-background-variant);
@@ -824,15 +943,22 @@ textarea {
   text-overflow: ellipsis;
   white-space: nowrap;
 }
-.pat, .rep {
+.pat,
+.rep {
   display: block;
   font-size: 12px;
   color: var(--m-color-on-background-variant);
   white-space: pre-wrap;
   word-break: break-all;
 }
-.rep { color: var(--m-color-primary); }
-.rule-ops { display: flex; gap: 6px; flex: none; }
+.rep {
+  color: var(--m-color-primary);
+}
+.rule-ops {
+  display: flex;
+  gap: 6px;
+  flex: none;
+}
 .mini {
   border: 1px solid var(--m-color-outline);
   background: transparent;
@@ -842,8 +968,12 @@ textarea {
   padding: 4px 10px;
   cursor: pointer;
 }
-.mini.danger { color: var(--m-color-error); border-color: var(--m-color-error); }
-.edit-grid, .add-box {
+.mini.danger {
+  color: var(--m-color-error);
+  border-color: var(--m-color-error);
+}
+.edit-grid,
+.add-box {
   flex: 1;
   display: grid;
   grid-template-columns: 1fr 1fr;
@@ -851,7 +981,18 @@ textarea {
   font-size: 12px;
   color: var(--m-color-on-background-variant);
 }
-.add-box { padding: 10px; border: 1px dashed var(--m-color-outline); border-radius: 12px; margin-top: 8px; }
-.edit-grid .wide { grid-column: 1 / -1; }
-.chk { display: flex; align-items: center; gap: 6px; }
+.add-box {
+  padding: 10px;
+  border: 1px dashed var(--m-color-outline);
+  border-radius: 12px;
+  margin-top: 8px;
+}
+.edit-grid .wide {
+  grid-column: 1 / -1;
+}
+.chk {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
 </style>

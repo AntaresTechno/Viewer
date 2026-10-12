@@ -1,4 +1,5 @@
 """Unit tests for the legado-compatible rule engine."""
+
 from __future__ import annotations
 
 import json
@@ -39,15 +40,18 @@ HTML = """
 </body></html>
 """
 
-JSON_DATA = json.dumps({
-    "data": {
-        "list": [
-            {"name": "书A", "author": "作者A", "url": "/a/1"},
-            {"name": "书B", "author": "作者B", "url": "/b/2"},
-        ],
-        "total": 2,
-    }
-}, ensure_ascii=False)
+JSON_DATA = json.dumps(
+    {
+        "data": {
+            "list": [
+                {"name": "书A", "author": "作者A", "url": "/a/1"},
+                {"name": "书B", "author": "作者B", "url": "/b/2"},
+            ],
+            "total": 2,
+        }
+    },
+    ensure_ascii=False,
+)
 
 
 def make_ar(content: str, base_url: str = "https://www.example.com/") -> AnalyzeRule:
@@ -58,10 +62,15 @@ def make_ar(content: str, base_url: str = "https://www.example.com/") -> Analyze
 
 # ------------------------------------------------------------------ jsoup
 class TestJSoup:
-    @pytest.mark.parametrize("property_name", [
-        "og:description", "og:novel:category", "og:novel:author",
-        "og:novel:latest_chapter_name",
-    ])
+    @pytest.mark.parametrize(
+        "property_name",
+        [
+            "og:description",
+            "og:novel:category",
+            "og:novel:author",
+            "og:novel:latest_chapter_name",
+        ],
+    )
     def test_unquoted_jsoup_meta_attribute_value(self, property_name):
         ar = make_ar(f'<meta property="{property_name}" content="字段值">')
         assert ar.get_string(f"meta[property={property_name}]@content") == "字段值"
@@ -80,7 +89,7 @@ class TestJSoup:
         ar = AnalyzeRule(book={"name": "测试书"})
         ar.set_content(
             '<div id="nr_body"><p>开头正文</p>'
-            '<p>喜欢测试书请加入书架</p><p>后续正文</p></div>'
+            "<p>喜欢测试书请加入书架</p><p>后续正文</p></div>"
         )
         result = ar.get_string("#nr_body@p@html##.*喜欢.*{{book.name}}.*")
         assert "开头正文" in result and "后续正文" in result
@@ -141,8 +150,7 @@ class TestJSoup:
     def test_bracket_range_and_exclude(self):
         html = "<i>1</i><i>2</i><i>3</i><i>4</i>"
         ar = make_ar(html)
-        got = [ar.get_string_list(f"tag.i[{expr}]@text")[0]
-               for expr in ("0", "-1")]
+        got = [ar.get_string_list(f"tag.i[{expr}]@text")[0] for expr in ("0", "-1")]
         assert got == ["1", "4"]
         picked = ar.get_elements("tag.i[0,2]")
         assert len(picked) == 2
@@ -154,9 +162,7 @@ class TestJSoup:
         got = ar.get_string_list("id.pagebar@tag.a[0]@text||class.author.0@text")
         # || stops at the first non-empty group
         assert got == ["1"]
-        both = ar.get_string_list(
-            "id.pagebar@tag.a[0]@text&&id.pagebar@tag.a[1]@text"
-        )
+        both = ar.get_string_list("id.pagebar@tag.a[0]@text&&id.pagebar@tag.a[1]@text")
         assert both == ["1", "2"]
 
     def test_zip_percent(self):
@@ -217,27 +223,39 @@ class TestRegexAnalyzer:
     def test_get_elements_groups(self):
         res = "<a href='/x1'>t1</a><a href='/x2'>t2</a>"
         rows = regex_get_elements(res, [r"<a href='([^']+)'>([^<]+)</a>"])
-        assert rows == [["<a href='/x1'>t1</a>", "/x1", "t1"],
-                        ["<a href='/x2'>t2</a>", "/x2", "t2"]]
+        assert rows == [
+            ["<a href='/x1'>t1</a>", "/x1", "t1"],
+            ["<a href='/x2'>t2</a>", "/x2", "t2"],
+        ]
 
 
 # -------------------------------------------------------------- rule analyzer
 class TestRuleAnalyzerSplit:
     @pytest.mark.parametrize("code", [False, True])
-    @pytest.mark.parametrize("selector", [
-        '[property="og:novel:status"]',
-        '[data-value="a&&b"]',
-        '[data-value="a\\\"&&b"]',
-    ])
+    @pytest.mark.parametrize(
+        "selector",
+        [
+            '[property="og:novel:status"]',
+            '[data-value="a&&b"]',
+            '[data-value="a\\"&&b"]',
+        ],
+    )
     def test_double_quoted_brackets_close_and_protect_separators(self, code, selector):
         ra = RuleAnalyzer(selector + "@content&&.title@text", code=code)
         assert ra.split_rule("&&", "||", "%%") == [selector + "@content", ".title@text"]
 
     def test_multiple_quoted_metadata_selectors(self):
-        ar = make_ar('<meta property="og:novel:status" content="连载">'
-                     '<meta property="og:novel:category" content="玄幻">')
-        assert ar.get_string('[property="og:novel:status"]@content&&'
-                             '[property="og:novel:category"]@content') == "连载\n玄幻"
+        ar = make_ar(
+            '<meta property="og:novel:status" content="连载">'
+            '<meta property="og:novel:category" content="玄幻">'
+        )
+        assert (
+            ar.get_string(
+                '[property="og:novel:status"]@content&&'
+                '[property="og:novel:category"]@content'
+            )
+            == "连载\n玄幻"
+        )
 
     def test_first_separator_wins(self):
         ra = RuleAnalyzer("a&&b||c")
@@ -303,7 +321,7 @@ class TestJsStringListElementWise:
 
         if detect_engine() is None:
             pytest.skip("no JS engine installed")
-        html = '<i>甲</i><i>乙</i>'
+        html = "<i>甲</i><i>乙</i>"
         rule = "tag.i@text\n<js>result + '_!'</js>"
         ar = make_ar(html)
         got = ar.get_string_list(rule) or []
@@ -318,7 +336,8 @@ class TestJsInline:
             pytest.skip("no JS engine installed")
         au = AnalyzeUrl(
             "https://s.example.com/{{key + '_' + (page + 1)}}",
-            key="k", page=1,
+            key="k",
+            page=1,
         )
         assert au.url.endswith("/k_2")
 
@@ -328,7 +347,8 @@ class TestAnalyzeUrl:
     def test_simple_template(self):
         au = AnalyzeUrl(
             "https://s.example.com/search?q={{key}}&p={{page}}",
-            key="斗破", page=1,
+            key="斗破",
+            page=1,
         )
         spec = au.spec()
         assert spec.url == "https://s.example.com/search?q=斗破&p=1"
@@ -342,7 +362,8 @@ class TestAnalyzeUrl:
     def test_post_options(self):
         au = AnalyzeUrl(
             'https://s.example.com/api,{"method":"POST","body":"kw={{key}}&pg={{page}}"}',
-            key="凡人", page=3,
+            key="凡人",
+            page=3,
         )
         spec = au.spec()
         assert spec.method == "POST"
@@ -366,12 +387,16 @@ class TestAnalyzeUrl:
             pytest.skip("no JS engine installed")
         src = {
             "header": "@js:\nJSON.stringify({"
-                      '"User-Agent": "Mozilla/5.0 Mobile Safari/537.36", '
-                      '"Referer": baseUrl})',
+            '"User-Agent": "Mozilla/5.0 Mobile Safari/537.36", '
+            '"Referer": baseUrl})',
         }
-        au = AnalyzeUrl(src["searchUrl"] if "searchUrl" in src else "https://s.example.com/search",
-                        key="k", page=1, source=src,
-                        base_url="https://s.example.com/")
+        au = AnalyzeUrl(
+            src["searchUrl"] if "searchUrl" in src else "https://s.example.com/search",
+            key="k",
+            page=1,
+            source=src,
+            base_url="https://s.example.com/",
+        )
         hdr = au._source_headers()
         assert hdr and hdr.get("User-Agent") == "Mozilla/5.0 Mobile Safari/537.36"
         assert hdr.get("Referer") == "https://s.example.com"
@@ -386,9 +411,10 @@ class TestAnalyzeUrl:
     def test_absolute_url_join(self):
         from app.legado_rule.analyze_url import get_absolute_url
 
-        assert get_absolute_url(
-            "https://www.example.com/book/", "./1.html"
-        ) == "https://www.example.com/book/1.html"
+        assert (
+            get_absolute_url("https://www.example.com/book/", "./1.html")
+            == "https://www.example.com/book/1.html"
+        )
 
 
 if __name__ == "__main__":

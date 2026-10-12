@@ -1,4 +1,5 @@
 """Port of AnalyzeByRegex.kt."""
+
 from __future__ import annotations
 
 import re
