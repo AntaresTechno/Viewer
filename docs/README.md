@@ -10,6 +10,8 @@
 
 ## 架构与开发
 
+AI 修改代码时先读 [AGENTS.md](../AGENTS.md) 和 [AI 开发导航](ai-development.md)，按任务定位现行代码和验证入口。
+
 1. [系统架构](architecture.md) — 前后端边界、请求流、组件生命周期和数据层。
 2. [插件开发](plugins.md) — 插件声明、依赖、API、规则引擎、ZIP 安装和插件 UI。
 3. [代码约定](coding-conventions.md) — 模块边界、前后端规范和验证要求。

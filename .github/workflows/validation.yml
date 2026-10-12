@@ -30,6 +30,11 @@ jobs:
         with:
           node-version: '24'
       - run: uv run --no-project --python 3.12 viewer.py sync dev
+      - name: Check Python lint and formatting
+        run: |
+          "$BACKEND_PY" -m ruff check backend/app backend/scripts backend/tests viewer.py frontend/tests
+          "$BACKEND_PY" -m ruff format --check backend/app backend/scripts backend/tests viewer.py frontend/tests
+      - run: pnpm --dir frontend run format:check
       - name: Install Chromium system libraries
         if: runner.os == 'Linux'
         run: '"$BACKEND_PY" -m playwright install-deps chromium'

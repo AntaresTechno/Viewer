@@ -20,6 +20,9 @@ pnpm run build
 
 ## 测试
 
+格式化、静态检查和完整开发验证入口见[代码约定](coding-conventions.md#验证命令)。
+CI 对 Python 执行 Ruff lint/format 检查，对前端执行 `pnpm run format:check`，随后运行回归和构建。
+
 后端：
 
 ```bash

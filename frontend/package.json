@@ -6,6 +6,8 @@
   "scripts": {
     "dev": "vite",
     "typecheck": "vue-tsc --noEmit",
+    "format": "prettier --write src tests/*.mjs *.ts *.json index.html .prettierrc.json pnpm-workspace.yaml",
+    "format:check": "prettier --check src tests/*.mjs *.ts *.json index.html .prettierrc.json pnpm-workspace.yaml",
     "test": "node --test --test-concurrency=1 tests/*.test.mjs",
     "test:media": "node --test tests/mediaPlayback.test.mjs tests/mediaStream.test.mjs",
     "test:readers": "node --test tests/readers.test.mjs",
@@ -24,6 +26,7 @@
   "devDependencies": {
     "@types/node": "^22.20.1",
     "@vitejs/plugin-vue": "^5.2.1",
+    "prettier": "3.6.2",
     "typescript": "~5.6.3",
     "vite": "^6.0.7",
     "vue-tsc": "^2.2.12"

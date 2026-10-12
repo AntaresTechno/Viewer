@@ -1,0 +1,2 @@
+# Share the backend's rules with the launcher and frontend Python harnesses.
+extend = "backend/ruff.toml"

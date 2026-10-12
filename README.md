@@ -83,6 +83,7 @@ viewer/
 - [配置参考](docs/configuration.md)
 - [插件开发](docs/plugins.md)
 - [代码约定](docs/coding-conventions.md)
+- [AI 开发导航](docs/ai-development.md) / [AGENTS.md](AGENTS.md)
 - [协议桥与 Legado 协议](docs/protocols.md)
 - [书源、订阅源与规则引擎](docs/sources-and-engines.md)
 - [API、认证与权限](docs/api-and-permissions.md)
@@ -91,15 +92,8 @@ viewer/
 
 ## 开发验证
 
-```powershell
-cd backend
-.\.venv\Scripts\python.exe -m ruff check app tests
-.\.venv\Scripts\python.exe scripts\pytest_isolated.py -q
-
-cd ..\frontend
-pnpm run test
-pnpm run build
-```
+格式修复、只读检查、隔离测试和构建统一使用[代码约定中的验证命令](docs/coding-conventions.md#验证命令)。
+AI 修改代码前先读 [AGENTS.md](AGENTS.md)，再通过 [AI 开发导航](docs/ai-development.md) 定位领域入口。
 
 ## 参考项目与设计资料
 

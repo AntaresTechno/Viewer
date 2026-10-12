@@ -1,5 +1,11 @@
 target-version = "py312"
+line-length = 88
 
 [lint]
 # Executable correctness, import hygiene and exception/closure hazards.
 select = ["E4", "E9", "F", "I", "B018", "B023", "B904"]
+
+[format]
+quote-style = "double"
+indent-style = "space"
+line-ending = "lf"
